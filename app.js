@@ -468,7 +468,11 @@ function renderPlan() {
       ${inner || (weekPlans ? '<div class="rest-day"><span>休</span>休息日<small>好好恢復，睡飽吃好</small></div>' : '<div class="empty">—</div>')}`;
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
-  $('#tab-plan').innerHTML = `${sampleBanner()}
+  const localN = store.get(LS_PLAN, []).length;
+  const upBanner = !localN || mode() === 'coach' ? '' : ghCfg()
+    ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，教練看不到。<div style="margin-top:8px"><button class="btn" id="upLocal">上傳到 GitHub，讓教練也看得到</button></div></div>`
+    : S.meta.ownerLinked ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，<b>教練看不到</b>。用 GitHub 登入一次（網站主人登入）就能上傳，之後新增的課表也會直接存到 GitHub。<div style="margin-top:8px"><button class="btn" id="upLogin">網站主人登入</button></div></div>` : '';
+  $('#tab-plan').innerHTML = `${upBanner}${sampleBanner()}
     <div class="weeknav"><button data-wk="-1" aria-label="上一週">‹</button>
       <div class="wk">${label}<small>${md(ws)} – ${md(addDays(ws, 6))} · 完成 ${done}/${planned}</small></div>
       <button data-wk="1" aria-label="下一週">›</button></div>
@@ -1297,6 +1301,10 @@ document.addEventListener('click', e => {
   if (e.target.id === 'a2hsX') { store.set('trilog.a2hsHide', true); return renderHome(); }
   if (e.target.id === 'coMenu') return openCoachMenu();
   if (e.target.id === 'addPlan') return openPlanForm();
+  if (e.target.id === 'upLogin') return openOwnerSetup();
+  if (e.target.id === 'upLocal') return (async () => { const b = e.target; b.disabled = true; b.textContent = '上傳中…';
+    try { const items = store.get(LS_PLAN, []).map(x => ({ ...x, src: 'manual' })); S.plan = await ghSavePlan(list => [...list.filter(x => !items.some(p => p.id === x.id)), ...items]); store.set(LS_PLAN, []); toast(`已上傳 ${items.length} 筆，教練看得到了`); renderAll(); }
+    catch (err) { b.disabled = false; b.textContent = '上傳到 GitHub，讓教練也看得到'; toast(err.message); } })();
   if (e.target.id === 'ghSet') return openSetup();
   if (e.target.id === 'syncBtn') return syncNow();
   if (e.target.id === 'editSet') return openSettings();
