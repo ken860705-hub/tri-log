@@ -674,7 +674,7 @@ function sleepSummary() {
     <div class="tile"><div class="k">平均起床</div><div class="v">${B?.avgWake != null ? fromMin(B.avgWake) : '–'}</div><div class="h muted">近 2 週</div></div></div>`;
   const bed = B ? `<div class="bedtime"><div class="bt-h">🌙 建議幾點睡 <small>${md(B.day)}（${wday(B.day)}）${B.plan ? `${B.plan.time}「${esc(B.plan.title)}」，${fromMin(B.wake)} 起床` : `沒有課，照平常 ${fromMin(B.wake)} 起床`}</small></div>
     <div class="bt-g"><div><span>睡滿 8 小時</span><b>${fromMin(B.bed8)}</b></div><div><span>至少 7 小時</span><b>${fromMin(B.bed7)}</b></div></div>
-    <p class="small muted" style="margin:6px 0 0;line-height:1.6">${B.plan ? '起床時間＝課表時間往前 1 小時（準備、吃早餐、熱身）' : '起床時間用你近 2 週的平均'}，再多留 15 分鐘入睡時間。${B.avgBed != null && B.avgBed % 1440 > ((B.bed7 % 1440) + 1440) % 1440 + 30 && B.avgBed > 1200 ? `你平常大約 ${fromMin(B.avgBed)} 才睡，比建議晚，可以試著每天提早 15 分鐘慢慢調。` : ''}</p></div>` : '';
+    <p class="small muted" style="margin:6px 0 0;line-height:1.6">${B.plan ? '起床時間＝課表時間往前 1 小時（準備、吃早餐、熱身）' : '起床時間用你近 2 週的平均'}，再多留 15 分鐘入睡時間。${B.avgBed != null && B.avgBed > (((B.bed7 % 1440) + 1440) % 1440 < 720 ? ((B.bed7 % 1440) + 1440) % 1440 + 1440 : ((B.bed7 % 1440) + 1440) % 1440) + 30 ? `你平常大約 ${fromMin(B.avgBed)} 才睡，比建議晚，可以試著每天提早 15 分鐘慢慢調。` : ''}</p></div>` : '';
   return `${tiles}${bed}<div class="advice" style="border-color:${v[0]}"><div class="ad-h"><span style="color:${v[0]}">●</span> ${v[1]}</div><ul>
     <li>近 7 晚平均 <b>${hm(a7)}</b>，近 4 週平均 ${hm(a28)}${score != null ? `；睡眠分數平均 ${score.toFixed(0)}` : ''}。</li>
     ${short ? `<li>近 2 週有 ${short} 晚睡不到 6 小時（紅色）。</li>` : ''}<li>${v[2]}</li>
