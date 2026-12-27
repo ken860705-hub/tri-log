@@ -355,7 +355,8 @@ function openPlanForm(p) {
     if (!f.title || !f.date) return toast('請填日期和標題');
     const btn = $('#savePlan'); btn.disabled = true; btn.textContent = '儲存中…';
     const st = f.time ? f.time : null, en = f.end || null;
-    const mins = st && en ? Math.max(0, (toSec(en) - toSec(st)) / 60) : p?.mins || null;
+    const hm2m = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; };
+    const mins = st && en ? Math.max(0, hm2m(en) - hm2m(st)) || null : p?.mins || null;
     const item = { id: p?.id || ('m' + Date.now().toString(36)), date: f.date, time: st, end: en, mins, sport: f.sport,
       alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: mode() === 'coach' ? 'coach' : ghCfg() ? 'manual' : 'local' };
     try { await upsertPlan(item); closeSheet(); } catch (e) { btn.disabled = false; btn.textContent = '儲存'; toast(e.message); }
