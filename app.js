@@ -343,6 +343,33 @@ function todayWxNote(t) {
   const v = dayView(t), tips = wxTips(S.wx?.days?.[t], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]));
   return v.rows.length && tips.length ? `<div class="wx-warn">${tips.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : '';
 }
+// 依 TSB＋今天的恢復數據給白話建議（不排課表，強度調整請跟教練討論）
+function fitAdvice(fit) {
+  const last = fit[fit.length - 1], tsb = last.ctl - last.atl, wk = fit[fit.length - 8], ramp = wk ? last.ctl - wk.ctl : 0;
+  const w = [...S.well].sort((a, b) => b.date.localeCompare(a.date)), d = w[0] && diffDays(w[0].date, todayStr()) <= 1 ? w[0] : null, prev = w.slice(1, 8);
+  const bad = [];
+  if (d) {
+    const drop = d.hrv != null && d.hrvWeek ? (1 - d.hrv / d.hrvWeek) * 100 : 0;
+    if (d.hrv != null && ((d.hrvLow != null && d.hrv < d.hrvLow) || drop >= 10)) bad.push('HRV 偏低');
+    if (d.sleepS != null && d.sleepS < 6 * 3600) bad.push('睡不到 6 小時');
+    else if (d.sleepScore != null && d.sleepScore < 60) bad.push('睡眠品質差');
+    const ra = avgOf(prev, 'rhr'); if (d.rhr != null && ra && d.rhr >= ra + 5) bad.push('安靜心率偏高');
+    if (d.bbHigh != null && d.bbHigh < 50) bad.push('Body Battery 偏低');
+  }
+  const r = mainRace(), left = r ? diffDays(todayStr(), r.date) : 999;
+  const rec = bad.length ? `今天的恢復數據：${bad.join('、')}。` : d ? '今天的恢復數據（HRV、睡眠、Body Battery、安靜心率）都正常。' : '';
+  let o;
+  if (tsb < -30 || (tsb < -20 && bad.length >= 2)) o = { icon: '●', color: 'var(--bad)', title: '疲勞過高，今天以休息為主', tips: ['建議在家休息，或只做 20–30 分鐘很輕鬆的恢復（散步、伸展、Z1 輕踩）。', '課表如果是高強度或長距離，先跟教練討論要不要延後或降強度。', '多睡、補充碳水和蛋白質，明天再看 HRV 有沒有回來。'] };
+  else if (tsb < -10) o = bad.length ? { icon: '●', color: 'var(--warn)', title: '正在累積訓練，但今天恢復不太夠', tips: ['可以照課表練，但強度課注意心率，覺得撐不住就降一級。', '有氧、技術課照做沒問題；間歇、閾值課如果身體很沉重，先跟教練討論。', '今晚早點睡，這種狀態最需要睡眠來吸收訓練。'] }
+    : { icon: '●', color: 'var(--warn)', title: '正在累積訓練，訓練效果增加中', tips: ['這是讓體能進步的正常區間，照教練的課表練就好。', '會覺得有點累是正常的，重點是睡眠和補給要跟上。', '如果連續幾天 HRV 下降或睡不好，就是該休息的訊號。'] };
+  else if (tsb <= 5) o = bad.length ? { icon: '●', color: 'var(--warn)', title: '負荷平衡，但今天恢復數據偏差', tips: ['訓練量本身不高，今天的疲勞可能來自睡眠、工作或生活壓力。', '照課表練，強度課先熱身久一點，看心率反應再決定。'] }
+    : { icon: '●', color: 'var(--good)', title: '狀態良好，負荷與恢復平衡', tips: ['身體吸收訓練的效果最好，照課表練就對了。', '今天適合品質課（間歇、閾值）或長距離。'] };
+  else if (tsb <= 25) o = { icon: '●', color: 'var(--swim)', title: '身體新鮮，適合高品質訓練或測試', tips: ['精神和體力都充足，適合做測試（FTP、CSS、5K）或比賽。', left <= 21 ? `離比賽 ${left} 天，現在正值是減量的好結果。` : '如果不是刻意減量，連續好幾週都是正值，代表訓練量偏少，可以跟教練討論加量。'] };
+  else o = { icon: '●', color: 'var(--text-secondary)', title: '休息比較多，體能可能在下降', tips: [left <= 14 ? `比賽前 ${left} 天，休息多是正常的減量。` : '最近訓練量明顯比平常少，體能（CTL）會慢慢掉。', '如果是生病或受傷，先以恢復為主；身體沒問題的話，可以跟教練討論怎麼回到正常訓練。'] };
+  if (rec) o.tips.unshift(rec);
+  if (ramp > 7) o.tips.push(`體能一週上升 ${ramp.toFixed(0)}（超過 7），增加得很快，留意受傷風險。`);
+  return o;
+}
 function renderHome() {
   const t = todayStr(), r = mainRace();
   let hero = '';
@@ -388,12 +415,16 @@ function renderHome() {
   let fitHtml = '<div class="empty">還沒有訓練數據。</div>';
   if (last) {
     const tsb = last.ctl - last.atl;
-    const [label, color] = tsb < -25 ? ['疲勞累積偏高，留意恢復與睡眠', 'var(--bad)'] : tsb < -10 ? ['正在累積訓練量', 'var(--warn)'] : tsb < 5 ? ['負荷與恢復平衡', 'var(--good)'] : ['身體新鮮，適合比賽或測試', 'var(--swim)'];
+    const ad = fitAdvice(fit);
+    const pos = tsb < -30 ? Math.max(1, 14 * (1 - (-30 - tsb) / 20)) : tsb < -10 ? 14 + (tsb + 30) / 20 * 29 : tsb < 5 ? 43 + (tsb + 10) / 15 * 21 : tsb < 25 ? 64 + (tsb - 5) / 20 * 22 : Math.min(99, 86 + (tsb - 25) / 15 * 14);
     fitHtml = `<div class="tiles">
-      <div class="tile"><div class="k">體能 CTL</div><div class="v">${last.ctl.toFixed(0)}</div><div class="h muted">42 天平均</div></div>
-      <div class="tile"><div class="k">疲勞 ATL</div><div class="v">${last.atl.toFixed(0)}</div><div class="h muted">7 天平均</div></div>
-      <div class="tile"><div class="k">狀態 TSB</div><div class="v">${tsb > 0 ? '+' : ''}${tsb.toFixed(0)}</div><div class="h muted">體能 − 疲勞</div></div></div>
-      <div class="state"><span style="color:${color}">●</span> ${label}</div>
+      <div class="tile"><div class="k">體能 CTL</div><div class="v">${last.ctl.toFixed(0)}</div><div class="h muted">近 6 週累積的底子</div></div>
+      <div class="tile"><div class="k">疲勞 ATL</div><div class="v">${last.atl.toFixed(0)}</div><div class="h muted">近 1 週練了多少</div></div>
+      <div class="tile"><div class="k">狀態 TSB</div><div class="v" style="color:${ad.color}">${tsb > 0 ? '+' : ''}${tsb.toFixed(0)}</div><div class="h muted">底子 − 疲勞</div></div></div>
+      <div class="tsb-scale"><div class="tsb-bar"><i style="left:${pos}%"></i></div><div class="tsb-l"><span>很累<br>＜−30</span><span>累積中<br>−30～−10</span><span>平衡<br>−10～+5</span><span>新鮮<br>+5～+25</span><span>休太多<br>＞+25</span></div></div>
+      <div class="advice" style="border-color:${ad.color}"><div class="ad-h"><span style="color:${ad.color}">${ad.icon}</span> ${ad.title}</div>
+        <ul>${ad.tips.map(x => `<li>${x}</li>`).join('')}</ul></div>
+      <details class="explain"><summary>這三個數字是什麼意思？</summary><p><b>體能 CTL</b>：過去 6 週每天訓練量的平均，代表你的「底子」。越高，能承受的訓練越多。慢慢往上爬是好事，一週增加超過 5–7 通常太快。</p><p><b>疲勞 ATL</b>：最近 1 週的訓練量。剛練完大課會突然升高，休息幾天就會降下來。</p><p><b>狀態 TSB</b>＝體能 − 疲勞。負數代表最近練得比平常多（累），正數代表比平常少（新鮮）。平常訓練落在 −10～−30 是正常的累積；比賽前 1–2 週減量，讓它回到 +5～+20 最適合比賽。</p></details>
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
