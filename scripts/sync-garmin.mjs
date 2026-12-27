@@ -93,9 +93,10 @@ async function main() {
   if (well.some?.(w => w.sample)) well = [];
   const meta = await load('meta', {});
   const t = today();
-  const from = meta.garminSyncedTo ? addDays(meta.garminSyncedTo, -7) : SINCE;
+  const PARSER = 2; // 讀取方式改版時加一，會重新補抓一次全部資料
+  const from = meta.garminSyncedTo && meta.garminParser === PARSER ? addDays(meta.garminSyncedTo, -7) : SINCE;
   const W = new Map(well.map(w => [w.date, w]));
-  const wput = (date, patch) => { if (!date) return; W.set(date, { ...(W.get(date) || { date }), ...patch }); };
+  const wput = (date, patch) => { if (!date) return; const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v != null)); W.set(date, { ...(W.get(date) || { date }), ...clean }); };
   const byId = new Map(acts.map(a => [a.id, a]));
   let doneTo = null;
 
@@ -142,12 +143,13 @@ async function main() {
       // 每日摘要：安靜心率、壓力、步數
       const ds = list(await get('/usersummary-service/v2/dailysummaries', { startDate: s, endDate: e }), 'data', 'dailySummaries');
       for (const it of ds) {
-        logKeys('daily', it);
+        logKeys('daily', it); logKeys('daily.heartRate', it?.heartRate); logKeys('daily.stress', it?.stress); logKeys('daily.bodyBattery', it?.bodyBattery);
         wput(dayOf(it, 'calendarDate', 'date', 'summaryDate'), {
-          rhr: num(it, 'restingHeartRate', 'restingHeartRateInBeatsPerMinute', 'values.restingHR'),
-          stress: num(it, 'averageStressLevel', 'stressDuration.averageStressLevel', 'values.averageStressLevel'),
-          steps: num(it, 'totalSteps', 'steps', 'values.totalSteps'),
-          bbWake: num(it, 'bodyBatteryAtWakeTime'),
+          rhr: num(it, 'heartRate.restingValue', 'restingHeartRate'),
+          stress: num(it, 'stress.avgLevel', 'averageStressLevel'),
+          steps: num(it, 'movement.steps.value', 'totalSteps'),
+          bbWake: num(it, 'bodyBattery.wakeValue', 'bodyBattery.atWakeValue', 'bodyBatteryAtWakeTime'),
+          spo2: num(it, 'pulseOx.avgValue'), resp: num(it, 'respiration.avgValue'),
         });
       }
       doneTo = e;
@@ -163,7 +165,7 @@ async function main() {
   await writeFile(F('wellness'), JSON.stringify(outWell));
   // 第一次真實同步時，清掉示範課表
   try { const pl = await load('plan', []); if (pl.some(p => p.src === 'sample')) await writeFile(F('plan'), JSON.stringify(pl.filter(p => p.src !== 'sample'), null, 1)); } catch {}
-  if (doneTo) meta.garminSyncedTo = doneTo;
+  if (doneTo) { meta.garminSyncedTo = doneTo; if (doneTo === t) meta.garminParser = PARSER; }
   meta.garminSyncedAt = new Date().toISOString();
   meta.sample = false;
   await writeFile(F('meta'), JSON.stringify(meta, null, 2));
