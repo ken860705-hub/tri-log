@@ -12,11 +12,11 @@ for (const [k, s] of Object.entries(bySport)) console.log(`[活動欄位] ${k} (
 const pick = k => items.find(a => a.activityType?.typeKey === k)?.activityId;
 const ids = { bike: pick('road_biking') || pick('cycling') || pick('indoor_cycling'), run: pick('running'), swim: pick('lap_swimming') || pick('open_water_swimming') };
 console.log('[有樣本]', Object.entries(ids).map(([k, v]) => k + ':' + !!v).join(' '));
+const one = items.find(a => a.activityType?.typeKey === 'running' && a.splitSummaries?.length);
+if (one) console.log('[splitSummaries]', JSON.stringify(one.splitSummaries.map(x => Object.keys(x))).slice(0, 800), one.splitSummaries.map(x => x.splitType).join(','));
+const types = new Set(); items.forEach(a => (a.splitSummaries || []).forEach(x => types.add(x.splitType))); console.log('[splitType 種類]', [...types].join(', '));
 for (const [sp, id] of Object.entries(ids)) { if (!id) continue;
-  for (const p of [`/activity-service/activity/${id}`, `/activity-service/activity/${id}/splits`, `/activity-service/activity/${id}/typedsplits`, `/activity-service/activity/${id}/split_summaries`, `/activity-service/activity/${id}/details?maxChartSize=200`, `/activity-service/activity/${id}/hrTimeInZones`, `/activity-service/activity/${id}/powerTimeInZones`, `/activity-service/activity/${id}/weather`]) {
-    const [st, j, n] = await get(p); console.log(`[端點] ${sp} ${p.replace(String(id), '{id}')} → ${st} (${n}B) ${st === 200 ? shape(j).slice(0, 900) : ''}`);
-    if (st === 200 && p.includes('/details') && j?.metricDescriptors) console.log(`[details指標] ${sp}: ${j.metricDescriptors.map(m => m.key).join(', ')}`);
-  } }
-const s = '2026-01-01', e = '2026-12-27';
-for (const p of [`/biometric-service/stats/functionalThresholdPower/range/${s}/${e}?sport=CYCLING&aggregation=daily&aggregationStrategy=LATEST`, `/biometric-service/biometric/latestFunctionalThresholdPower/CYCLING`, `/biometric-service/stats/lactateThresholdHeartRate/range/${s}/${e}?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST`, `/biometric-service/stats/lactateThresholdSpeed/range/${s}/${e}?sport=RUNNING&aggregation=daily&aggregationStrategy=LATEST`, `/metrics-service/metrics/maxmet/daily/${s}/${e}`, `/weight-service/weight/dateRange?startDate=${s}&endDate=${e}`, `/weight-service/weight/range/${s}/${e}?includeAll=true`, `/userprofile-service/userprofile/user-settings`, `/metrics-service/metrics/trainingstatus/aggregated/${e}`, `/fitnessstats-service/activity?aggregation=lifetime&startDate=${s}&endDate=${e}&metric=duration`])
-  { const [st, j, n] = await get(p); console.log(`[端點] ${p.split('?')[0]} → ${st} (${n}B) ${st === 200 ? shape(j).slice(0, 700) : ''}`); }
+  const [, d] = await get(`/activity-service/activity/${id}`); console.log(`[summaryDTO] ${sp}: ${Object.keys(d?.summaryDTO || {}).join(', ')}`); console.log(`[detail頂層] ${sp}: ${Object.keys(d || {}).join(', ')}`);
+  for (const p of [`/download-service/files/activity/${id}`, `/download-service/export/tcx/activity/${id}`, `/download-service/export/gpx/activity/${id}`, `/activity-service/activity/${id}/laps`, `/activity-service/activity/${id}/exerciseSets`]) {
+    const r = await fetch(BASE + p, { headers: { Authorization: `Bearer ${token}` } }); const b = await r.arrayBuffer(); console.log(`[下載] ${sp} ${p.replace(String(id), '{id}')} → ${r.status} ${r.headers.get('content-type')} ${b.byteLength}B`); }
+}
