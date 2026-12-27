@@ -49,7 +49,7 @@ function runKind(a) {
   if (/marathon|馬拉松|race|比賽|半馬|全馬/i.test(a.name)) return 'race';
   if (isInterval(a)) return 'interval';
   if ((a.distance || 0) >= 16000 || a.moving >= 4800) return 'long';
-  const z = a.hrZones || [];
+  const z = zonesOf(a)?.z || [];
   if ((z[3] || 0) + (z[4] || 0) >= 900) return 'threshold';
   if ((z[2] || 0) >= 1200) return 'tempo';
   return 'easy';
@@ -169,7 +169,7 @@ function renderRun() {
     ${card('心率解耦', L.some(a => AN(a)?.dec != null) ? `${chartBox('pRdec', 'short')}${pnote('30 分鐘以上的跑步，比較前後半段的速度／心率。5% 以內＝有氧耐力穩定。比賽或後段加速的跑步會出現負值。')}` : emptyC('需要 30 分鐘以上、有心率的跑步。'))}
     ${card('長跑前後段', longs.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>最後 5K</th></tr>${longs.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${km(a.distance)} km</span></td><td>${mmss(1000 / n.h1.v)}<br><span class="muted">♥ ${n.h1.hr}</span></td><td>${mmss(1000 / n.h2.v)}<br><span class="muted">♥ ${n.h2.hr}</span></td><td>${n.last5k ? `${mmss(1000 / n.last5k.v)}<br><span class="muted">♥ ${n.last5k.hr}</span>` : '–'}</td></tr>`; }).join('')}</table>${pnote('配速是每公里。後半比前半慢又心率高，代表耐力還不夠；配速穩定、心率只微升最理想。最後 5K 只在 12 公里以上的跑步顯示。')}` : emptyC('這段期間沒有長跑（16 公里或 80 分鐘以上）。'))}
     ${card('訓練類型比較', Object.keys(kinds).length ? `<table><tr><th>類型</th><th>次數</th><th>平均配速</th><th>平均心率</th><th>總距離</th></tr>${Object.entries(RK).filter(([k]) => kinds[k]).map(([k, n]) => { const l = kinds[k], d = l.reduce((x, a) => x + a.distance, 0), t = l.reduce((x, a) => x + a.moving, 0); return `<tr><td>${n}</td><td>${l.length}</td><td>${mmss(t / d * 1000)}</td><td>${Math.round(mean2(l.map(a => a.avgHr)) || 0) || '–'}</td><td>${km(d)} km</td></tr>`; }).join('')}</table>
-      ${pnote(`網站依規則自動分類：有分組休息＝間歇；16 公里或 80 分鐘以上＝長跑；心率 Z4 以上累積 15 分鐘＝閾值；Z3 累積 20 分鐘＝節奏；其他＝輕鬆跑。跑步閾值心率 ${lthr}（${byDate(S.acts.filter(a => a.sport === 'run' && AN(a)?.lthr)).length ? 'Garmin 手錶設定' : '能力基準'}）。`)}
+      ${pnote(`網站依規則自動分類：有分組休息＝間歇；16 公里或 80 分鐘以上＝長跑；心率（儲備心率區間）Z4 以上累積 15 分鐘＝閾值；Z3 累積 20 分鐘＝節奏；其他＝輕鬆跑。跑步閾值心率 ${lthr}（${byDate(S.acts.filter(a => a.sport === 'run' && AN(a)?.lthr)).length ? 'Garmin 手錶設定' : '能力基準'}）。`)}
       ${['interval', 'threshold', 'tempo'].filter(k => kinds[k]).map(k => `<h2 style="font-size:14px;margin:14px 0 4px">${RK[k]}</h2>${kinds[k].slice(-4).reverse().map(a => { const s = sessionKey(a); return `<div class="item tap" data-act="${esc(a.id)}">${dot('run')}<div class="main"><div class="t">${esc(planTitleOf(a) || a.name)}${br.has(a.id) ? ' <span class="chip">轉換跑</span>' : ''}</div><div class="s">${md(a.date)} · ${s.n ? `${s.n} 段 · 主課 ` : ''}${s.main ? mmss(s.main) + '/km' : '–'} · 心率 ${s.hr || '–'}</div></div></div>`; }).join('')}`).join('')}` : emptyC('這段期間沒有跑步。'))}`;
   $('#proBody').innerHTML = html;
   [['cad', a => a.cad || null, '#00a888'], ['stride', a => a.stride, '#338ced'], ['gct', a => a.gct, '#e76624'], ['vo', a => a.vo, '#d28e05']].forEach(([, f, col], i) => {

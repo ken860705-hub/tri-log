@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { analyze, ANALYSIS_V } from './analyze-fit.mjs';
 
 const BASE = 'https://personal.connectapi.garmin.com', KEY = process.env.GARMIN_API_KEY;
-const MAX = Number(process.env.FIT_MAX || 60);
+const MAX = Number(process.env.FIT_MAX || 100);
 const F = n => new URL(`../data/${n}.json`, import.meta.url);
 if (!KEY) { console.log('尚未設定 GARMIN_API_KEY，略過 FIT 分析。'); process.exit(0); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));

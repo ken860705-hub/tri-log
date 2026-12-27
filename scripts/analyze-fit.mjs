@@ -2,7 +2,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
-export const ANALYSIS_V = 1;
+export const ANALYSIS_V = 2;
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -144,6 +144,8 @@ export function analyze(buf, act) {
   const m = decodeZip(buf);
   const rows = perSecond(m.recordMesgs || []);
   const base = { v: ANALYSIS_V, ...thresholds(m) };
+  const hh = {}; for (const r of rows) if (r.hr > 30) hh[r.hr] = (hh[r.hr] || 0) + 1; // 每個心率值累積幾秒（拿來用儲備心率算區間）
+  if (Object.keys(hh).length) base.hh = hh;
   const sess = (m.sessionMesgs || [])[0] || {};
   if (act.sport === 'bike') return { ...base, ...analyzeBike(m, rows, act) };
   if (act.sport === 'run') return { ...base, ...analyzeRun(m, rows, act), elev: R(sess.totalAscent) };

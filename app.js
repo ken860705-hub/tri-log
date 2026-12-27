@@ -43,6 +43,21 @@ function cfg() {
   c.css = toSec(c.cssPer100m); c.runT = toSec(c.runThresholdPace);
   return c;
 }
+/* 心率區間：儲備心率（Karvonen）＝安靜心率＋%×（最大心率−安靜心率） */
+const HRR_PCT = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
+function restHrAt(d) {
+  const c = cfg(); if (c.restHr) return { v: c.restHr, src: '自己設定' };
+  const w = S.well.filter(x => x.rhr && x.date <= d && x.date > addDays(d, -7)).map(x => x.rhr);
+  if (w.length) return { v: Math.round(w.reduce((a, b) => a + b, 0) / w.length), src: 'Garmin 7 天平均' };
+  const any = [...S.well].filter(x => x.rhr).sort((a, b) => Math.abs(diffDays(a.date, d)) - Math.abs(diffDays(b.date, d)))[0];
+  return any ? { v: any.rhr, src: 'Garmin' } : { v: 60, src: '預設' };
+}
+function hrBounds(d) { const mx = cfg().maxHr, r = restHrAt(d || todayStr()).v; return HRR_PCT.map(p => Math.round(r + p * (mx - r))); }
+function zonesOf(a) { // 回傳 [Z1..Z5 秒數]；有 FIT 逐秒心率就用儲備心率重算，否則用 Garmin 手錶的區間
+  const hh = S.an?.[a.id]?.hh;
+  if (hh) { const b = hrBounds(a.date), z = [0, 0, 0, 0, 0]; for (const [h, s] of Object.entries(hh)) { const v = +h; if (v < b[0]) { z[0] += s; continue; } let i = b.findIndex((x, k) => k > 0 && v < x) - 1; if (i < 0) i = 4; z[Math.min(4, i)] += s; } return { z, hrr: true }; }
+  return a.hrZones?.length ? { z: a.hrZones.slice(0, 5), hrr: false } : null;
+}
 function mainRace() { const c = cfg(); return (c.races || []).find(r => r.main) || c.races?.[0]; }
 
 function paceOf(a) {
@@ -516,11 +531,12 @@ function openAct(id, planId) {
   if (a.cal) cell('熱量', `${a.cal} kcal`);
   cell('訓練壓力', Math.round(tss(a)));
   let zones = '';
-  if (a.hrZones?.length) {
-    const tot = a.hrZones.reduce((x, y) => x + y, 0) || 1;
-    zones = `<h2 style="font-size:14px;margin:16px 0 0">心率區間</h2>
-      <div class="zbar">${a.hrZones.map((s, i) => s ? `<i style="width:${s / tot * 100}%;background:${ZONE_HEX[i] || ZONE_HEX[4]}" title="Z${i + 1}"></i>` : '').join('')}</div>
-      <table>${a.hrZones.map((s, i) => `<tr><td><span class="zone-name">Z${i + 1}</span></td><td>${dur(s)}</td><td>${Math.round(s / tot * 100)}%</td></tr>`).join('')}</table>`;
+  const zo = zonesOf(a);
+  if (zo) {
+    const tot = zo.z.reduce((x, y) => x + y, 0) || 1, b = hrBounds(a.date), rh = restHrAt(a.date);
+    zones = `<h2 style="font-size:14px;margin:16px 0 0">心率區間 <small class="muted">${zo.hrr ? `儲備心率（安靜 ${rh.v}、最大 ${c.maxHr}）` : 'Garmin 手錶區間'}</small></h2>
+      <div class="zbar">${zo.z.map((s, i) => s ? `<i style="width:${s / tot * 100}%;background:${ZONE_HEX[i] || ZONE_HEX[4]}" title="Z${i + 1}"></i>` : '').join('')}</div>
+      <table>${zo.z.map((s, i) => `<tr><td><span class="zone-name">Z${i + 1}</span>${zo.hrr ? `<span class="muted">${i ? b[i] : '<' + b[1]}${i ? '–' + (i === 4 ? c.maxHr : b[i + 1] - 1) : ''}</span>` : ''}</td><td>${dur(s)}</td><td>${Math.round(s / tot * 100)}%</td></tr>`).join('')}</table>`;
   }
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
@@ -679,7 +695,7 @@ function renderStats() {
     </div>
     <div class="two">
       <div class="card"><h2>游泳配速 <small>每 100m，越低越快</small></h2>${legend([['每次游泳', '#338ced', 'pt'], ['近 4 次平均', '#338ced', 1], [`CSS ${c.cssPer100m}`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cSwim"></canvas></div></div>
-      <div class="card"><h2>心率區間分布 <small>近 4 週，全部項目</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>
+      <div class="card"><h2>心率區間分布 <small>近 4 週 · 儲備心率</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>
     </div>
     ${S.well.length ? `<div class="two">
       <div class="card"><h2>HRV 趨勢 <small>每晚平均（Garmin）</small></h2>${legend([['每晚', '#338ced', 'pt'], ['7 天平均', '#338ced', 1]])}<div class="chart"><canvas id="cHrv"></canvas></div></div>
@@ -770,7 +786,8 @@ function renderStats() {
   // 心率區間
   const z = [0, 0, 0, 0, 0], since = addDays(t, -28), mx = c.maxHr;
   for (const a of S.acts.filter(a => a.date >= since)) {
-    if (a.hrZones?.length) a.hrZones.forEach((s, i) => { z[Math.min(i, 4)] += s; });
+    const zo = zonesOf(a);
+    if (zo) zo.z.forEach((s, i) => { z[Math.min(i, 4)] += s; });
     else if (a.avgHr) { const p = a.avgHr / mx; z[p < 0.6 ? 0 : p < 0.7 ? 1 : p < 0.8 ? 2 : p < 0.9 ? 3 : 4] += a.moving; }
   }
   const zt = z.reduce((x, y) => x + y, 0) || 1;
@@ -795,11 +812,11 @@ function renderGoal() {
       <span class="chip ${r.main ? 'today' : ''}">${left > 0 ? `還有 ${left.toLocaleString()} 天` : '已完成'}</span></div>`;
   }).join('');
 
-  const hr = [[0.5, 0.6, '恢復'], [0.6, 0.7, '有氧'], [0.7, 0.8, '節奏'], [0.8, 0.9, '閾值'], [0.9, 1, '最大']];
+  const hr = [[0.5, 0.6, '恢復'], [0.6, 0.7, '有氧'], [0.7, 0.8, '節奏'], [0.8, 0.9, '閾值'], [0.9, 1, '最大']]; // 儲備心率百分比
   const pw = [[0, 0.55, '恢復'], [0.56, 0.75, '耐力'], [0.76, 0.9, '節奏'], [0.88, 0.94, '甜蜜點'], [0.91, 1.05, '閾值'], [1.06, 1.2, '最大攝氧'], [1.21, 1.5, '無氧']];
   const run = [[1.29, null, '恢復'], [1.14, 1.29, '有氧'], [1.06, 1.13, '節奏'], [0.99, 1.05, '閾值'], [null, 0.99, '速度']];
   const swim = [['CSS +15 秒以上', 15, null, '恢復'], ['CSS +8～12 秒', 8, 12, '有氧'], ['CSS +3～6 秒', 3, 6, '節奏'], ['CSS ±2 秒', -2, 2, '閾值'], ['比 CSS 快 3 秒以上', null, -3, '速度']];
-  const zt = (rows, f) => `<table>${rows.map((r, i) => `<tr><td><span class="zone-name">${r[2] === '甜蜜點' ? 'SS' : 'Z' + (r[2] === '甜蜜點' ? '' : i + 1 - (i > 3 && rows.length > 6 ? 1 : 0))}</span>${r[2]}</td><td>${f(r)}</td></tr>`).join('')}</table>`;
+  const zt = (rows, f) => `<table>${rows.map((r, i) => `<tr><td><span class="zone-name">${r[2] === '甜蜜點' ? 'SS' : 'Z' + (r[2] === '甜蜜點' ? '' : i + 1 - (i > 3 && rows.length > 6 ? 1 : 0))}</span>${r[2]}</td><td>${f(r, i)}</td></tr>`).join('')}</table>`;
   const wkg = (c.ftp / c.weightKg).toFixed(2);
 
   $('#tab-goal').innerHTML = `
@@ -823,7 +840,7 @@ function renderGoal() {
     <div class="two">
       <div class="card"><h2>游泳配速區間 <small>CSS ${c.cssPer100m}</small></h2>
         <table>${swim.map((r, i) => `<tr><td><span class="zone-name">Z${i + 1}</span>${r[3]}</td><td>${r[1] != null && r[2] != null ? `${mmss(c.css + r[1])}–${mmss(c.css + r[2])}` : r[1] != null ? `慢於 ${mmss(c.css + r[1])}` : `快於 ${mmss(c.css + r[2])}`}</td></tr>`).join('')}</table></div>
-      <div class="card"><h2>心率區間 <small>最大心率 ${c.maxHr}</small></h2>${zt(hr, r => `${Math.round(c.maxHr * r[0])}–${Math.round(c.maxHr * r[1])} bpm`)}</div>
+      <div class="card"><h2>心率區間 <small>儲備心率</small></h2>${zt(hr, (r, i) => { const b = hrBounds(); return `${b[i]}–${i === 4 ? c.maxHr : b[i + 1] - 1} bpm`; })}<p class="small muted" style="margin:8px 0 0;line-height:1.6">安靜心率 ${restHrAt(todayStr()).v}（${restHrAt(todayStr()).src}）、最大心率 ${c.maxHr}。<br>區間＝安靜心率＋（最大心率−安靜心率）× 50／60／70／80／90%。</p></div>
     </div>
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從你的基準值算出來的參考。實際每堂課的強度，請以教練的課表為準。</p>
     ${mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
@@ -839,6 +856,7 @@ function openSettings(first) {
       ${f('cssPer100m', '游泳 CSS（分:秒/100m）', c.cssPer100m)}${f('ftp', '自行車 FTP（W）', c.ftp, 'number')}
       ${f('runThresholdPace', '跑步閾值配速（分:秒/km）', c.runThresholdPace)}${f('maxHr', '最大心率', c.maxHr, 'number')}
       ${f('lthr', '閾值心率', c.lthr, 'number')}${f('weightKg', '體重（kg）', c.weightKg, 'number')}
+      <label class="full">安靜心率（留空＝自動用 Garmin 7 天平均，目前 ${restHrAt(todayStr()).v}）<input name="restHr" value="${c.restHr || ''}" type="number" inputmode="decimal" placeholder="自動"></label>
       <label>主要賽事日期<input type="date" name="raceDate" value="${r.date || ''}"></label>${f('raceGoal', '主要賽事目標', r.goal || '')}
     </form>
     <div class="row-btns"><button class="btn" id="saveSet">儲存</button><button class="btn ghost" id="resetSet">恢復預設</button><button class="btn ghost" data-close>取消</button></div>`);
@@ -847,7 +865,7 @@ function openSettings(first) {
     const races = (S.cfg.races || []).map(x => x.main ? { ...x, date: d.raceDate || x.date, goal: d.raceGoal || x.goal } : x);
     const num = v => (v === '' || !Number.isFinite(+v) || +v <= 0) ? undefined : +v;
     const pace = v => /^\d{1,2}:\d{2}$/.test(String(v).trim()) ? String(v).trim() : undefined;
-    const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), races };
+    const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), restHr: num(d.restHr) ?? 0, races };
     const next = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined));
     if ((d.cssPer100m && !next.cssPer100m) || (d.runThresholdPace && !next.runThresholdPace)) toast('配速請用「分:秒」格式，例如 1:55');
     const snap = { date: todayStr(), ftp: next.ftp, css: next.cssPer100m ? toSec(next.cssPer100m) : undefined, runT: next.runThresholdPace ? toSec(next.runThresholdPace) : undefined, lthr: next.lthr, maxHr: next.maxHr, weightKg: next.weightKg };
