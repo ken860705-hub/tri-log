@@ -7,7 +7,8 @@ try { meta = JSON.parse(await readFile(F('meta'), 'utf8')); } catch {}
 if (!repo) process.exit(0);
 if (meta.repo && meta.repo !== repo) {
   const old = meta.repo;
-  for (const n of ['activities', 'wellness', 'plan']) await writeFile(F(n), '[]');
+  for (const n of ['activities', 'wellness', 'plan', 'baselines']) await writeFile(F(n), '[]');
+  await writeFile(F('analysis'), '{}');
   meta = { repo };
   await writeFile(F('meta'), JSON.stringify(meta, null, 2));
   console.log(`這是從 ${old} 複製來的，已清空舊數據。`);

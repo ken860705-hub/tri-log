@@ -12,7 +12,7 @@ const SPORTS = {
 const MAIN4 = ['swim', 'bike', 'run', 'strength'];
 const ZONE_HEX = ['#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac'];
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
-const LS_SET = 'trilog.settings', LS_PLAN = 'trilog.manualPlan', LS_GH = 'trilog.github';
+const LS_BASE = 'trilog.baseHist', LS_SET = 'trilog.settings', LS_PLAN = 'trilog.manualPlan', LS_GH = 'trilog.github';
 
 const S = { cfg: null, acts: [], plan: [], well: [], meta: {}, week: 0, logFilter: 'all', range: 12, charts: [] };
 const $ = s => document.querySelector(s);
@@ -133,12 +133,13 @@ function dayView(d) {
 const CHIP = { done: ['done', '✓ 完成'], miss: ['miss', '✕ 未完成'], today: ['today', '今天'], up: ['', '待訓練'], rest: ['', '休息日'] };
 
 /* ---------- 載入 ---------- */
-function applyData(cfg, acts, plan, meta, well) {
+function applyData(cfg, acts, plan, meta, well, ext = {}) {
   S.cfg = cfg || {}; S.plan = plan || []; S.meta = meta || {}; S.well = well || [];
+  S.an = ext.an || {}; S.base = [...(ext.base || []), ...store.get(LS_BASE, [])];
   // 別人複製這份網站、還沒第一次同步前，不顯示原主人的數據
   const owner = location.hostname.endsWith('github.io') ? location.hostname.split('.')[0].toLowerCase() : null;
   S.copied = !S.meta.browser && !!(owner && S.meta.repo && S.meta.repo.split('/')[0].toLowerCase() !== owner);
-  if (S.copied) { acts = []; S.plan = []; S.well = []; }
+  if (S.copied) { acts = []; S.plan = []; S.well = []; S.an = {}; S.base = []; }
   S.acts = dedupe(acts || []);
   document.querySelector('.brand').textContent = S.cfg.siteTitle || 'TRI LOG';
   document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
@@ -159,8 +160,8 @@ async function load() {
   }
   const bust = '?t=' + Date.now();
   const j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
-  const [cfg, acts, plan, meta, well] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', [])]);
-  applyData(cfg, acts, plan, meta, well);
+  const [cfg, acts, plan, meta, well, an, base] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', []), j('data/analysis.json', {}), j('data/baselines.json', [])]);
+  applyData(cfg, acts, plan, meta, well, { an, base });
 }
 function renderAll() {
   renderWelcome();
@@ -507,7 +508,7 @@ function openAct(id, planId) {
   if (a.np) cell('標準化功率', `${a.np} W`);
   if (a.avgW) cell('平均功率', `${a.avgW} W`);
   if (a.np) cell('強度 IF', (a.np / c.ftp).toFixed(2));
-  if (a.cad) cell(a.sport === 'run' ? '步頻' : '踏頻', a.sport === 'run' ? a.cad * 2 : a.cad);
+  if (a.cad) cell(a.sport === 'run' ? '步頻' : '踏頻', a.cad);
   if (a.elev) cell('爬升', `${a.elev} m`);
   if (a.kj) cell('做功', `${a.kj} kJ`);
   if (a.cal) cell('熱量', `${a.cal} kcal`);
@@ -524,7 +525,7 @@ function openAct(id, planId) {
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     ${badDistance(a) ? '<div class="banner" style="margin-top:12px">這筆的距離和時間對不上（速度不合理），可能是泳池長度或 GPS 設定錯誤。配速不顯示，訓練壓力改用心率估算。可以到 Garmin Connect 修正距離。</div>' : ''}
     <div class="kv">${cells.join('')}</div>
-    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${zones}${planNote}
+    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${proActDetail(a)}${zones}${planNote}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     <div class="row-btns">${a.sample ? '' : `<button class="btn" data-ask-act="${esc(a.id)}">問 AI 這堂練得如何</button>`}${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
 }
@@ -562,7 +563,8 @@ function contextText() {
     const d = addDays(t, i);
     for (const x of dayView(d).rows) plan.push(`- ${d}（${wday(d)}）${x.p.time || ''} ${x.p.title}［${[x.p.sport, ...(x.p.alt || [])].map(k => SPORTS[k]?.name).join('或')}］${x.p.note ? '：' + x.p.note.replace(/\n/g, ' / ') : ''} → ${CHIP[x.st][1]}`);
   }
-  return `【今天】${t}（星期${wday(t)}）
+  return `${AI_RULES}
+【今天】${t}（星期${wday(t)}）
 【能力基準】游泳 CSS ${c.cssPer100m}/100m；FTP ${c.ftp}W（${(c.ftp / c.weightKg).toFixed(2)} W/kg，體重 ${c.weightKg}kg）；跑步閾值 ${c.runThresholdPace}/km；最大心率 ${c.maxHr}；閾值心率 ${c.lthr}
 【目標賽事】${(c.races || []).map(x => `${x.date} ${x.name} ${x.goal}`).join('；') || '未設定'}${r ? `，主要賽事還有 ${diffDays(t, r.date)} 天` : ''}
 【體能（估算）】${last ? `CTL ${last.ctl.toFixed(0)}、ATL ${last.atl.toFixed(0)}、TSB ${(last.ctl - last.atl).toFixed(0)}` : '尚無數據'}
@@ -575,7 +577,8 @@ ${well || '無'}
 【教練課表（前 7 天到後 14 天）】
 ${plan.join('\n') || '沒有課表'}
 【天氣預報（Open-Meteo）】
-${wxContext()}`;
+${wxContext()}
+${proContext()}`;
 }
 function renderAI() {
   const box = $('#tab-ai');
@@ -651,6 +654,7 @@ Chart.defaults.maintainAspectRatio = false;
 function legend(items) { return `<div class="legend">${items.map(([n, c, line]) => `<span><i class="${line === 1 ? 'line' : line || ''}" style="background:${c}"></i>${n}</span>`).join('')}</div>`; }
 
 function renderStats() {
+  if (PRO.view !== 'overview') return renderPro();
   S.charts.forEach(c => c.destroy()); S.charts = [];
   const c = cfg(), t = todayStr(), R = S.range;
   const ws0 = addDays(weekStart(t), -(R - 1) * 7), weeks = [...Array(R)].map((_, i) => addDays(ws0, i * 7));
@@ -660,7 +664,7 @@ function renderStats() {
   const sumH = s => hrs(tot(s).reduce((x, a) => x + a.moving, 0));
   const sumKm = s => km(tot(s).reduce((x, a) => x + (a.distance || 0), 0));
 
-  $('#tab-stats').innerHTML = `${sampleBanner()}<div class="filters">${btns}</div>
+  $('#tab-stats').innerHTML = `${sampleBanner()}${proNav()}<div class="filters">${btns}</div>
     <div class="card"><h2>區間總量 <small>${md(ws0)} 起</small></h2>
       <table><tr><th>項目</th><th>次數</th><th>距離</th><th>時數</th></tr>
       ${MAIN4.map(s => `<tr><td><span style="color:${SPORTS[s].color}">●</span> ${SPORTS[s].name}</td><td>${tot(s).length}</td><td>${s === 'strength' ? '–' : s === 'swim' ? (tot(s).reduce((x, a) => x + a.distance, 0) / 1000).toFixed(1) + ' km' : sumKm(s) + ' km'}</td><td>${sumH(s)} 時</td></tr>`).join('')}</table></div>
@@ -844,10 +848,14 @@ function openSettings(first) {
     const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), races };
     const next = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined));
     if ((d.cssPer100m && !next.cssPer100m) || (d.runThresholdPace && !next.runThresholdPace)) toast('配速請用「分:秒」格式，例如 1:55');
+    const snap = { date: todayStr(), ftp: next.ftp, css: next.cssPer100m ? toSec(next.cssPer100m) : undefined, runT: next.runThresholdPace ? toSec(next.runThresholdPace) : undefined, lthr: next.lthr, maxHr: next.maxHr, weightKg: next.weightKg };
+    const keep = Object.fromEntries(Object.entries(snap).filter(([, v]) => v != null));
+    const pushHist = h => [...(Array.isArray(h) ? h : []).filter(x => x.date !== keep.date), keep];
     if (ghCfg()) {
+      try { S.base = await ghSaveJson('data/baselines.json', pushHist, '記錄能力基準歷史'); } catch { store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); }
       try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, ...next }), '更新能力基準'); localStorage.removeItem(LS_SET); toast('已存到 GitHub'); }
       catch (e) { store.set(LS_SET, next); toast(e.message + '，先存在這支手機'); }
-    } else { store.set(LS_SET, next); toast('已存在這支手機'); }
+    } else { store.set(LS_SET, next); store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); S.base = store.get(LS_BASE, []); toast('已存在這支手機'); }
     closeSheet(); renderAll();
   };
   $('#resetSet').onclick = () => { localStorage.removeItem(LS_SET); closeSheet(); renderAll(); };
@@ -913,8 +921,21 @@ function gAct(a) {
     avgW: r(gNum(a, 'avgPower')), np: r(gNum(a, 'normPower')), cal: r(gNum(a, 'calories')),
     cad: r(gNum(a, 'averageRunningCadenceInStepsPerMinute', 'averageBikingCadenceInRevPerMinute', 'averageSwimCadenceInStrokesPerMinute')),
     hrZones: zones.some(z => z != null) ? zones.map(z => Math.round(z || 0)) : undefined,
-    trainer: /indoor|virtual|treadmill/.test(type), detailed: true,
+    trainer: /indoor|virtual|treadmill/.test(type), detailed: true, ...gExtra(a, type),
   };
+}
+function gExtra(a, type) { // 和 GitHub 同步一樣的專項摘要欄位
+  const r0 = v => v == null ? undefined : Math.round(v), r1 = v => v == null ? undefined : Math.round(v * 10) / 10;
+  const pick = (keys, f) => { const o = {}; for (const [k, src] of keys) { const v = gNum(a, src); if (v != null) o[k] = f(v); } return Object.keys(o).length ? o : undefined; };
+  const pz = [1, 2, 3, 4, 5, 6, 7].map(z => gNum(a, `powerTimeInZone_${z}`));
+  const o = { tssG: r0(gNum(a, 'trainingStressScore')), ifG: gNum(a, 'intensityFactor') ?? undefined, vo2: gNum(a, 'vO2MaxValue') ?? undefined,
+    pcs: pick([[5, 'maxAvgPower_5'], [30, 'maxAvgPower_30'], [60, 'maxAvgPower_60'], [300, 'maxAvgPower_300'], [1200, 'maxAvgPower_1200'], [3600, 'maxAvgPower_3600'], [7200, 'maxAvgPower_7200'], [18000, 'maxAvgPower_18000']], r0),
+    pzG: pz.some(z => z != null) ? pz.map(z => Math.round(z || 0)) : undefined,
+    gct: r0(gNum(a, 'avgGroundContactTime')), vo: r1(gNum(a, 'avgVerticalOscillation')), vr: r1(gNum(a, 'avgVerticalRatio')), stride: r0(gNum(a, 'avgStrideLength')), gap: gNum(a, 'avgGradeAdjustedSpeed') ?? undefined,
+    swolf: r1(gNum(a, 'averageSwolf')), spl: r1(gNum(a, 'avgStrokes')), dps: gNum(a, 'avgStrokeDistance') ?? undefined, lengths: gNum(a, 'activeLengths') ?? undefined,
+    fs: pick([['100', 'fastestSplit_100'], ['400', 'fastestSplit_400'], ['1000', 'fastestSplit_1000'], ['1609', 'fastestSplit_1609'], ['5000', 'fastestSplit_5000'], ['10000', 'fastestSplit_10000'], ['21098', 'fastestSplit_21098'], ['42195', 'fastestSplit_42195']], r1),
+    intervals: (a.splitSummaries || []).find(x => x.splitType === 'INTERVAL_ACTIVE')?.noOfSplits, elapsed: r0(gNum(a, 'elapsedDuration', 'duration')), ow: /open_water/.test(type) || undefined };
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v != null));
 }
 async function gToken(force) {
   const c = store.get(LS_GTOK, null);
@@ -1129,8 +1150,8 @@ async function loadFromGitHub() {
   const raw = async (path, d) => {
     try { const r = await ghApi(`/contents/${path}?ref=main`, { headers: { Accept: 'application/vnd.github.raw+json' } }); return r.ok ? await r.json() : d; } catch { return d; }
   };
-  const [cfg, acts, plan, meta, well] = await Promise.all([raw('config.json', S.cfg), raw('data/activities.json', []), raw('data/plan.json', []), raw('data/meta.json', {}), raw('data/wellness.json', [])]);
-  applyData(cfg, acts, plan, meta, well);
+  const [cfg, acts, plan, meta, well, an, base] = await Promise.all([raw('config.json', S.cfg), raw('data/activities.json', []), raw('data/plan.json', []), raw('data/meta.json', {}), raw('data/wellness.json', []), raw('data/analysis.json', {}), raw('data/baselines.json', [])]);
+  applyData(cfg, acts, plan, meta, well, { an, base });
 }
 async function syncNow() {
   if (mode() === 'coach') { await load(); return toast('已重新載入學生數據'); }
