@@ -154,7 +154,8 @@ async function load() {
   const [cfg, acts, plan, meta, well] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', [])]);
   applyData(cfg, acts, plan, meta, well);
 }
-function renderAll() { renderHome(); renderPlan(); renderLog(); renderGoal(); if ($('#tab-stats').classList.contains('active')) renderStats(); }
+function renderAll() {
+  renderWelcome(); renderHome(); renderPlan(); renderLog(); renderGoal(); if ($('#tab-stats').classList.contains('active')) renderStats(); }
 
 /* ---------- 共用元件 ---------- */
 function dot(sport) { const s = SPORTS[sport] || SPORTS.other; return `<div class="dot" style="background:${s.color}">${s.short}</div>`; }
@@ -731,6 +732,53 @@ function applyBrowserData(data) {
   data = data || store.get(LS_GDATA, null) || { acts: [], well: [] };
   applyData(S.baseCfg || S.cfg, data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || []);
 }
+async function startGarmin(v, btn) {
+  const has = !!gKey();
+  if (!v && !has) return toast('請貼上 Garmin 金鑰');
+  if (v && !/^[\w.\-~+/=]{20,}$/.test(v)) return toast('金鑰格式看起來不對，請重新複製');
+  const label = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
+  const prev = gKey();
+  if (v) { try { localStorage.setItem(LS_GKEY, v); localStorage.removeItem(LS_GTOK); } catch { if (btn) { btn.disabled = false; btn.textContent = label; } return toast('這個瀏覽器不能儲存資料，請關閉無痕模式'); } }
+  if (!S.baseCfg) { try { const r = await fetch('config.json?t=' + Date.now()); S.baseCfg = r.ok ? await r.json() : S.cfg; } catch { S.baseCfg = S.cfg; } }
+  closeSheet();
+  const first = !store.get(LS_GDATA, null);
+  const ok = await browserSync(true);
+  if (btn) { btn.disabled = false; btn.textContent = label; }
+  if (!ok && v && !prev) { localStorage.removeItem(LS_GKEY); renderWelcome(); return; }
+  renderWelcome();
+  if (ok && first) openSettings(true);
+}
+function renderWelcome() {
+  const w = $('#welcome'), show = mode() === 'visitor';
+  document.body.classList.toggle('welcoming', show);
+  w.hidden = !show;
+  if (!show) return;
+  if (w.dataset.ready) return;
+  w.dataset.ready = 1;
+  w.innerHTML = `<div class="wl">
+    <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
+    <h1>上傳我的 Garmin</h1>
+    <p class="wl-lead">貼上你的 Garmin 金鑰，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
+    <form id="wlForm" class="form" style="grid-template-columns:1fr">
+      <label class="full">Garmin 個人 API 金鑰<input id="wl-key" type="password" placeholder="貼上金鑰" autocomplete="off"></label>
+    </form>
+    <button class="btn wl-go" id="wlGo">上傳我的 Garmin 數據</button>
+    <div class="wl-steps">
+      <b>還沒有金鑰？</b>
+      <ol>
+        <li>用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a></li>
+        <li>按 <b>Create Key</b>，同意條款，到期時間選一年</li>
+        <li>複製金鑰（只會顯示一次），貼到上面</li>
+      </ol>
+    </div>
+    <p class="wl-safe">🔒 金鑰和數據只存在你這支手機的瀏覽器裡，網站主人看不到。</p>
+    <button class="wl-owner" id="ownerSetup">網站主人登入</button>
+  </div>`;
+  $('#wlGo').onclick = () => startGarmin($('#wl-key').value.trim(), $('#wlGo'));
+  $('#wl-key').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wlGo').click(); } });
+  $('#ownerSetup').onclick = openOwnerSetup;
+}
 function openSetup() {
   const has = !!gKey();
   openSheet(`<h3>看你自己的 Garmin 數據</h3>
@@ -747,24 +795,12 @@ function openSetup() {
     <div class="row-btns"><button class="btn" id="gkSave">開始同步</button>${has ? '<button class="btn danger" id="gkClear">移除我的數據</button>' : ''}<button class="btn ghost" data-close>取消</button></div>
     <details style="margin-top:18px"><summary class="small muted">網站主人：用 GitHub 自動同步</summary>
       <div class="row-btns"><button class="btn ghost" id="ownerSetup">GitHub 設定</button></div></details>`);
-  $('#gkSave').onclick = async () => {
-    const v = $('#gk-key').value.trim();
-    if (!v && !has) return toast('請貼上 Garmin 金鑰');
-    if (v && !/^[\w.\-~+/=]{20,}$/.test(v)) return toast('金鑰格式看起來不對，請重新複製');
-    const btn = $('#gkSave'); btn.disabled = true; btn.textContent = '同步中…';
-    const prev = gKey();
-    if (v) { try { localStorage.setItem(LS_GKEY, v); localStorage.removeItem(LS_GTOK); } catch { return toast('這個瀏覽器不能儲存資料，請關閉無痕模式'); } }
-    closeSheet();
-    const first = !store.get(LS_GDATA, null);
-    const ok = await browserSync(true);
-    if (!ok && v && !prev) { localStorage.removeItem(LS_GKEY); renderAll(); return; }
-    if (ok && first) openSettings(true);
-  };
+  $('#gkSave').onclick = () => startGarmin($('#gk-key').value.trim(), $('#gkSave'));
   if ($('#gkClear')) $('#gkClear').onclick = () => {
     const b = $('#gkClear');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
     for (const k of [LS_GKEY, LS_GDATA, LS_GTOK, LS_PLAN, LS_SET]) localStorage.removeItem(k);
-    closeSheet(); toast('已移除'); load();
+    closeSheet(); toast('已移除'); renderWelcome();
   };
   $('#ownerSetup').onclick = openOwnerSetup;
 }
