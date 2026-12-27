@@ -36,14 +36,17 @@ const hrs = s => (s / 3600).toFixed(1);
 const km = m => (m / 1000).toFixed(m >= 10000 ? 0 : 1);
 
 function cfg() {
-  const c = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170, races: [], ...S.cfg, ...store.get(LS_SET, {}) };
+  const ok = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v != null && !(typeof v === 'number' && (!Number.isFinite(v) || v <= 0))));
+  const c = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170, races: [], ...ok(S.cfg), ...ok(store.get(LS_SET, {})) };
+  if (!/^\d{1,2}:\d{2}$/.test(c.cssPer100m)) c.cssPer100m = '2:00';
+  if (!/^\d{1,2}:\d{2}$/.test(c.runThresholdPace)) c.runThresholdPace = '5:00';
   c.css = toSec(c.cssPer100m); c.runT = toSec(c.runThresholdPace);
   return c;
 }
 function mainRace() { const c = cfg(); return (c.races || []).find(r => r.main) || c.races?.[0]; }
 
 function paceOf(a) {
-  if (!a.distance || !a.moving) return null;
+  if (!a.distance || !a.moving || badDistance(a)) return null;
   if (a.sport === 'swim') return a.moving / a.distance * 100; // 秒/100m
   if (a.sport === 'run') return a.moving / a.distance * 1000; // 秒/km
   return null;
@@ -78,14 +81,19 @@ function dedupe(list) {
 }
 
 /* 訓練壓力分數（TSS 估算） */
+// 速度不合理的紀錄（例如泳池長度設錯，44 分鐘游 57 公里）不用距離算強度
+const MAX_SPEED = { swim: 2.5, run: 7, bike: 25 }; // 公尺／秒
+function badDistance(a) { const v = a.distance && a.moving ? a.distance / a.moving : 0; return !!(MAX_SPEED[a.sport] && v > MAX_SPEED[a.sport]); }
 function tss(a) {
   const c = cfg(), h = a.moving / 3600;
-  if (!h) return 0;
-  if (a.sport === 'bike' && (a.np || a.avgW)) { const f = (a.np || a.avgW) / c.ftp; return h * f * f * 100; }
-  if (a.sport === 'run' && a.distance > 0) { const f = (a.distance / a.moving) / (1000 / c.runT); return h * f * f * 100; }
-  if (a.sport === 'swim' && a.distance > 0) { const f = (a.distance / a.moving) / (100 / c.css); return h * f ** 3 * 100; }
-  if (a.avgHr) { const f = a.avgHr / c.lthr; return h * f * f * 100; }
-  return h * (a.sport === 'strength' ? 30 : 50);
+  if (!h || h > 24) return 0;
+  let v = null;
+  if (a.sport === 'bike' && (a.np || a.avgW)) { const f = (a.np || a.avgW) / c.ftp; v = h * f * f * 100; }
+  else if (a.sport === 'run' && a.distance > 0 && !badDistance(a)) { const f = (a.distance / a.moving) / (1000 / c.runT); v = h * f * f * 100; }
+  else if (a.sport === 'swim' && a.distance > 0 && !badDistance(a)) { const f = (a.distance / a.moving) / (100 / c.css); v = h * f ** 3 * 100; }
+  if (v == null && a.avgHr) { const f = a.avgHr / c.lthr; v = h * f * f * 100; }
+  if (v == null) v = h * (a.sport === 'strength' ? 30 : 50);
+  return Math.min(v, h * 150); // 每小時最多 150，避免單筆錯誤數據拉爆體能曲線
 }
 
 /* 體能（CTL）、疲勞（ATL）、狀態（TSB） */
@@ -187,7 +195,8 @@ function recoveryCard() {
   if (!d) return '';
   const prev = w.slice(1, 8), rhrAvg = avgOf(prev, 'rhr'), sleepAvg = avgOf(prev, 'sleepS');
   const flags = [];
-  if (d.hrv != null && ((d.hrvLow != null && d.hrv < d.hrvLow) || (d.hrvWeek && d.hrv < d.hrvWeek * 0.9))) flags.push('HRV 低於平常');
+  const hrvDrop = d.hrv != null && d.hrvWeek ? Math.round((1 - d.hrv / d.hrvWeek) * 100) : null;
+  if (d.hrv != null && ((d.hrvLow != null && d.hrv < d.hrvLow) || (hrvDrop != null && hrvDrop >= 10))) flags.push(hrvDrop != null && hrvDrop > 0 ? `昨晚 HRV 比 7 天平均低 ${hrvDrop}%${d.hrvLow != null && d.hrv < d.hrvLow ? '，也低於你的平衡範圍' : ''}` : 'HRV 低於你的平衡範圍');
   else if (['UNBALANCED', 'LOW', 'POOR'].includes(d.hrvStatus)) flags.push(`HRV 狀態${(HRV_ST[d.hrvStatus] || [''])[0]}`);
   if (d.sleepS != null && d.sleepS < 6 * 3600) flags.push('睡不到 6 小時');
   if (d.rhr != null && rhrAvg && d.rhr >= rhrAvg + 5) flags.push('安靜心率偏高');
@@ -197,8 +206,8 @@ function recoveryCard() {
   const diff = (v, base, unit, inv) => v == null || base == null ? '' : (() => { const x = v - base; const good = inv ? x <= 0 : x >= 0; return `<span style="color:${good ? 'var(--good)' : 'var(--warn)'}">${x > 0 ? '+' : ''}${Math.round(x)}${unit}</span> vs 平均`; })();
   return `<div class="card"><h2>今日恢復 <small>${md(d.date)} 起床 · Garmin</small></h2>
     <div class="tiles">
-      <div class="tile"><div class="k">睡眠</div><div class="v">${hm(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? ` · ${diff(d.sleepS / 60, sleepAvg / 60, '分')}` : ''}</div></div>
-      <div class="tile"><div class="k">HRV</div><div class="v">${d.hrv ?? '–'}<small style="font-size:12px"> ms</small></div><div class="h">${st ? `<span style="color:${st[1]}">${st[0]}</span>` : ''}${d.hrvWeek ? `<span class="muted"> · 7天 ${d.hrvWeek}</span>` : ''}</div></div>
+      <div class="tile"><div class="k">睡眠</div><div class="v">${hm(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? (() => { const x = d.sleepS - sleepAvg; return ` · <span style="color:${x >= 0 ? 'var(--good)' : 'var(--warn)'}">${x >= 0 ? '+' : '−'}${dur(Math.abs(x))}</span> vs 平均`; })() : ''}</div></div>
+      <div class="tile"><div class="k">HRV</div><div class="v">${d.hrv ?? '–'}<small style="font-size:12px"> ms</small></div><div class="h">${d.hrvWeek ? `<span class="muted">7天 ${d.hrvWeek}</span>${hrvDrop ? ` <span style="color:${hrvDrop >= 10 ? 'var(--warn)' : 'var(--text-secondary)'}">${hrvDrop > 0 ? '−' : '+'}${Math.abs(hrvDrop)}%</span>` : ''}` : ''}${st ? `<br><span class="muted">Garmin 週狀態：</span><span style="color:${st[1]}">${st[0]}</span>` : ''}</div></div>
       <div class="tile"><div class="k">安靜心率</div><div class="v">${d.rhr ?? '–'}</div><div class="h muted">${diff(d.rhr, rhrAvg, '', true)}</div></div>
     </div>
     ${d.bbHigh != null || d.bbWake != null ? `<div class="tiles" style="margin-top:8px;grid-template-columns:1fr 1fr">
@@ -221,7 +230,7 @@ function renderHome() {
   }
   const tv = dayView(t);
   const todayHtml = tv.rows.length || tv.extra.length
-    ? tv.rows.map(planRow).join('') + tv.extra.map(a => actRow(a, '<span class="chip extra">額外</span>')).join('')
+    ? tv.rows.map(planRow).join('') + tv.extra.map(a => actRow(a, tv.rows.length ? '<span class="chip extra">課表外</span>' : '')).join('')
     : '<div class="empty">今天沒有排課表。</div>';
 
   // 本週進度
@@ -237,11 +246,14 @@ function renderHome() {
     }
     for (const a of v.extra) if (per[a.sport]) per[a.sport].done += a.moving;
   }
+  const maxDone = Math.max(1, ...MAIN4.map(k => per[k].done));
+  const totalDone = MAIN4.reduce((x, k) => x + per[k].done, 0);
   const prog = MAIN4.filter(s => per[s].plan || per[s].done).map(s => {
-    const { plan, done } = per[s], w = plan ? Math.min(100, done / plan * 100) : 100;
+    const { plan, done } = per[s], w = plan ? Math.min(100, done / plan * 100) : done / maxDone * 100;
     return `<div class="prog-row"><span>${SPORTS[s].name}</span><div class="track"><i style="width:${w}%;background:${SPORTS[s].color}"></i></div>
-      <span class="num">${hrs(done)} / ${plan ? hrs(plan) : '–'} 時</span></div>`;
+      <span class="num">${plan ? `${hrs(done)} / ${hrs(plan)} 時` : dur(done)}</span></div>`;
   }).join('');
+  const weekTitle = planned ? `<h2>本週進度 <small>課表完成 ${done} / ${planned} 堂</small></h2>` : `<h2>本週訓練 <small>共 ${dur(totalDone)} · 還沒排課表</small></h2>`;
 
   // 體能狀態
   const fit = fitness(), last = fit[fit.length - 1];
@@ -253,12 +265,13 @@ function renderHome() {
       <div class="tile"><div class="k">體能 CTL</div><div class="v">${last.ctl.toFixed(0)}</div><div class="h muted">42 天平均</div></div>
       <div class="tile"><div class="k">疲勞 ATL</div><div class="v">${last.atl.toFixed(0)}</div><div class="h muted">7 天平均</div></div>
       <div class="tile"><div class="k">狀態 TSB</div><div class="v">${tsb > 0 ? '+' : ''}${tsb.toFixed(0)}</div><div class="h muted">體能 − 疲勞</div></div></div>
-      <div class="state"><span style="color:${color}">●</span> ${label}</div>`;
+      <div class="state"><span style="color:${color}">●</span> ${label}</div>
+      <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
   $('#tab-home').innerHTML = `${sampleBanner()}${hero}${recoveryCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}</div>
-    <div class="card"><h2>本週進度 <small>完成 ${done} / ${planned} 堂</small></h2><div class="prog">${prog || '<div class="empty">本週沒有課表。</div>'}</div></div>
+    <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
 }
@@ -270,7 +283,7 @@ function renderPlan() {
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i), v = dayView(d);
     planned += v.rows.filter(x => x.st !== 'rest').length; done += v.rows.filter(x => x.a).length;
-    const inner = v.rows.map(planRow).join('') + v.extra.map(a => actRow(a, '<span class="chip extra">額外</span>')).join('');
+    const inner = v.rows.map(planRow).join('') + v.extra.map(a => actRow(a, v.rows.length ? '<span class="chip extra">課表外</span>' : '<span class="chip">已練</span>')).join('');
     html += `<div class="dayhead ${d === t ? 'is-today' : ''}"><span>${md(d)}（${wday(d)}）${d === t ? '· 今天' : ''}</span></div>
       ${inner || '<div class="empty">—</div>'}`;
   }
@@ -391,7 +404,9 @@ function openAct(id, planId) {
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
-    <div class="kv">${cells.join('')}</div>${zones}${planNote}
+    ${badDistance(a) ? '<div class="banner" style="margin-top:12px">這筆的距離和時間對不上（速度不合理），可能是泳池長度或 GPS 設定錯誤。配速不顯示，訓練壓力改用心率估算。可以到 Garmin Connect 修正距離。</div>' : ''}
+    <div class="kv">${cells.join('')}</div>
+    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${zones}${planNote}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     <div class="row-btns">${a.sample ? '' : `<button class="btn" data-ask-act="${esc(a.id)}">問 AI 這堂練得如何</button>`}${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
 }
@@ -704,7 +719,11 @@ function openSettings(first) {
   $('#saveSet').onclick = async () => {
     const d = Object.fromEntries(new FormData($('#setForm')));
     const races = (S.cfg.races || []).map(x => x.main ? { ...x, date: d.raceDate || x.date, goal: d.raceGoal || x.goal } : x);
-    const next = { cssPer100m: d.cssPer100m, runThresholdPace: d.runThresholdPace, ftp: +d.ftp, maxHr: +d.maxHr, lthr: +d.lthr, weightKg: +d.weightKg, races };
+    const num = v => (v === '' || !Number.isFinite(+v) || +v <= 0) ? undefined : +v;
+    const pace = v => /^\d{1,2}:\d{2}$/.test(String(v).trim()) ? String(v).trim() : undefined;
+    const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), races };
+    const next = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined));
+    if ((d.cssPer100m && !next.cssPer100m) || (d.runThresholdPace && !next.runThresholdPace)) toast('配速請用「分:秒」格式，例如 1:55');
     if (ghCfg()) {
       try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, ...next }), '更新能力基準'); localStorage.removeItem(LS_SET); toast('已存到 GitHub'); }
       catch (e) { store.set(LS_SET, next); toast(e.message + '，先存在這支手機'); }
