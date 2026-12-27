@@ -1,0 +1,18 @@
+name: cors-test
+on:
+  push:
+    branches: [cors-test]
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for P in /personalapitoken-service/personal-api/personal-api-key/token /sleep-service/sleep/dailySleepSummariesByDate; do
+            echo "== OPTIONS $P"
+            curl -s -o /dev/null -D - -X OPTIONS "https://personal.connectapi.garmin.com$P" \
+              -H "Origin: https://ken860705-hub.github.io" \
+              -H "Access-Control-Request-Method: POST" \
+              -H "Access-Control-Request-Headers: authorization" | grep -i -E "^HTTP|access-control" || true
+            echo "== POST/GET with Origin $P (no key)"
+            curl -s -o /dev/null -D - -X POST "https://personal.connectapi.garmin.com$P" -H "Origin: https://ken860705-hub.github.io" | grep -i -E "^HTTP|access-control" || true
+          done
