@@ -369,7 +369,6 @@ function reportData(P) {
 function renderReport() {
   const P = periodOf(), D = reportData(P);
   const ch = (a, b) => a != null && b ? ` <span class="${a >= b ? 'good' : 'warn'}">${a >= b ? '▲' : '▼'}${Math.abs((a - b) / b * 100).toFixed(0)}%</span>` : '';
-  const q = `請幫我寫${P.name}（${P.label}）的訓練${PRO.rep === 'week' ? '週報' : '月報'}：總結訓練量和完成度、每項運動的重點與進步、恢復狀況、和 226 目標的關係，最後給我一句鼓勵。不要幫我排課表。`;
   $('#proBody').innerHTML = `${chips('rep', [['week', '週報'], ['month', '月報']], PRO.rep)}
     <div class="weeknav"><button data-pro-off="-1" aria-label="往前">‹</button><div class="wk">${P.name}<small>${P.label}</small></div><button data-pro-off="1" aria-label="往後" ${PRO.repOff >= 0 ? 'disabled' : ''}>›</button></div>
     ${D.A.length ? `${card('訓練量', `<div class="tiles"><div class="tile"><div class="k">總時數</div><div class="v">${hrs(D.cur.t)}<small>時</small></div><div class="h">${ch(D.cur.t, D.prev.t)}<span class="muted"> vs 前期</span></div></div>
@@ -382,8 +381,7 @@ function renderReport() {
         <div class="tile"><div class="k">安靜心率</div><div class="v">${D.rhr?.toFixed(0) ?? '–'}</div><div class="h muted">前期 ${D.rhrB?.toFixed(0) ?? '–'}</div></div>
         <div class="tile"><div class="k">平均睡眠</div><div class="v">${D.sleep ? hm(D.sleep) : '–'}</div><div class="h muted">前期 ${D.sleepB ? hm(D.sleepB) : '–'}</div></div></div>
         ${D.flags.length ? `<ul class="facts" style="margin-top:10px">${D.flags.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`)}
-      <button class="btn wl-go" data-q="${esc(q)}">✦ 請 AI 教練寫成完整${PRO.rep === 'week' ? '週報' : '月報'}</button>
-      ${pnote('上面的數字由網站自動整理；AI 報告會再加上解讀與建議（不會幫你排課表）。')}` : card('沒有訓練', emptyC('這段期間沒有訓練紀錄。'))}`;
+      ${pnote('以上由網站根據 Garmin 數據自動整理。')}` : card('沒有訓練', emptyC('這段期間沒有訓練紀錄。'))}`;
 }
 
 /* ---------- 分析頁切換 ---------- */
@@ -455,38 +453,3 @@ function proActDetail(a) {
   }
   return h;
 }
-
-/* ---------- 給 AI 教練的專項摘要（精簡，避免超過長度上限） ---------- */
-function proContext() {
-  const t = todayStr(), out = [], A = abilitySeries(), c = cfg(), r = mainRace();
-  const v90 = s => s.find(p => p.d >= sinceD(90)) || s[0];
-  out.push(`【能力（Garmin）】FTP ${A.ftpNow}W（${(A.ftpNow / weightAt(t)).toFixed(2)} W/kg，體重 ${weightAt(t)}kg）；估算 FTP（42 天最佳 20 分×95%）${A.eftp.at(-1)?.v ?? '–'}W；VO2max 跑步 ${A.vo2r.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2r)?.v ?? '–'}）、自行車 ${A.vo2b.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2b)?.v ?? '–'}）；跑步閾值心率 ${runLthr()}；心率區間用儲備心率（安靜 ${restHrAt(t).v}、最大 ${c.maxHr}）：${hrBounds(t).slice(0, 5).map((b, i) => `Z${i + 1} ${b}+`).join(' ')}；CSS ${c.cssPer100m}/100m、跑步閾值配速 ${c.runThresholdPace}/km（使用者設定）`);
-  const bikes = byDate(S.acts.filter(a => a.sport === 'bike')), bc = bestCurve(bikes.filter(a => a.date >= sinceD(90)));
-  out.push(`【自行車 90 天最佳功率】${PCD.map((d, i) => bc[i] ? `${PCL[i]} ${bc[i].w}W` : '').filter(Boolean).join('、')}`);
-  const rb = bikes.filter(a => AN(a)?.hasPower).slice(-6).map(a => { const n = AN(a); const du = n.thirds ? Math.round(n.thirds[2].b20 / n.thirds[0].b20 * 100) : null; return `${md(a.date)}${BK[bikeKind(a)]}${dur(a.moving)} NP${n.np} VI${n.vi} 效率${n.ef ?? '–'} 解耦${n.dec ?? '–'}% ${n.kj}kJ${du ? ` 抗疲勞${du}%` : ''}`; });
-  if (rb.length) out.push(`【近期騎乘分析】${rb.join('；')}`);
-  const runs = byDate(S.acts.filter(a => a.sport === 'run' && !badDistance(a)));
-  const best = runBests(runs);
-  out.push(`【跑步最佳】${best.filter(x => x.b).map(x => `${x.n} ${tStr(x.b.t)}（${md(x.b.a.date)}）`).join('、') || '無'}`);
-  const dynAvg = (l, f) => mean2(l.map(f)); const r30 = runs.filter(a => a.date >= sinceD(30)), r90 = runs.filter(a => a.date >= sinceD(90) && a.date < sinceD(30));
-  out.push(`【跑步動態 近30天 vs 30–90天前】步頻 ${dynAvg(r30, a => a.cad)?.toFixed(0) ?? '–'} vs ${dynAvg(r90, a => a.cad)?.toFixed(0) ?? '–'}；步幅 ${dynAvg(r30, a => a.stride)?.toFixed(0) ?? '–'} vs ${dynAvg(r90, a => a.stride)?.toFixed(0) ?? '–'}cm；觸地 ${dynAvg(r30, a => a.gct)?.toFixed(0) ?? '–'} vs ${dynAvg(r90, a => a.gct)?.toFixed(0) ?? '–'}ms`);
-  const rr = runs.filter(a => AN(a)?.h1).slice(-6).map(a => { const n = AN(a); return `${md(a.date)}${RK[runKind(a)]}${km(a.distance)}km 前半${mmss(1000 / n.h1.v)}/♥${n.h1.hr} 後半${mmss(1000 / n.h2.v)}/♥${n.h2.hr} 解耦${n.dec}%${n.last5k ? ` 最後5K ${mmss(1000 / n.last5k.v)}/♥${n.last5k.hr}` : ''}`; });
-  if (rr.length) out.push(`【近期跑步分析】${rr.join('；')}`);
-  const sw = S.acts.filter(a => a.sport === 'swim' && AN(a)?.all).sort((a, b) => a.start.localeCompare(b.start)).slice(-5).map(a => { const n = AN(a); return `${md(a.date)} ${a.distance}m ${mmss(n.all.pace)}/100m SWOLF${n.all.swolf} 划頻${n.all.rate}${n.h1 && n.h2 ? ` 前半${mmss(n.h1.pace)}後半${mmss(n.h2.pace)}` : ''}`; });
-  if (sw.length) out.push(`【近期游泳分析】${sw.join('；')}`);
-  const bk = bricks().slice(0, 4).map(({ b, r: x }) => `${md(x.date)} 騎${dur(b.moving)}後跑${km(x.distance)}km ${mmss(paceOf(x) || 0)}/km 前1K ${AN(x)?.first1k ? mmss(AN(x).first1k.t) : '–'}`);
-  out.push(`【騎跑轉換】${bk.join('；') || '還沒有偵測到'}`);
-  const same = S.acts.filter(a => a.date >= sinceD(21) && ['bike', 'run', 'swim'].includes(a.sport)).map(a => { const s = sameSessions(a); if (!s.length) return ''; const k = sessionKey(a), p = sessionKey(s[0]), f = v => v == null ? '–' : a.sport === 'bike' ? Math.round(v) + 'W' : mmss(v); return `${md(a.date)}「${planTitleOf(a) || a.name}」主課 ${f(k.main)}/♥${k.hr ?? '–'}，上次(${md(s[0].date)}) ${f(p.main)}/♥${p.hr ?? '–'}`; }).filter(Boolean).slice(0, 6);
-  if (same.length) out.push(`【同課表比較】${same.join('；')}`);
-  const LR = loadRecovery(); const cm = LR.cmp.hrv;
-  if (cm?.hi != null && cm?.lo != null) out.push(`【負荷與恢復】高負荷日(壓力≥${Math.round(LR.hi)})隔天 HRV 平均 ${cm.hi.toFixed(0)}，休息日隔天 ${cm.lo.toFixed(0)}；相關係數 HRV ${LR.r.hrv?.toFixed(2) ?? '–'}、安靜心率 ${LR.r.rhr?.toFixed(2) ?? '–'}`);
-  const P = [7, 28, 90].map(periodStats); out.push(`【趨勢 每週平均 7/28/90天】時數 ${P.map(p => p.hrs.toFixed(1)).join('/')}；訓練壓力 ${P.map(p => Math.round(p.tss)).join('/')}；HRV ${P.map(p => p.hrv?.toFixed(0) ?? '–').join('/')}`);
-  if (r) out.push(`【比賽目標】${r.name} ${r.date}（還有 ${diffDays(t, r.date)} 天）目標 ${r.goal}；長期目標 2030 年取得 KONA（IRONMAN 世界錦標賽）資格`);
-  return out.join('\n');
-}
-const AI_RULES = `【回答原則（請遵守）】
-- 你同時是科學分析夥伴和支持者：先肯定努力，再用數據說明。使用者疲累、沮喪或擔心時，先回應情緒，再給務實的看法。
-- 只根據下面的 Garmin 真實數據分析，數據沒有就說沒有，不要編數字。估算值要說是估算。
-- 不要幫使用者排課表或改課表；實體教練的課表是最終依據，想調整時請使用者跟教練討論。
-- 分析單次訓練時，比較同課表的歷史表現、前後段、心率解耦，說明這堂的實際效益。
-- 評估 226 與 KONA 差距時，用現有能力推估各項配速，清楚說明不確定性；KONA 資格門檻每年、每個分齡都不同，不要捏造具體成績標準。`;
