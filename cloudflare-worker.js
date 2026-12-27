@@ -9,8 +9,8 @@
 
 const GARMIN = 'https://personal.connectapi.garmin.com';
 
-// AI 教練：使用網站主人的 Claude API 金鑰（存在 Cloudflare 的 Secret「ANTHROPIC_API_KEY」，不寫在程式裡）
-const MODEL = 'claude-sonnet-5-5';
+// AI 教練：使用 Cloudflare Workers AI（免費額度），需要在 Worker 的 Bindings 加上 Workers AI，名稱填 AI
+const MODELS = ['@cf/qwen/qwen3-30b-a3b-fp8', '@cf/meta/llama-3.3-70b-instruct-fp8-fast'];
 const MAX_TOKENS = 1000;
 const SYSTEM = `你是 TRI LOG 網站的三鐵訓練討論夥伴，只回答三鐵、耐力訓練、恢復、營養補給和比賽準備相關的問題，其他主題請禮貌拒絕。用繁體中文回答。
 規則：
@@ -77,7 +77,7 @@ export default {
 async function ai(request, env, cors) {
   const text = (msg, status) => new Response(msg, { status, headers: { ...cors, 'Content-Type': 'text/plain; charset=utf-8' } });
   if (request.method !== 'POST') return text('不允許的方法', 405);
-  if (!env || !env.ANTHROPIC_API_KEY) return text('網站主人還沒設定 AI', 503);
+  if (!env || !env.AI) return text('網站主人還沒開啟 AI', 503);
   let body;
   try { body = await request.json(); } catch { return text('格式錯誤', 400); }
   const context = String(body.context || '').slice(0, 12000);
@@ -86,14 +86,14 @@ async function ai(request, env, cors) {
     .map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
   while (messages.length && messages[0].role !== 'user') messages.shift();
   if (!messages.length || messages[messages.length - 1].role !== 'user') return text('沒有問題內容', 400);
-  const upstream = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, max_tokens: MAX_TOKENS, stream: true, system: SYSTEM + '\n\n以下是使用者目前的數據：\n' + context, messages }),
-  });
-  if (!upstream.ok) {
-    const status = upstream.status === 429 ? 429 : 502;
-    return text(upstream.status === 429 ? 'AI 使用量暫時達上限，請稍後再試' : upstream.status === 401 ? 'AI 金鑰無效，請網站主人檢查' : `AI 暫時無法回應（${upstream.status}）`, status);
+  let last = '';
+  for (const model of MODELS) {
+    const msgs = [{ role: 'system', content: SYSTEM + '\n\n以下是使用者目前的數據：\n' + context }, ...messages];
+    if (model.includes('qwen3')) msgs[msgs.length - 1] = { ...msgs[msgs.length - 1], content: msgs[msgs.length - 1].content + ' /no_think' };
+    try {
+      const stream = await env.AI.run(model, { messages: msgs, stream: true, max_tokens: MAX_TOKENS });
+      return new Response(stream, { status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } });
+    } catch (e) { last = String(e && e.message || e); }
   }
-  return new Response(upstream.body, { status: 200, headers: { ...cors, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' } });
+  return text(/limit|quota|4006|neuron/i.test(last) ? '今天的免費 AI 額度用完了，明天再試' : 'AI 暫時無法回應，請稍後再試', 502);
 }

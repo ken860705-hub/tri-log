@@ -453,7 +453,7 @@ function renderAI() {
   }
   const log = $('#chatlog');
   log.innerHTML = chat.length ? chat.map((m, i) => `<div class="msg ${m.role}" data-i="${i}"></div>`).join('')
-    : `<div class="card"><h2>AI 教練 <small>Claude</small></h2><p class="small muted" style="margin:0;line-height:1.7">AI 會參考你最近的 Garmin 訓練、睡眠和 HRV、教練課表和體能估算來回答。它只給分析和建議，課表還是以你的教練為準。${can ? '' : '<br><b>要先同步 Garmin 數據才能使用。</b>'}</p></div>`;
+    : `<div class="card"><h2>AI 教練 <small>免費 AI</small></h2><p class="small muted" style="margin:0;line-height:1.7">AI 會參考你最近的 Garmin 訓練、睡眠和 HRV、教練課表和體能估算來回答。它只給分析和建議，課表還是以你的教練為準。${can ? '' : '<br><b>要先同步 Garmin 數據才能使用。</b>'}</p></div>`;
   log.querySelectorAll('.msg').forEach(el => { el.textContent = chat[+el.dataset.i].content; });
   $('#quick').innerHTML = QUICK.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('') + (chat.length ? '<button data-clear>清除對話</button>' : '');
 }
@@ -467,7 +467,7 @@ async function ask(q) {
   const el = () => $('#chatlog').lastElementChild;
   const msgs = chat.slice(0, -1).slice(-10).map(m => ({ role: m.role, content: m.content }));
   asking = true; $('#sendBtn').disabled = true;
-  let out = '';
+  let out = '', raw = '';
   try {
     const r = await fetch(proxyUrl() + '/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ context: contextText(), messages: msgs }) });
     if (!r.ok) throw new Error(await r.text() || `AI 暫時無法回應（${r.status}）`);
@@ -479,10 +479,15 @@ async function ask(q) {
       buf += dec.decode(value, { stream: true });
       const lines = buf.split('\n'); buf = lines.pop();
       for (const line of lines) {
-        if (!line.startsWith('data:')) continue;
+        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
         try {
           const ev = JSON.parse(line.slice(5));
-          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') { out += ev.delta.text; chat[chat.length - 1].content = out; if (el()) el().textContent = out; scrollChat(); }
+          const piece = ev.type === 'content_block_delta' ? ev.delta?.text : typeof ev.response === 'string' ? ev.response : ev.choices?.[0]?.delta?.content;
+          if (piece) {
+            raw += piece;
+            out = raw.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\s+/, '');
+            chat[chat.length - 1].content = out || '思考中…'; if (el()) el().textContent = chat[chat.length - 1].content; scrollChat();
+          }
           if (ev.type === 'error') throw new Error('AI 回應中斷，請再試一次');
         } catch (e) { if (e.message.startsWith('AI')) throw e; }
       }
