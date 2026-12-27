@@ -2,7 +2,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
-export const ANALYSIS_V = 2;
+export const ANALYSIS_V = 3;
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -84,6 +84,7 @@ function analyzeBike(m, rows, act) {
     out.thirds = parts.map((p, i) => ({ p: R(mean(p)), b5: R(bestMean(p, 300)), b20: R(bestMean(p, 1200)), kjBefore: R(pw.slice(0, i * n).reduce((a, b) => a + b, 0) / 1000) }));
   }
   out.hrBins = bins(mv.filter(r => (r.p ?? 0) > 0), r => r.p, 300);
+  const ph = {}; for (const p of pw) { const b = Math.floor(p / 5) * 5; ph[b] = (ph[b] || 0) + 1; } out.ph = ph; // 每 5 瓦累積秒數（用網站的 FTP 算區間）
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.laps = lapsOf(m, 'bike');

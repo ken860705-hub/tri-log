@@ -108,7 +108,12 @@ function renderBike() {
   const ints = L.filter(isInterval).reverse().slice(0, 6);
   const bins = hrBinTrend(withAn);
   const z = [0, 0, 0, 0, 0, 0, 0];
-  for (const a of f.filter(a => a.date >= sinceD(28))) { const p = AN(a)?.pz || a.pzG; if (p) p.forEach((s, i) => z[Math.min(i, 6)] += s); }
+  const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * c.ftp);
+  for (const a of f.filter(a => a.date >= sinceD(28))) {
+    const ph = AN(a)?.ph;
+    if (ph) { for (const [w, s] of Object.entries(ph)) { const v = +w + 2.5; let i = lim.findIndex(l => v < l); z[i < 0 ? 6 : i] += s; } }
+    else { const q = AN(a)?.pz || a.pzG; if (q) q.forEach((s, i) => z[Math.min(i, 6)] += s); }
+  }
   const zt = z.reduce((a, b) => a + b, 0);
   const kinds = all.reduce((o, a) => (o[bikeKind(a)] = (o[bikeKind(a)] || 0) + 1, o), {});
   const rows = withAn.slice(-12).reverse().map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${BK[bikeKind(a)]}</span></td><td>${n.np}</td><td>${n.vi?.toFixed(2) ?? '–'}</td><td>${n.ef ?? '–'}</td><td class="${n.dec > 10 ? 'bad' : n.dec > 5 ? 'warn' : ''}">${n.dec != null ? n.dec + '%' : '–'}</td><td>${n.kj}<br><span class="muted">${(n.kj / weightAt(a.date)).toFixed(1)}/kg</span></td></tr>`; }).join('');
@@ -120,7 +125,7 @@ function renderBike() {
     ${card('有氧效率', withAn.length >= 3 ? `${legend([['每次（標準化功率÷平均心率）', '#e76624', 'pt'], ['近 4 次平均', '#e76624', 1]])}${chartBox('pEf')}${pnote('同樣心率下輸出越多瓦數，數字越高＝有氧能力越好。室內外、天氣溫度會影響。')}` : emptyC('至少要 3 次有功率和心率的騎乘。'), '功率 ÷ 心率')}
     ${card('同心率下的功率', bins.length ? `${legend(bins.map((b, i) => [`心率 ${b}–${b + 4}`, ['#e76624', '#f2a600'][i], 1]))}${chartBox('pBin')}${pnote('只取每次騎乘中心率落在這個區間、而且有踩的時間（至少 5 分鐘）。線往上＝同樣心率踩得更有力。')}` : emptyC('需要更多有心率的騎乘，才看得出趨勢。'))}
     ${card('心率解耦', withAn.some(a => AN(a).dec != null) ? `${chartBox('pDec', 'short')}${pnote('40 分鐘以上的騎乘，去掉熱身後比較前後半段的功率／心率。5% 以內＝有氧耐力穩定；超過 10% 代表後段心率飄高或掉功率。')}` : emptyC('需要 40 分鐘以上、有功率和心率的騎乘。'), 'Aerobic Decoupling')}
-    ${card('功率區間分布', zt ? `${chartBox('pZone')}${pnote(`近 28 天，依 FTP ${AN(ftpG)?.ftp ? `${ftp} W（Garmin 手錶設定）` : `${ftp} W（你的能力基準）`}計算的 7 區間。`)}` : emptyC('近 28 天沒有功率區間資料。'), '近 28 天')}
+    ${card('功率區間分布', zt ? `${chartBox('pZone')}${pnote(`近 28 天，依能力基準 FTP ${c.ftp} W 計算的 7 區間（Z2 ${Math.round(c.ftp * .56)}–${Math.round(c.ftp * .75)} W、Z4 ${Math.round(c.ftp * .91)}–${Math.round(c.ftp * 1.05)} W）。`)}` : emptyC('近 28 天沒有功率區間資料。'), '近 28 天')}
     ${card('長距離後段衰退與抗疲勞', longs.length ? `<table><tr><th>日期</th><th>前段</th><th>中段</th><th>後段</th><th>後段最佳20分</th><th>抗疲勞</th></tr>
       ${longs.slice(0, 8).map(a => { const t = AN(a).thirds, d = t[0].b20 && t[2].b20 ? t[2].b20 / t[0].b20 * 100 : null; return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${dur(a.moving)}</span></td>${t.map(x => `<td>${x.p}W</td>`).join('')}<td>${t[2].b20 || '–'}W<br><span class="muted">已做 ${t[2].kjBefore} kJ</span></td><td class="${d < 90 ? 'bad' : d < 95 ? 'warn' : 'good'}">${d ? Math.round(d) + '%' : '–'}</td></tr>`; }).join('')}</table>
       ${pnote('1 小時以上的騎乘分成前、中、後三段，比較平均功率。抗疲勞＝後段最佳 20 分鐘功率 ÷ 前段最佳 20 分鐘。226 要騎 5–6 小時，後段能維持 95% 以上最理想。')}` : emptyC('需要 1 小時以上、有功率的騎乘。'), 'Durability')}
@@ -254,9 +259,10 @@ function abilitySeries() {
   const wtp = pick(byDate(S.acts.filter(a => AN(a)?.wkg)), a => AN(a).wkg);
   const base = [...(S.base || [])].sort((a, b) => a.date.localeCompare(b.date));
   const bs = k => base.filter(b => b[k] != null).map(b => ({ d: b.date, v: b[k] }));
-  const ftpNow = ftpG.at(-1)?.v || cfg().ftp;
-  const wkg = (ftpG.length ? ftpG : bs('ftp')).map(p => ({ d: p.d, v: +(p.v / weightAt(p.d)).toFixed(2) }));
-  return { ftpG, eftp, lthr, vo2r, vo2b, wt: wt.length ? wt : wtp, wtSrc: wt.length ? 'Garmin 體重紀錄' : 'Garmin 個人資料體重', base, bs, wkg, ftpNow };
+  const ftpNow = cfg().ftp;
+  const fb = bs('ftp').length ? bs('ftp') : [{ d: todayStr(), v: ftpNow }];
+  const wkg = fb.map(p => ({ d: p.d, v: +(p.v / weightAt(p.d)).toFixed(2) }));
+  return { ftpG, fb, eftp, lthr, vo2r, vo2b, wt: wt.length ? wt : wtp, wtSrc: wt.length ? 'Garmin 體重紀錄' : 'Garmin 個人資料體重', base, bs, wkg, ftpNow };
 }
 function progTile(name, s, unit, better, digits = 0, fmt) {
   if (!s?.length) return `<div class="tile"><div class="k">${name}</div><div class="v">–</div><div class="h muted">沒有資料</div></div>`;
@@ -270,24 +276,24 @@ function renderAbility() {
   const css = A.bs('css'), lt = A.bs('runT');
   const fs400 = byDate(S.acts.filter(a => a.sport === 'swim' && a.fs?.['400'])).map(a => ({ d: a.date, v: a.fs['400'] }));
   $('#proBody').innerHTML = `${card('能力進步', `<div class="tiles abil">
-      ${progTile('FTP', A.ftpG.length ? A.ftpG : A.bs('ftp'), 'W', 1)}${progTile('W/kg', A.wkg, '', 1, 2)}
+      ${progTile('FTP', A.fb, 'W', 1)}${progTile('W/kg', A.wkg, '', 1, 2)}
       ${progTile('VO₂max 跑步', A.vo2r, '', 1, 1)}${progTile('VO₂max 自行車', A.vo2b, '', 1, 1)}
       ${progTile('跑步閾值心率', A.lthr, 'bpm', 0)}${progTile('體重', A.wt, 'kg', 0, 1)}
       ${progTile('CSS', css, '/100m', -1, 0, mmss)}${progTile('跑步閾值配速', lt, '/km', -1, 0, mmss)}</div>
-      ${pnote('和 180 天內最早的一筆比較。FTP、閾值心率、體重來自 Garmin 手錶的設定（每次訓練的 FIT 檔會記錄當時的值）；VO₂max 是 Garmin 每天的估算。CSS 和跑步閾值配速 Garmin 沒有提供，只會記錄你在「目標」頁更新能力基準的歷史。')}`)}
-    ${card('FTP 變化', A.ftpG.length || A.eftp.length ? `${legend([['Garmin 手錶設定的 FTP', '#e76624', 1], ['估算：42 天內最佳 20 分鐘 ×95%', '#f2a600', 'pt'], ['能力基準紀錄', '#9c9c9c', 1]])}${chartBox('aFtp')}` : emptyC('還沒有 FTP 資料。'))}
+      ${pnote('和 180 天內最早的一筆比較。FTP 用你的能力基準（每次修改都會記錄）；閾值心率、體重來自 Garmin 手錶的設定；VO₂max 是 Garmin 每天的估算。CSS 和跑步閾值配速 Garmin 沒有提供，只會記錄你在「目標」頁更新能力基準的歷史。')}`)}
+    ${card('FTP 變化', A.fb.length || A.eftp.length ? `${legend([['能力基準 FTP（網站使用）', '#e76624', 1], ['估算：42 天內最佳 20 分鐘 ×95%', '#f2a600', 'pt'], ['手錶裡的 FTP（只供參考）', '#9c9c9c', 1]])}${chartBox('aFtp')}` : emptyC('還沒有 FTP 資料。'))}
     ${card('W/kg 變化', A.wkg.length ? chartBox('aWkg', 'short') + pnote('FTP ÷ 當時體重。') : emptyC('需要 FTP 和體重資料。'))}
     ${card('VO₂max 變化', A.vo2r.length || A.vo2b.length ? `${legend([['跑步', '#00a888', 1], ['自行車', '#e76624', 1]])}${chartBox('aVo2')}${pnote('Garmin 依每次跑步、騎乘的心率和配速／功率估算。')}` : emptyC('Garmin 還沒有 VO₂max 資料。'))}
     ${card('跑步閾值心率', A.lthr.length ? chartBox('aLt', 'short') + pnote('手錶自動偵測或你在 Garmin 設定的乳酸閾值心率。閾值配速 Garmin 沒有提供給網站。') : emptyC('還沒有跑步閾值心率資料。'))}
     ${card('體重變化', A.wt.length >= 2 ? chartBox('aWt', 'short') + pnote(`來源：${A.wtSrc}。`) : emptyC(`體重紀錄只有 ${A.wt.length} 筆。用 Garmin 體重計或在 Garmin Connect 記錄體重，這裡就會有曲線。`))}
     ${card('CSS 與跑步閾值配速', css.length + lt.length >= 1 || fs400.length ? `${chartBox('aPace', 'short')}${pnote('實線是你更新能力基準的紀錄；點是每次游泳中最快 400m 的每 100m 配速（Garmin 實測），可以當作 CSS 的參考。')}` : emptyC('更新「目標」頁的能力基準時，網站會自動記錄歷史。'))}`;
-  const allD = [...new Set([...A.ftpG, ...A.eftp, ...A.bs('ftp')].map(p => p.d))].sort();
+  const allD = [...new Set([...A.ftpG, ...A.eftp, ...A.fb].map(p => p.d))].sort();
   const at = (s, d) => s.find(p => p.d === d)?.v ?? null;
   const step = (s, d) => { const p = [...s].filter(x => x.d <= d).pop(); return p ? p.v : null; };
   if (allD.length) mk('aFtp', lineConf(allD.map(md), [
-    { data: allD.map(d => step(A.ftpG, d)), borderColor: '#e76624', borderWidth: 2.5, pointRadius: 0, stepped: true },
+    { data: allD.map(d => step(A.fb, d) ?? A.fb[0].v), borderColor: '#e76624', borderWidth: 2.5, pointRadius: 0, stepped: true },
     pts(allD.map(d => at(A.eftp, d)), '#f2a600'),
-    { data: allD.map(d => step(A.bs('ftp'), d)), borderColor: '#9c9c9c', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, stepped: true },
+    { data: allD.map(d => step(A.ftpG, d)), borderColor: '#9c9c9c', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, stepped: true },
   ], { title: { display: true, text: '瓦' } }));
   if (A.wkg.length) mk('aWkg', lineConf(A.wkg.map(p => md(p.d)), [{ data: A.wkg.map(p => p.v), borderColor: '#e76624', stepped: true, pointRadius: 3, borderWidth: 2 }]));
   const vd = [...new Set([...A.vo2r, ...A.vo2b].map(p => p.d))].sort();
@@ -452,4 +458,72 @@ function proActDetail(a) {
       <p class="small muted" style="line-height:1.6">「主課」是去掉熱身、緩和、休息後，工作段的平均${a.sport === 'bike' ? '功率' : '配速'}。同樣心率下數字更好＝進步。</p>`;
   }
   return h;
+}
+
+/* ---------- 目標頁：備賽進程 ---------- */
+const PHASES = [['base', '基礎期', '#338ced', '有氧量、技術和肌力打底'], ['build', '強化期', '#00a888', '加入比賽強度、長騎長跑、騎跑轉換'], ['peak', '巔峰期', '#e76624', '訓練量最大，模擬比賽配速和補給'], ['taper', '減量期', '#b6a4f5', '量減少、保留強度，讓身體恢復到最佳']];
+function phaseOf(weeksLeft) { return weeksLeft > 12 ? 0 : weeksLeft > 5 ? 1 : weeksLeft > 2 ? 2 : 3; }
+function prepCard() {
+  const r = mainRace(); if (!r) return '';
+  const t = todayStr(), left = diffDays(t, r.date); if (left < 0) return '';
+  const wl = Math.ceil(left / 7), ph = phaseOf(wl), fit = fitness(), last = fit.at(-1);
+  // 各期起訖（從比賽日往回推）
+  const ends = [addDays(r.date, -84), addDays(r.date, -35), addDays(r.date, -14), r.date];
+  const starts = [null, addDays(ends[0], 1), addDays(ends[1], 1), addDays(ends[2], 1)];
+  const bar = PHASES.map((p, i) => { const w = Math.max(0, i === 0 ? diffDays(t, ends[0]) : diffDays(i === 1 ? (t > ends[0] ? t : ends[0]) : (t > ends[i - 1] ? t : ends[i - 1]), ends[i])); return `<i style="flex:${w};background:${p[2]}" title="${p[1]}"></i>`; }).join('');
+  const rows = PHASES.map((p, i) => `<tr class="${i === ph ? 'me' : ''}"><td><span style="color:${p[2]}">●</span> ${p[1]}</td><td>${i < ph ? '已完成' : `${i === 0 || i === ph ? '現在' : md(starts[i])}–${md(ends[i])}`}</td><td class="small" style="text-align:left">${p[3]}</td></tr>`).join('');
+  let proj = '';
+  if (last) {
+    const L = (() => { const m = {}; for (const a of S.acts) if (a.date > addDays(t, -28)) m[a.date] = (m[a.date] || 0) + tss(a); return Object.values(m).reduce((a, b) => a + b, 0) / 28; })();
+    const keep = []; let c = last.ctl; for (let d = 1; d <= left; d++) { c += (L - c) / 42; keep.push(c); }
+    const need = r => Math.round(7 * (last.ctl + 6 * r));
+    proj = `<h2 class="sh">體能到比賽日的推估</h2>${legend([['過去', '#9c9c9c', 1], ['照近 4 週的量', '#e76624', 1], ['每週 +3', '#00a888', 1], ['每週 +5', '#338ced', 1]])}${chartBox('gProj')}
+      <ul class="facts" style="margin-top:10px">
+        <li>現在體能 CTL <b>${last.ctl.toFixed(0)}</b>，近 4 週每週訓練壓力約 <b>${Math.round(L * 7)}</b>。</li>
+        <li>照這個量練到比賽，CTL 會停在約 <b>${keep.at(-1).toFixed(0)}</b>。</li>
+        <li>想每週穩定 +3（比賽日約 ${(last.ctl + 3 * wl).toFixed(0)}），每週訓練壓力要從約 ${need(3)} 開始慢慢往上加；+5（約 ${(last.ctl + 5 * wl).toFixed(0)}）要從約 ${need(5)} 開始。</li>
+        <li class="muted">一週增加超過 5–7 受傷風險會變高。減量期 CTL 會自然下降一點，這是正常的。要練到多少請跟教練討論，這裡只是用數據推估。</li></ul>`;
+    S._proj = { keep, base: last.ctl, left, hist: fit.filter(f => f.d > addDays(t, -90)) };
+  }
+  return `<div class="card"><h2>備賽進程 <small>還有 ${wl} 週</small></h2>
+    <div class="phase-now" style="border-color:${PHASES[ph][2]}"><b style="color:${PHASES[ph][2]}">${PHASES[ph][1]}</b>　${PHASES[ph][3]}</div>
+    <div class="phase-bar">${bar}</div><table class="tight phase">${rows}</table>
+    ${pnote('依常見的鐵人備賽分期，從比賽日往回推（減量 2 週、巔峰 3 週、強化 7 週）。實際安排以教練的課表為準。')}${proj}</div>`;
+}
+function drawProj() {
+  const P = S._proj; if (!P || !document.getElementById('gProj')) return;
+  const t = todayStr(), H = P.hist, n = P.left, step = Math.max(1, Math.round(n / 40));
+  const labels = [...H.map(f => md(f.d)), ...[...Array(n)].map((_, i) => md(addDays(t, i + 1)))];
+  const hist = [...H.map(f => +f.ctl.toFixed(1)), ...Array(n).fill(null)];
+  const pad = Array(H.length - 1).fill(null);
+  const line = f => [...pad, P.base, ...[...Array(n)].map((_, i) => +f(i + 1).toFixed(1))];
+  try { S.goalChart?.destroy(); } catch {}
+  S.goalChart = new Chart(document.getElementById('gProj'), { type: 'line', data: { labels, datasets: [
+    { data: hist, borderColor: '#9c9c9c', borderWidth: 2, pointRadius: 0 },
+    { data: line(d => P.keep[d - 1]), borderColor: '#e76624', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] },
+    { data: line(d => P.base + 3 * d / 7), borderColor: '#00a888', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] },
+    { data: line(d => P.base + 5 * d / 7), borderColor: '#338ced', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] }] },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID }, title: { display: true, text: 'CTL' } } },
+      plugins: { tooltip: { filter: i => i.raw != null, callbacks: { label: i => ` ${['過去', '照近 4 週的量', '每週 +3', '每週 +5'][i.datasetIndex]}：${i.raw}` } } } } });
+}
+
+/* ---------- 目標頁：補給計畫 ---------- */
+function fuelCard() {
+  const c = cfg(), rides = byDate(S.acts.filter(a => a.sport === 'bike' && a.moving >= 5400 && kjOf(a))).reverse().slice(0, 8);
+  const runs = byDate(S.acts.filter(a => a.sport === 'run' && a.moving >= 5400 && a.cal)).reverse().slice(0, 4);
+  const lo = Math.round(c.ftp * 0.68), hi = Math.round(c.ftp * 0.75);
+  const rows = rides.map(a => { const h = a.moving / 3600, kj = kjOf(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${dur(a.moving)}</span></td><td>${Math.round(kj / h)}</td><td>${Math.round(kj)}</td><td>${Math.round(h * 60)}–${Math.round(h * 90)} g</td></tr>`; }).join('');
+  const avgKjh = rides.length ? rides.reduce((s, a) => s + kjOf(a) / (a.moving / 3600), 0) / rides.length : null;
+  return `<div class="card"><h2>補給計畫 <small>依你的騎乘做功</small></h2>
+    <div class="tiles sm">
+      <div class="tile"><div class="k">比賽騎乘功率</div><div class="v">${lo}–${hi}<small>W</small></div><div class="h muted">FTP ${c.ftp} 的 68–75%</div></div>
+      <div class="tile"><div class="k">每小時消耗</div><div class="v">${Math.round(lo * 3.6)}–${Math.round(hi * 3.6)}<small>大卡</small></div><div class="h muted">≈ 每小時 kJ</div></div>
+      <div class="tile"><div class="k">每小時碳水</div><div class="v">60–90<small>g</small></div><div class="h muted">226 常見建議</div></div></div>
+    <ul class="facts" style="margin-top:12px">
+      <li>騎車時每小時補 <b>60–90 g 碳水</b>（例如 1 包能量膠約 20–25 g、500 ml 運動飲料約 30–40 g），每 15–20 分鐘補一次，不要等餓了才補。</li>
+      <li>水分每小時約 <b>500–750 ml</b>，熱天更多；鈉每小時約 <b>300–600 mg</b>。台東 4 月可能很熱，流汗量要在長騎時先測。</li>
+      <li>身體一次能吸收的碳水有限，超過 60 g/h 最好用葡萄糖＋果糖混合的產品。腸胃要靠練習適應，<b>比賽前的長騎都要照比賽的補給練</b>。</li>
+      ${runs.length ? `<li>你的長跑每小時大約消耗 ${Math.round(mean2(runs.map(a => a.cal / (a.moving / 3600))))} 大卡（Garmin 估算），跑步時腸胃比較敏感，碳水通常抓 40–60 g/h。</li>` : ''}</ul>
+    ${rides.length ? `<h2 class="sh">長騎練習紀錄 <small class="muted">90 分鐘以上</small></h2><table class="tight"><tr><th>日期</th><th>kJ/小時</th><th>總 kJ</th><th>該補碳水</th></tr>${rows}</table>${pnote(`你最近長騎平均每小時做功 ${Math.round(avgKjh)} kJ。kJ 做功大約等於身體消耗的大卡（人體效率約 20–25%）。`)}` : pnote('還沒有 90 分鐘以上、有功率的騎乘。')}
+    ${pnote('以上是運動營養的一般建議，實際需求因人而異；有腸胃或健康問題請諮詢運動營養師或醫師。')}</div>`;
 }

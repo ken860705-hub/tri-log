@@ -475,7 +475,7 @@ function renderPlan() {
     <div class="card">${html}</div>
     <div class="card"><h2>${mode() === 'coach' ? '幫學生排課表' : '新增教練課表'}</h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'coach' ? '新增的課表學生馬上看得到。' : '把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。'}練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'coach' ? '<br>教練模式：新增的課表會直接存進學生的課表。' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
-      <button class="btn" id="addPlan">＋ 新增課表</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
+      <button class="btn" id="pastePlan">📋 貼上 LINE 課表</button><button class="btn ghost" id="addPlan">＋ 手動新增</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
 }
 
 /* 課表存到 GitHub（data/plan.json），所有裝置都看得到 */
@@ -834,6 +834,7 @@ function renderGoal() {
 
   $('#tab-goal').innerHTML = `
     <div class="card"><h2>賽事目標</h2>${races}</div>
+    ${prepCard()}${fuelCard()}
     <div class="card"><h2>目前能力基準</h2>
       <div class="tiles">
         <div class="tile"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m</div></div>
@@ -859,6 +860,7 @@ function renderGoal() {
     ${mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '貼上你的 Garmin 金鑰，就能看自己的訓練、睡眠和 HRV。'}</p>
       <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`}`;
+  setTimeout(drawProj, 0);
 }
 
 function openSettings(first) {
