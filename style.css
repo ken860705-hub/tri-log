@@ -274,3 +274,22 @@ body { letter-spacing: .01em; }
 /* 歡迎頁 */
 .wl h1 { font-size: 38px; }
 .wl-brand { font-family: var(--num); font-size: 18px; }
+
+/* Garmin 金鑰教學 */
+.kg-field { display: flex; gap: 8px; margin-top: 6px; }
+.kg-field input { flex: 1; margin: 0; }
+.kg-paste { flex: none; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.kg { margin-top: 18px; background: var(--surface-1); border: 1px solid var(--line); border-radius: 16px; padding: 16px; text-align: left; }
+.kg-h { font-weight: 700; font-size: 15px; margin-bottom: 12px; }
+.kg-tabs { display: flex; background: var(--surface-2); border-radius: 11px; padding: 3px; gap: 3px; margin-bottom: 14px; }
+.kg-tab { flex: 1; border: 0; background: none; color: var(--text-secondary); font-size: 13px; padding: 7px 0; border-radius: 9px; }
+.kg-tab.on { background: var(--text-primary); color: #111; font-weight: 700; }
+.kg-steps { list-style: none; margin: 0; padding: 0; counter-reset: kg; }
+.kg-steps li { counter-increment: kg; position: relative; padding: 0 0 14px 38px; }
+.kg-steps li::before { content: counter(kg); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; background: rgba(231,102,36,.16); color: #f6a272; font-family: var(--num); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
+.kg-steps li:not(:last-child)::after { content: ""; position: absolute; left: 12.5px; top: 28px; bottom: 2px; width: 1px; background: var(--line); }
+.kg-steps li > b { display: block; font-size: 14px; }
+.kg-steps span b { color: var(--text-primary); }
+.kg-steps span { display: block; font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; margin-top: 2px; }
+.kg-open { display: block; text-align: center; text-decoration: none; margin-top: 4px; }
+.kg-note { font-size: 11.5px; color: var(--text-secondary); margin: 10px 0 0; line-height: 1.6; text-align: center; }

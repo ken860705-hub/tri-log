@@ -909,17 +909,10 @@ function renderWelcome() {
     <h1>上傳我的 Garmin</h1>
     <p class="wl-lead">貼上你的 Garmin 金鑰，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
     <form id="wlForm" class="form" style="grid-template-columns:1fr">
-      <label class="full">Garmin 個人 API 金鑰<input id="wl-key" type="password" placeholder="貼上金鑰" autocomplete="off"></label>
+      ${keyField('wl-key', '貼上金鑰')}
     </form>
     <button class="btn wl-go" id="wlGo">上傳我的 Garmin 數據</button>
-    <div class="wl-steps">
-      <b>還沒有金鑰？</b>
-      <ol>
-        <li>用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a>（平常用 Google 或 Apple 登入 Garmin 的，在登入頁按 Google／Apple 就好）</li>
-        <li>按 <b>Create Key</b>，同意條款，到期時間選一年</li>
-        <li>複製金鑰（只會顯示一次），貼到上面</li>
-      </ol>
-    </div>
+    ${keyGuide()}
     <p class="wl-safe">🔒 金鑰和數據只存在你這支手機的瀏覽器裡，網站主人看不到。</p>
     <button class="btn ghost wl-go" id="coachIn" style="margin-top:18px">我是教練，觀看學生數據</button>
     <button class="wl-owner" id="ownerSetup">網站主人登入</button>
@@ -928,6 +921,44 @@ function renderWelcome() {
   $('#wl-key').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wlGo').click(); } });
   $('#ownerSetup').onclick = openOwnerSetup;
   $('#coachIn').onclick = openCoachLogin;
+  bindKeyGuide(w, $('#wl-key'));
+}
+/* ---------- 取得 Garmin 金鑰的圖解步驟 ---------- */
+const GARMIN_KEY_URL = 'https://connect.garmin.com/app/settings/personalApiToken';
+function devKind() { const u = navigator.userAgent; return /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(u) ? 'android' : 'pc'; }
+function keyGuide() {
+  const d = devKind();
+  const desk = { ios: '網址列左邊的「<b>大小</b>」圖示（Aa）→「<b>切換為桌面版網站</b>」', android: '右上角「<b>⋮</b>」→ 勾選「<b>電腦版網站</b>」', pc: '' };
+  const tab = (k, n) => `<button type="button" class="kg-tab${d === k ? ' on' : ''}" data-kg="${k}">${n}</button>`;
+  const steps = k => `<ol class="kg-steps" data-kg-body="${k}"${d === k ? '' : ' hidden'}>
+      <li><b>打開 Garmin 金鑰頁</b><span>按下面橘色按鈕${k === 'pc' ? '' : '，會用瀏覽器打開（不是 Garmin Connect App）'}。</span></li>
+      <li><b>登入 Garmin</b><span>平常用 Google 或 Apple 登入的，就按那個按鈕。</span></li>
+      ${k === 'pc' ? '' : `<li><b>畫面亂掉或跳到 App？</b><span>改成桌面版：${desk[k]}，再重新整理。</span></li>`}
+      <li><b>按「Create Key」</b><span>同意條款，到期時間選<b>一年</b>。</span></li>
+      <li><b>複製金鑰</b><span>按旁邊的複製按鈕（或長按選取）。金鑰只會顯示這一次，複製好再關掉。</span></li>
+      <li><b>回到這裡貼上</b><span>按上面的「貼上」，再按上傳。</span></li>
+    </ol>`;
+  return `<div class="kg">
+    <div class="kg-h">還沒有金鑰？跟著做，約 2 分鐘</div>
+    <div class="kg-tabs">${tab('ios', 'iPhone')}${tab('android', 'Android')}${tab('pc', '電腦')}</div>
+    ${steps('ios')}${steps('android')}${steps('pc')}
+    <a class="btn kg-open" href="${GARMIN_KEY_URL}" target="_blank" rel="noopener">前往 Garmin 建立金鑰 ↗</a>
+    <p class="kg-note">手機上真的找不到 Create Key，就用電腦做一次，金鑰可以用一年。</p>
+  </div>`;
+}
+function bindKeyGuide(root, input) {
+  root.querySelectorAll('.kg-tab').forEach(b => b.onclick = () => {
+    root.querySelectorAll('.kg-tab').forEach(x => x.classList.toggle('on', x === b));
+    root.querySelectorAll('[data-kg-body]').forEach(x => x.hidden = x.dataset.kgBody !== b.dataset.kg);
+  });
+  const pb = root.querySelector('.kg-paste');
+  if (pb) pb.onclick = async () => {
+    try { const t = (await navigator.clipboard.readText()).trim(); if (!t) return toast('剪貼簿是空的，先到 Garmin 按 Copy'); input.value = t; toast('已貼上'); }
+    catch { input.focus(); toast('請長按輸入框，選「貼上」'); }
+  };
+}
+function keyField(id, ph) {
+  return `<label class="full">Garmin 個人 API 金鑰<div class="kg-field"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" class="kg-paste">貼上</button></div></label>`;
 }
 function openCoachMenu() {
   openSheet(`<h3>教練模式</h3><p class="small muted" style="line-height:1.6">你正在看學生的數據，可以在「課表」頁新增、修改、刪除課表。</p>
@@ -939,18 +970,15 @@ function openSetup() {
   openSheet(`<h3>看你自己的 Garmin 數據</h3>
     <p class="small muted" style="line-height:1.6">只要貼上你的 Garmin 個人 API 金鑰，就會同步你的訓練、睡眠、HRV 和 Body Battery。</p>
     <form class="form" id="gkForm">
-      <label class="full">Garmin 金鑰<input id="gk-key" name="gk" type="password" placeholder="${has ? '已設定（留空表示不變）' : '貼上 Garmin 金鑰'}" autocomplete="off"></label>
-      <div class="full small muted" style="line-height:1.7">
-        ① 用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a><br>
-        ② 按 Create Key，到期時間選一年，複製（只會顯示一次）<br>
-        ③ 貼在上面，按開始同步
-      </div>
+      ${keyField('gk-key', has ? '已設定（留空表示不變）' : '貼上 Garmin 金鑰')}
+      <div class="full">${keyGuide()}</div>
     </form>
     <p class="small muted" style="line-height:1.6;margin-top:10px">🔒 金鑰和數據只存在這支手機的瀏覽器裡，網站主人看不到。課表和設定也只存在這支手機。</p>
     <div class="row-btns"><button class="btn" id="gkSave">開始同步</button>${has ? '<button class="btn danger" id="gkClear">移除我的數據</button>' : ''}<button class="btn ghost" data-close>取消</button></div>
     <details style="margin-top:18px"><summary class="small muted">網站主人：用 GitHub 自動同步</summary>
       <div class="row-btns"><button class="btn ghost" id="ownerSetup">GitHub 設定</button></div></details>`);
   $('#gkSave').onclick = () => startGarmin($('#gk-key').value.trim(), $('#gkSave'));
+  bindKeyGuide($('#sheet'), $('#gk-key'));
   if ($('#gkClear')) $('#gkClear').onclick = () => {
     const b = $('#gkClear');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
