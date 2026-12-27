@@ -152,10 +152,12 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
 async function load() {
   if (ghCfg()) return loadFromGitHub();
   if (gKey()) {
-    try { const r = await fetch('config.json?t=' + Date.now()); S.baseCfg = r.ok ? await r.json() : {}; } catch { S.baseCfg = {}; }
+    const bust = '?t=' + Date.now(), j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
+    const [c0, ra, rp, rm, rw, an, base] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', []), j('data/analysis.json', {}), j('data/baselines.json', [])]);
+    S.baseCfg = c0; S.repo = { acts: ra, plan: rp, meta: rm, well: rw, an, base };
     applyBrowserData();
     const d = store.get(LS_GDATA, null);
-    if (!d || !d.syncedAt || Date.now() - Date.parse(d.syncedAt) > 3600e3) browserSync(false);
+    if (!d || !d.syncedAt || d.v !== BROWSER_V || Date.now() - Date.parse(d.syncedAt) > 3600e3) browserSync(!d || d.v !== BROWSER_V);
     return;
   }
   const bust = '?t=' + Date.now();
@@ -1001,7 +1003,7 @@ async function browserSync(full) {
           bbHigh: gNum(it, 'bodyBattery.maxValue'), bbLow: gNum(it, 'bodyBattery.minValue') });
       }
     }
-    const data = { acts: [...byId.values()].sort((a, b) => b.start.localeCompare(a.start)), well: [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), syncedTo: t, syncedAt: new Date().toISOString() };
+    const data = { acts: [...byId.values()].sort((a, b) => b.start.localeCompare(a.start)), well: [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), syncedTo: t, syncedAt: new Date().toISOString(), v: BROWSER_V };
     store.set(LS_GDATA, data);
     setSync(null);
     applyBrowserData(data);
@@ -1009,9 +1011,17 @@ async function browserSync(full) {
     return true;
   } catch (e) { setSync(null); toast(e.message); return false; }
 }
+const BROWSER_V = 2; // 讀取欄位改版時加一，會重新抓一次 180 天
 function applyBrowserData(data) {
   data = data || store.get(LS_GDATA, null) || { acts: [], well: [] };
-  applyData(S.baseCfg || S.cfg, data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || []);
+  const R = S.repo || {}, ids = new Set((R.acts || []).map(a => a.id));
+  // 同一個 Garmin 帳號（活動編號對得上）＝網站主人本人：一起顯示 GitHub 上的完整分析和教練課表
+  const mine = (data.acts || []).filter(a => ids.has(a.id)).length >= 3;
+  if (!mine) return applyData(S.baseCfg || S.cfg, data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || []);
+  const A = new Map(R.acts.map(a => [a.id, a])); for (const a of data.acts) A.set(a.id, { ...A.get(a.id), ...a });
+  const W = new Map((R.well || []).map(w => [w.date, w])); for (const w of data.well || []) W.set(w.date, { ...W.get(w.date), ...w });
+  applyData(S.baseCfg || S.cfg, [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), R.plan || [], { ...R.meta, garminSyncedAt: data.syncedAt, browser: true, ownerLinked: true },
+    [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), { an: R.an, base: R.base });
 }
 async function startGarmin(v, btn) {
   const has = !!gKey();
