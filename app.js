@@ -155,7 +155,8 @@ async function load() {
   applyData(cfg, acts, plan, meta, well);
 }
 function renderAll() {
-  renderWelcome(); renderHome(); renderPlan(); renderLog(); renderGoal(); if ($('#tab-stats').classList.contains('active')) renderStats(); }
+  renderWelcome();
+  renderAI(); renderHome(); renderPlan(); renderLog(); renderGoal(); if ($('#tab-stats').classList.contains('active')) renderStats(); }
 
 /* ---------- 共用元件 ---------- */
 function dot(sport) { const s = SPORTS[sport] || SPORTS.other; return `<div class="dot" style="background:${s.color}">${s.short}</div>`; }
@@ -392,14 +393,14 @@ function openAct(id, planId) {
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     <div class="kv">${cells.join('')}</div>${zones}${planNote}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
-    <div class="row-btns">${a.sample ? '' : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${a.id}" target="_blank" rel="noopener">在 Strava 開啟</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
+    <div class="row-btns">${a.sample ? '' : `<button class="btn" data-ask-act="${esc(a.id)}">問 AI 這堂練得如何</button>`}${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
     <div class="small muted">${p.date.replace(/-/g, '/')}（${wday(p.date)}）${p.time || ''}${p.end ? '–' + p.end : ''} · ${[p.sport, ...(p.alt || [])].map(x => SPORTS[x]?.name).filter(Boolean).join(' 或 ')}</div>
     ${p.note ? `<div class="note" style="margin-top:12px">${esc(p.note)}</div>` : '<p class="small muted">沒有詳細內容。</p>'}
     <p class="small muted">練完、手錶同步後，會自動標成完成。</p>
-    <div class="row-btns"><button class="btn ghost" id="editPlan">編輯</button><button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
+    <div class="row-btns"><button class="btn" data-ask-plan="${esc(p.id)}">問 AI 怎麼練</button><button class="btn ghost" id="editPlan">編輯</button><button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
   $('#editPlan').onclick = () => openPlanForm(p);
   $('#delPlan').onclick = async () => {
     const b = $('#delPlan');
@@ -407,6 +408,92 @@ function openPlanDetail(p) {
     b.disabled = true;
     try { await removePlan(p); closeSheet(); } catch (e) { toast(e.message); b.disabled = false; }
   };
+}
+
+/* ---------- AI 教練（Claude，透過網站主人的轉送站） ---------- */
+const LS_CHAT = 'trilog.chat';
+const QUICK = ['這週練得怎麼樣？', '明天的課要注意什麼？', '我現在會太累嗎？', '離比賽目標還差什麼？'];
+let chat = store.get(LS_CHAT, []), asking = null;
+function contextText() {
+  const c = cfg(), t = todayStr(), r = mainRace(), fit = fitness(), last = fit[fit.length - 1];
+  const weeks = [];
+  for (let w = 5; w >= 0; w--) {
+    const ws = addDays(weekStart(t), -w * 7), we = addDays(ws, 7), xs = S.acts.filter(a => a.date >= ws && a.date < we);
+    const by = MAIN4.map(sp => { const sec = xs.filter(a => a.sport === sp).reduce((x, a) => x + a.moving, 0); return sec ? `${SPORTS[sp].name}${hrs(sec)}h` : ''; }).filter(Boolean).join(' ');
+    weeks.push(`${md(ws)}週：共${hrs(xs.reduce((x, a) => x + a.moving, 0))}h，估算壓力${Math.round(xs.reduce((x, a) => x + tss(a), 0))}（${by || '無'}）`);
+  }
+  const acts = S.acts.filter(a => a.date >= addDays(t, -14)).map(a => `- ${a.date}（${wday(a.date)}）${SPORTS[a.sport]?.name || a.type}「${a.name}」${summary(a)}${a.avgW ? `，強度${((a.np || a.avgW) / c.ftp).toFixed(2)}` : ''}，估算壓力${Math.round(tss(a))}`).join('\n');
+  const well = [...S.well].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10).map(w => `- ${w.date}：睡眠${w.sleepS != null ? hm(w.sleepS) : '–'}${w.sleepScore != null ? `（分數${w.sleepScore}）` : ''}，HRV ${w.hrv ?? '–'}ms（7天${w.hrvWeek ?? '–'}，${(HRV_ST[w.hrvStatus] || ['–'])[0]}），安靜心率${w.rhr ?? '–'}，Body Battery 最高${w.bbHigh ?? '–'}，壓力${w.stress ?? '–'}`).join('\n');
+  const plan = [];
+  for (let i = -7; i <= 14; i++) {
+    const d = addDays(t, i);
+    for (const x of dayView(d).rows) plan.push(`- ${d}（${wday(d)}）${x.p.time || ''} ${x.p.title}［${[x.p.sport, ...(x.p.alt || [])].map(k => SPORTS[k]?.name).join('或')}］${x.p.note ? '：' + x.p.note.replace(/\n/g, ' / ') : ''} → ${CHIP[x.st][1]}`);
+  }
+  return `【今天】${t}（星期${wday(t)}）
+【能力基準】游泳 CSS ${c.cssPer100m}/100m；FTP ${c.ftp}W（${(c.ftp / c.weightKg).toFixed(2)} W/kg，體重 ${c.weightKg}kg）；跑步閾值 ${c.runThresholdPace}/km；最大心率 ${c.maxHr}；閾值心率 ${c.lthr}
+【目標賽事】${(c.races || []).map(x => `${x.date} ${x.name} ${x.goal}`).join('；') || '未設定'}${r ? `，主要賽事還有 ${diffDays(t, r.date)} 天` : ''}
+【體能（估算）】${last ? `CTL ${last.ctl.toFixed(0)}、ATL ${last.atl.toFixed(0)}、TSB ${(last.ctl - last.atl).toFixed(0)}` : '尚無數據'}
+【近 6 週訓練量】
+${weeks.join('\n')}
+【近 14 天訓練（Garmin）】
+${acts || '無'}
+【近 10 天恢復（Garmin）】
+${well || '無'}
+【教練課表（前 7 天到後 14 天）】
+${plan.join('\n') || '沒有課表'}`;
+}
+function renderAI() {
+  const box = $('#tab-ai');
+  const can = mode() !== 'visitor' && proxyUrl();
+  if (!box.querySelector('.chatlog')) {
+    box.innerHTML = `<div class="chatlog" id="chatlog"></div><div class="quick" id="quick"></div>
+      <form class="composer" id="composer"><textarea id="chatIn" rows="1" placeholder="問 AI 教練，例如：週四的長閾值要抓幾瓦？"></textarea><button class="btn" id="sendBtn">送出</button></form>`;
+    $('#composer').addEventListener('submit', e => { e.preventDefault(); const v = $('#chatIn').value.trim(); if (v) ask(v); });
+    $('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#composer').requestSubmit(); } });
+  }
+  const log = $('#chatlog');
+  log.innerHTML = chat.length ? chat.map((m, i) => `<div class="msg ${m.role}" data-i="${i}"></div>`).join('')
+    : `<div class="card"><h2>AI 教練 <small>Claude</small></h2><p class="small muted" style="margin:0;line-height:1.7">AI 會參考你最近的 Garmin 訓練、睡眠和 HRV、教練課表和體能估算來回答。它只給分析和建議，課表還是以你的教練為準。${can ? '' : '<br><b>要先同步 Garmin 數據才能使用。</b>'}</p></div>`;
+  log.querySelectorAll('.msg').forEach(el => { el.textContent = chat[+el.dataset.i].content; });
+  $('#quick').innerHTML = QUICK.map(q => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('') + (chat.length ? '<button data-clear>清除對話</button>' : '');
+}
+function scrollChat() { window.scrollTo(0, document.body.scrollHeight); }
+async function ask(q) {
+  if (mode() === 'visitor' || !proxyUrl()) return toast('要先同步 Garmin 數據才能使用 AI');
+  if (asking) return;
+  if (!$('#tab-ai').classList.contains('active')) document.querySelector('.bottom button[data-tab=ai]').click();
+  chat.push({ role: 'user', content: q }, { role: 'assistant', content: '思考中…' });
+  $('#chatIn').value = ''; renderAI(); scrollChat();
+  const el = () => $('#chatlog').lastElementChild;
+  const msgs = chat.slice(0, -1).slice(-10).map(m => ({ role: m.role, content: m.content }));
+  asking = true; $('#sendBtn').disabled = true;
+  let out = '';
+  try {
+    const r = await fetch(proxyUrl() + '/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ context: contextText(), messages: msgs }) });
+    if (!r.ok) throw new Error(await r.text() || `AI 暫時無法回應（${r.status}）`);
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue;
+        try {
+          const ev = JSON.parse(line.slice(5));
+          if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') { out += ev.delta.text; chat[chat.length - 1].content = out; if (el()) el().textContent = out; scrollChat(); }
+          if (ev.type === 'error') throw new Error('AI 回應中斷，請再試一次');
+        } catch (e) { if (e.message.startsWith('AI')) throw e; }
+      }
+    }
+    chat[chat.length - 1].content = out || '（沒有回答）';
+  } catch (e) {
+    chat[chat.length - 1].content = out ? out + '\n\n（回應中斷）' : (e.message || '發生錯誤，請再試一次');
+  }
+  asking = false; $('#sendBtn').disabled = false;
+  chat = chat.slice(-40); store.set(LS_CHAT, chat);
+  renderAI(); scrollChat();
 }
 
 /* ---------- 分析 ---------- */
@@ -908,7 +995,9 @@ document.addEventListener('click', e => {
   if (tab) {
     document.querySelectorAll('.bottom button').forEach(b => b.classList.toggle('active', b === tab));
     document.querySelectorAll('.tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + tab.dataset.tab));
+    document.body.classList.toggle('on-ai', tab.dataset.tab === 'ai');
     if (tab.dataset.tab === 'stats') renderStats();
+    if (tab.dataset.tab === 'ai') { renderAI(); setTimeout(scrollChat, 50); }
     window.scrollTo(0, 0);
     return;
   }
@@ -919,6 +1008,13 @@ document.addEventListener('click', e => {
   if (fl) { S.logFilter = fl.dataset.filter; return renderLog(); }
   const rg = e.target.closest('[data-range]');
   if (rg) { S.range = +rg.dataset.range; return renderStats(); }
+  const qb = e.target.closest('[data-q]');
+  if (qb) return ask(qb.dataset.q);
+  if (e.target.closest('[data-clear]')) { chat = []; store.set(LS_CHAT, chat); return renderAI(); }
+  const aa = e.target.closest('[data-ask-act]');
+  if (aa) { const a = S.acts.find(x => String(x.id) === aa.dataset.askAct); closeSheet(); return ask(`幫我看 ${a.date} 這堂「${a.name}」練得如何？${allPlan().some(p => p.date === a.date) ? '有沒有達到教練課表的要求？' : ''}`); }
+  const ap = e.target.closest('[data-ask-plan]');
+  if (ap) { const p = allPlan().find(x => String(x.id) === ap.dataset.askPlan); closeSheet(); return ask(`${p.date}（${wday(p.date)}）的「${p.title}」要怎麼練？以我的能力，目標功率／配速／心率大概多少？`); }
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'ghSet') return openSetup();
   if (e.target.id === 'syncBtn') return syncNow();
