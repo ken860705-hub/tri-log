@@ -72,7 +72,24 @@ Garmin 金鑰會加密存進 GitHub Secrets，網站和瀏覽器都不會留下�
 
 ---
 
-## 給別人用
+## 給別人用（只要貼 Garmin 金鑰）
+
+Garmin 不允許網頁直接連線，所以要先架一個免費的轉送站（Cloudflare Worker），只需要網站主人做一次：
+
+1. 註冊 https://dash.cloudflare.com （免費）
+2. 左邊選 **Workers & Pages** → **Create** → **Create Worker**（或 Start with Hello World）→ 取名 `tri-log-garmin` → **Deploy**
+3. 按 **Edit code**，把 `cloudflare-worker.js` 的內容整份貼上，取代原本的程式 → **Deploy**
+4. 複製 Worker 的網址（像 `https://tri-log-garmin.xxx.workers.dev`），填進 `config.json` 的 `proxyUrl`
+
+之後把網站網址傳給朋友。他打開後按 **用我的 Garmin**，貼上自己的 Garmin 金鑰就能看到自己的數據：
+
+- 他的金鑰、數據、課表都只存在他自己的瀏覽器，網站主人看不到
+- 轉送站不記錄任何資料，而且只接受這個網站的請求、只允許讀取
+- 換手機要重新貼一次金鑰
+
+> 如果網站網址改了，記得改 `cloudflare-worker.js` 裡的 `ALLOWED_ORIGINS`。
+
+## 給別人一份自己的網站（進階）
 
 每個人要用**自己的一份**網站，因為 Garmin 金鑰和數據是個人的。
 

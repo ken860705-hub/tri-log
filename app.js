@@ -129,19 +129,26 @@ function applyData(cfg, acts, plan, meta, well) {
   S.cfg = cfg || {}; S.plan = plan || []; S.meta = meta || {}; S.well = well || [];
   // 別人複製這份網站、還沒第一次同步前，不顯示原主人的數據
   const owner = location.hostname.endsWith('github.io') ? location.hostname.split('.')[0].toLowerCase() : null;
-  S.copied = !!(owner && S.meta.repo && S.meta.repo.split('/')[0].toLowerCase() !== owner);
+  S.copied = !S.meta.browser && !!(owner && S.meta.repo && S.meta.repo.split('/')[0].toLowerCase() !== owner);
   if (S.copied) { acts = []; S.plan = []; S.well = []; }
   S.acts = dedupe(acts || []);
   document.querySelector('.brand').textContent = S.cfg.siteTitle || 'TRI LOG';
   document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
-  S.statusText = S.copied ? '尚未設定' : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
+  S.statusText = S.copied ? '尚未設定' : S.meta.browser ? (S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
   if (!S.syncing) $('#syncInfo').textContent = S.statusText;
   renderAll();
 }
 async function load() {
   if (ghCfg()) return loadFromGitHub();
+  if (gKey()) {
+    try { const r = await fetch('config.json?t=' + Date.now()); S.baseCfg = r.ok ? await r.json() : {}; } catch { S.baseCfg = {}; }
+    applyBrowserData();
+    const d = store.get(LS_GDATA, null);
+    if (!d || !d.syncedAt || Date.now() - Date.parse(d.syncedAt) > 3600e3) browserSync(false);
+    return;
+  }
   const bust = '?t=' + Date.now();
   const j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
   const [cfg, acts, plan, meta, well] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', [])]);
@@ -163,6 +170,7 @@ function actRow(a, chip = '') {
     <div class="main"><div class="t">${esc(a.name)}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${chip}</div>`;
 }
 function sampleBanner() {
+  if (mode() === 'visitor' && !S.meta.sample && !S.copied) return `<div class="banner">這是網站主人的訓練紀錄。想看<b>你自己的</b>？貼上你的 Garmin 金鑰就可以。<div style="margin-top:8px"><button class="btn" id="ghSet">用我的 Garmin</button></div></div>`;
   if (S.copied || (S.meta.sample && !ghCfg())) return `<div class="banner">${S.copied ? '歡迎使用！' : '目前顯示的是<b>示範數據</b>。'}設定好 GitHub 和 Garmin 金鑰，按一下同步，就會換成你自己的紀錄。<div style="margin-top:8px"><button class="btn" id="ghSet">開始設定</button></div></div>`;
   return S.meta.sample ? `<div class="banner">目前顯示的是<b>示範數據</b>。照著設定教學接上 Garmin 後，就會換成你自己的紀錄。</div>` : '';
 }
@@ -271,7 +279,7 @@ function renderPlan() {
       <button data-wk="1" aria-label="下一週">›</button></div>
     <div class="card">${html}</div>
     <div class="card"><h2>新增教練課表</h2>
-      <p class="small muted" style="margin:0 0 10px;line-height:1.6">把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。練完、手錶同步後會自動標成完成。${ghCfg() ? '' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
+      <p class="small muted" style="margin:0 0 10px;line-height:1.6">把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
       <button class="btn" id="addPlan">＋ 新增課表</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
 }
 
@@ -312,7 +320,7 @@ async function removePlan(p) {
 function openPlanForm(p) {
   const opts = sel => Object.entries(SPORTS).map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${s.name}</option>`).join('');
   const alts = MAIN4.map(k => `<label class="chk"><input type="checkbox" name="alt" value="${k}" ${(p?.alt || []).includes(k) ? 'checked' : ''}>${SPORTS[k].name}</label>`).join('');
-  const where = ghCfg() ? '會存到 GitHub，所有裝置都看得到。' : '還沒連 GitHub，只會存在這支手機（到「目標」頁可以設定）。';
+  const where = ghCfg() ? '會存到 GitHub，所有裝置都看得到。' : '會存在這支手機。';
   openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3><p class="small muted">${where}</p>
     <form class="form" id="planForm">
       <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
@@ -584,15 +592,15 @@ function renderGoal() {
       <div class="card"><h2>心率區間 <small>最大心率 ${c.maxHr}</small></h2>${zt(hr, r => `${Math.round(c.maxHr * r[0])}–${Math.round(c.maxHr * r[1])} bpm`)}</div>
     </div>
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從你的基準值算出來的參考。實際每堂課的強度，請以教練的課表為準。</p>
-    <div class="card"><h2>Garmin 同步 <small>${ghCfg() ? esc(S.statusText || '') : '尚未設定'}</small></h2>
-      <p class="small muted" style="margin:0 0 10px;line-height:1.6">${ghCfg() ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : '設定一次 GitHub 和 Garmin 金鑰，就能自動同步訓練、睡眠和 HRV，課表也會存進網站。'}</p>
-      <div class="row-btns" style="margin:0">${ghCfg() ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${ghCfg() ? 'ghost' : ''}" id="ghSet">${ghCfg() ? '設定' : '開始設定'}</button></div></div>`;
+    <div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
+      <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '貼上你的 Garmin 金鑰，就能看自己的訓練、睡眠和 HRV。'}</p>
+      <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`;
 }
 
-function openSettings() {
+function openSettings(first) {
   const c = cfg(), r = mainRace() || {};
   const f = (k, label, v, type = 'text') => `<label>${label}<input name="${k}" value="${esc(v)}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : ''}></label>`;
-  openSheet(`<h3>修改能力基準</h3><p class="small muted">${ghCfg() ? '會存到 GitHub，所有裝置都一樣。' : '目前只存在這支手機；到下方連上 GitHub 後，所有裝置都會一樣。'}</p>
+  openSheet(`<h3>${first ? '同步完成！填一下你的能力基準' : '修改能力基準'}</h3>${first ? '<p class="small muted" style="line-height:1.6">這些數字用來計算訓練強度和區間，不確定可以先跳過，之後到「目標」頁再改。</p>' : ''}<p class="small muted">${ghCfg() ? '會存到 GitHub，所有裝置都一樣。' : mode() === 'garmin' ? '會存在這支手機。' : '目前只存在這支手機；到下方連上 GitHub 後，所有裝置都會一樣。'}</p>
     <form class="form" id="setForm">
       ${f('cssPer100m', '游泳 CSS（分:秒/100m）', c.cssPer100m)}${f('ftp', '自行車 FTP（W）', c.ftp, 'number')}
       ${f('runThresholdPace', '跑步閾值配速（分:秒/km）', c.runThresholdPace)}${f('maxHr', '最大心率', c.maxHr, 'number')}
@@ -613,7 +621,155 @@ function openSettings() {
   $('#resetSet').onclick = () => { localStorage.removeItem(LS_SET); closeSheet(); renderAll(); };
 }
 
-/* ---------- 設定精靈與立即同步（透過 GitHub Actions） ---------- */
+/* ---------- 只用 Garmin 金鑰（不需要 GitHub）：透過轉送站在瀏覽器裡同步 ---------- */
+const LS_GKEY = 'trilog.garminKey', LS_GDATA = 'trilog.garminData', LS_GTOK = 'trilog.garminToken';
+const G_TOKEN = '/personalapitoken-service/personal-api/personal-api-key/token';
+function gKey() { try { return localStorage.getItem(LS_GKEY) || ''; } catch { return ''; } }
+function mode() { return ghCfg() ? 'owner' : gKey() ? 'garmin' : 'visitor'; }
+function proxyUrl() { return String(S.cfg?.proxyUrl || '').replace(/\/$/, ''); }
+const gAt = (o, p) => p.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
+const gNum = (o, ...ps) => { for (const p of ps) { const v = gAt(o, p); if (v != null && v !== '' && Number.isFinite(+v)) return +v; } return null; };
+const gStr = (o, ...ps) => { for (const p of ps) { const v = gAt(o, p); if (typeof v === 'string' && v) return v; } return null; };
+const gList = (b, ...ks) => Array.isArray(b) ? b : (b && (ks.map(k => b[k]).find(Array.isArray) || Object.values(b).find(Array.isArray))) || [];
+const gDay = (o, ...ps) => { const v = gStr(o, ...ps); return v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null; };
+function gSport(k = '') {
+  k = k.toLowerCase();
+  if (/swim/.test(k)) return 'swim';
+  if (/cycl|bik|ride|spin/.test(k)) return 'bike';
+  if (/run/.test(k)) return 'run';
+  if (/strength|training|fitness|yoga|pilates|hiit|cardio|boulder|climb/.test(k)) return 'strength';
+  return 'other';
+}
+function gAct(a) {
+  const type = gStr(a, 'activityType.typeKey', 'activityType') || '';
+  const start = (gStr(a, 'startTimeLocal') || '').replace(' ', 'T').slice(0, 19);
+  const r = v => v == null ? null : Math.round(v);
+  const zones = [1, 2, 3, 4, 5].map(z => gNum(a, `hrTimeInZone_${z}`));
+  return {
+    id: 'g' + gNum(a, 'activityId'), src: 'garmin', name: gStr(a, 'activityName') || type, type, sport: gSport(type),
+    date: start.slice(0, 10), start, distance: r(gNum(a, 'distance')) || 0, moving: r(gNum(a, 'movingDuration', 'duration')) || 0,
+    elev: r(gNum(a, 'elevationGain')) || 0, avgHr: r(gNum(a, 'averageHR')), maxHr: r(gNum(a, 'maxHR')),
+    avgW: r(gNum(a, 'avgPower')), np: r(gNum(a, 'normPower')), cal: r(gNum(a, 'calories')),
+    cad: r(gNum(a, 'averageRunningCadenceInStepsPerMinute', 'averageBikingCadenceInRevPerMinute', 'averageSwimCadenceInStrokesPerMinute')),
+    hrZones: zones.some(z => z != null) ? zones.map(z => Math.round(z || 0)) : undefined,
+    trainer: /indoor|virtual|treadmill/.test(type), detailed: true,
+  };
+}
+async function gToken(force) {
+  const c = store.get(LS_GTOK, null);
+  if (!force && c && c.exp > Date.now()) return c.t;
+  const r = await fetch(proxyUrl() + G_TOKEN, { method: 'POST', headers: { Authorization: 'ApiKey ' + gKey(), Accept: 'application/json, text/plain' } });
+  if (r.status === 401 || r.status === 400 || r.status === 403) throw new Error('Garmin 金鑰無效或過期，請重新建立一把');
+  if (!r.ok) throw new Error(`連不上 Garmin（${r.status}）`);
+  let t = (await r.text()).trim();
+  if (t.startsWith('{')) { const j = JSON.parse(t); t = j.access_token || j.accessToken || j.token || ''; }
+  t = t.replace(/^"|"$/g, '');
+  if (!t) throw new Error('Garmin 沒有回傳 token');
+  store.set(LS_GTOK, { t, exp: Date.now() + 23 * 3600e3 });
+  return t;
+}
+async function gGet(path, query) {
+  const url = proxyUrl() + path + (query ? '?' + new URLSearchParams(query) : '');
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + await gToken(i > 0), Accept: 'application/json' } });
+    if (r.status === 401 && i === 0) continue;
+    if (r.status === 429) throw new Error('Garmin 請求太頻繁，請稍後再試');
+    if (!r.ok) throw new Error(`Garmin 回應錯誤（${r.status}）`);
+    const txt = await r.text();
+    return txt.trim() ? JSON.parse(txt) : null;
+  }
+  throw new Error('Garmin 金鑰無效或過期');
+}
+async function browserSync(full) {
+  if (!proxyUrl()) return toast('網站主人還沒設定 Garmin 轉送站');
+  if (S.syncing) return;
+  const old = store.get(LS_GDATA, null) || {};
+  const t = todayStr();
+  const from = !full && old.syncedTo ? addDays(old.syncedTo, -7) : addDays(t, -180);
+  const byId = new Map((old.acts || []).map(a => [a.id, a]));
+  const W = new Map((old.well || []).map(w => [w.date, w]));
+  const put = (d, patch) => { if (!d) return; const c = Object.fromEntries(Object.entries(patch).filter(([, v]) => v != null)); W.set(d, { ...(W.get(d) || { date: d }), ...c }); };
+  const wins = [];
+  for (let st = from; st <= t; st = addDays(st, 31)) { const e = addDays(st, 30); wins.push([st, e < t ? e : t]); }
+  try {
+    setSync('連線 Garmin…');
+    await gToken();
+    for (let i = 0; i < wins.length; i++) {
+      const [st, e] = wins[i];
+      setSync(`同步 Garmin 中…（${i + 1}/${wins.length}）`);
+      for (let off = 0; off < 1000; off += 100) {
+        const items = gList(await gGet('/activitylist-service/activities/search/activities', { start: off, limit: 100, startDate: st, endDate: e }), 'activityList', 'activities');
+        for (const a of items) { const x = gAct(a); if (x.date) byId.set(x.id, { ...byId.get(x.id), ...x }); }
+        if (items.length < 100) break;
+      }
+      for (const raw of gList(await gGet('/sleep-service/sleep/dailySleepSummariesByDate', { startDate: st, endDate: e }), 'dailySleepSummaries')) {
+        const it = raw?.dailySleepDTO || raw;
+        put(gDay(it, 'calendarDate'), { sleepS: gNum(it, 'sleepTimeSeconds'), deepS: gNum(it, 'deepSleepSeconds'), remS: gNum(it, 'remSleepSeconds'), sleepScore: gNum(it, 'sleepScores.overall.value') });
+      }
+      for (const raw of gList(await gGet(`/hrv-service/hrv/daily/${st}/${e}`), 'hrvSummaries')) {
+        const it = raw?.hrvSummary || raw;
+        put(gDay(it, 'calendarDate'), { hrv: gNum(it, 'lastNightAvg'), hrvWeek: gNum(it, 'weeklyAvg'), hrvStatus: gStr(it, 'status'), hrvLow: gNum(it, 'baseline.balancedLow'), hrvHigh: gNum(it, 'baseline.balancedUpper') });
+      }
+      for (const it of gList(await gGet('/wellness-service/wellness/bodyBattery/reports/daily', { startDate: st, endDate: e }), 'bodyBatteryReports')) {
+        const ser = (gAt(it, 'bodyBatteryValuesArray') || []).map(p => Array.isArray(p) ? p[1] : null).filter(v => typeof v === 'number');
+        put(gDay(it, 'date', 'calendarDate'), { bbHigh: ser.length ? Math.max(...ser) : null, bbLow: ser.length ? Math.min(...ser) : null });
+      }
+      for (const it of gList(await gGet('/usersummary-service/v2/dailysummaries', { startDate: st, endDate: e }), 'data')) {
+        put(gDay(it, 'calendarDate'), { rhr: gNum(it, 'heartRate.restingValue'), stress: gNum(it, 'stress.avgLevel'), steps: gNum(it, 'movement.steps.value'),
+          bbHigh: gNum(it, 'bodyBattery.maxValue'), bbLow: gNum(it, 'bodyBattery.minValue') });
+      }
+    }
+    const data = { acts: [...byId.values()].sort((a, b) => b.start.localeCompare(a.start)), well: [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), syncedTo: t, syncedAt: new Date().toISOString() };
+    store.set(LS_GDATA, data);
+    setSync(null);
+    applyBrowserData(data);
+    toast('同步完成 ✓');
+    return true;
+  } catch (e) { setSync(null); toast(e.message); return false; }
+}
+function applyBrowserData(data) {
+  data = data || store.get(LS_GDATA, null) || { acts: [], well: [] };
+  applyData(S.baseCfg || S.cfg, data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || []);
+}
+function openSetup() {
+  const has = !!gKey();
+  openSheet(`<h3>看你自己的 Garmin 數據</h3>
+    <p class="small muted" style="line-height:1.6">只要貼上你的 Garmin 個人 API 金鑰，就會同步你的訓練、睡眠、HRV 和 Body Battery。</p>
+    <form class="form" id="gkForm">
+      <label class="full">Garmin 金鑰<input id="gk-key" name="gk" type="password" placeholder="${has ? '已設定（留空表示不變）' : '貼上 Garmin 金鑰'}" autocomplete="off"></label>
+      <div class="full small muted" style="line-height:1.7">
+        ① 用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a><br>
+        ② 按 Create Key，到期時間選一年，複製（只會顯示一次）<br>
+        ③ 貼在上面，按開始同步
+      </div>
+    </form>
+    <p class="small muted" style="line-height:1.6;margin-top:10px">🔒 金鑰和數據只存在這支手機的瀏覽器裡，網站主人看不到。課表和設定也只存在這支手機。</p>
+    <div class="row-btns"><button class="btn" id="gkSave">開始同步</button>${has ? '<button class="btn danger" id="gkClear">移除我的數據</button>' : ''}<button class="btn ghost" data-close>取消</button></div>
+    <details style="margin-top:18px"><summary class="small muted">網站主人：用 GitHub 自動同步</summary>
+      <div class="row-btns"><button class="btn ghost" id="ownerSetup">GitHub 設定</button></div></details>`);
+  $('#gkSave').onclick = async () => {
+    const v = $('#gk-key').value.trim();
+    if (!v && !has) return toast('請貼上 Garmin 金鑰');
+    if (v && !/^[\w.\-~+/=]{20,}$/.test(v)) return toast('金鑰格式看起來不對，請重新複製');
+    const btn = $('#gkSave'); btn.disabled = true; btn.textContent = '同步中…';
+    const prev = gKey();
+    if (v) { try { localStorage.setItem(LS_GKEY, v); localStorage.removeItem(LS_GTOK); } catch { return toast('這個瀏覽器不能儲存資料，請關閉無痕模式'); } }
+    closeSheet();
+    const first = !store.get(LS_GDATA, null);
+    const ok = await browserSync(true);
+    if (!ok && v && !prev) { localStorage.removeItem(LS_GKEY); renderAll(); return; }
+    if (ok && first) openSettings(true);
+  };
+  if ($('#gkClear')) $('#gkClear').onclick = () => {
+    const b = $('#gkClear');
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
+    for (const k of [LS_GKEY, LS_GDATA, LS_GTOK, LS_PLAN, LS_SET]) localStorage.removeItem(k);
+    closeSheet(); toast('已移除'); load();
+  };
+  $('#ownerSetup').onclick = openOwnerSetup;
+}
+
+/* ---------- 網站主人：設定與立即同步（透過 GitHub Actions） ---------- */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function ghApi(path, opts = {}) {
   const g = ghCfg();
@@ -646,6 +802,7 @@ async function loadFromGitHub() {
   applyData(cfg, acts, plan, meta, well);
 }
 async function syncNow() {
+  if (mode() === 'garmin') return browserSync(false);
   if (!ghCfg()) return openSetup();
   if (S.syncing) return;
   const t0 = Date.now() - 10000;
@@ -672,7 +829,7 @@ async function syncNow() {
     setSync(null); toast('同步完成 ✓');
   } catch (e) { setSync(null); toast(e.message); }
 }
-function openSetup() {
+function openOwnerSetup() {
   const g = store.get(LS_GH, {}) || {};
   const guess = location.hostname.endsWith('github.io') ? `${location.hostname.split('.')[0]}/${location.pathname.split('/')[1] || ''}` : '';
   openSheet(`<h3>設定同步</h3>
@@ -733,7 +890,7 @@ document.addEventListener('click', e => {
   const it = e.target.closest('.item[data-act], .item[data-plan]');
   if (it && (it.dataset.act || it.dataset.plan)) return openAct(it.dataset.act, it.dataset.plan);
 });
-$('#refreshBtn').onclick = () => (ghCfg() ? syncNow() : load());
+$('#refreshBtn').onclick = () => (mode() === 'visitor' ? load() : syncNow());
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 load();
