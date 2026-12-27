@@ -293,3 +293,30 @@ body { letter-spacing: .01em; }
 .kg-steps span { display: block; font-size: 12.5px; color: var(--text-secondary); line-height: 1.6; margin-top: 2px; }
 .kg-open { display: block; text-align: center; text-decoration: none; margin-top: 4px; }
 .kg-note { font-size: 11.5px; color: var(--text-secondary); margin: 10px 0 0; line-height: 1.6; text-align: center; }
+
+/* 天氣 */
+.link { background: none; border: 0; color: var(--text-secondary); font-size: 12px; padding: 0; }
+.wx-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.wx-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 0 8px; border-radius: 12px; border: 1px solid #262b33; background: var(--surface-2); color: var(--text-primary); }
+.wx-day.on { border-color: rgba(231,102,36,.6); background: rgba(231,102,36,.10); }
+.wx-day .wd { font-size: 12px; font-weight: 700; }
+.wx-day .dt { font-size: 10px; color: var(--text-secondary); }
+.wx-day .ic { font-size: 22px; line-height: 1.3; margin: 2px 0; }
+.wx-day .hi { font-family: var(--num); font-size: 17px; font-weight: 600; line-height: 1; }
+.wx-day .lo { font-family: var(--num); font-size: 13px; color: var(--text-secondary); }
+.wx-day .rp { font-family: var(--num); font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+.r1 { color: #6aabf1 !important; } .r2 { color: #9dc8f7 !important; font-weight: 700; }
+.dayhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wx-mini { background: none; border: 0; color: var(--text-secondary); font-size: 12px; font-family: var(--num); letter-spacing: .02em; padding: 2px 0; }
+.wx-mini b { font-weight: 600; margin-left: 4px; }
+.wx-warn { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
+.wx-warn span { font-size: 12px; line-height: 1.5; padding: 6px 10px; border-radius: 10px; background: rgba(210,142,5,.10); color: #f0c46a; }
+.wx-warn span.bad { background: rgba(51,140,237,.12); color: #9dc8f7; }
+.wx-hours { display: flex; gap: 6px; overflow-x: auto; margin: 14px 0 8px; padding-bottom: 4px; }
+.wx-hours div { flex: none; width: 48px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; border-radius: 11px; background: var(--surface-2); font-size: 11px; }
+.wx-hours div.am { background: rgba(231,102,36,.14); }
+.wx-hours b { font-family: var(--num); font-size: 16px; }
+.wx-cities { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.wx-cities .btn { width: 100%; }
+.chip-btn { border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+.chip-btn.on { background: var(--text-primary); color: #111; font-weight: 700; }

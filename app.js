@@ -166,6 +166,109 @@ function renderAll() {
   renderWelcome();
   renderAI(); renderHome(); renderPlan(); renderLog(); renderGoal(); if ($('#tab-stats').classList.contains('active')) renderStats(); }
 
+/* ---------- 天氣預報（Open-Meteo，免費、不需金鑰） ---------- */
+const LS_WXLOC = 'trilog.wxLoc', LS_WX = 'trilog.wx';
+const WX_CITIES = [['台北', 25.033, 121.565], ['新北', 25.012, 121.466], ['基隆', 25.128, 121.739], ['桃園', 24.994, 121.301], ['新竹', 24.804, 120.968], ['苗栗', 24.560, 120.821], ['台中', 24.148, 120.674], ['彰化', 24.081, 120.539], ['南投', 23.910, 120.684], ['雲林', 23.709, 120.431], ['嘉義', 23.480, 120.449], ['台南', 22.999, 120.227], ['高雄', 22.627, 120.301], ['屏東', 22.672, 120.488], ['宜蘭', 24.757, 121.753], ['花蓮', 23.977, 121.604], ['台東', 22.756, 121.150]];
+function wxLoc() { return store.get(LS_WXLOC, null) || S.cfg?.weather || { name: '台北', lat: 25.033, lon: 121.565 }; }
+function wxInfo(c) {
+  if (c === 0) return ['☀️', '晴'];
+  if (c === 1) return ['🌤️', '晴時多雲'];
+  if (c === 2) return ['⛅', '多雲'];
+  if (c === 3) return ['☁️', '陰'];
+  if (c === 45 || c === 48) return ['🌫️', '霧'];
+  if (c >= 51 && c <= 57) return ['🌦️', '毛毛雨'];
+  if (c === 65 || c === 67 || c === 82) return ['🌧️', '大雨'];
+  if (c >= 61 && c <= 67) return ['🌧️', '雨'];
+  if (c >= 80 && c <= 82) return ['🌦️', '陣雨'];
+  if (c >= 95) return ['⛈️', '雷雨'];
+  if (c >= 71 && c <= 77 || c === 85 || c === 86) return ['❄️', '雪'];
+  return ['🌡️', '–'];
+}
+async function loadWeather(force) {
+  const loc = wxLoc(), key = `${loc.lat},${loc.lon}`, old = store.get(LS_WX, null);
+  if (!force && old && old.key === key && Date.now() - old.at < 3 * 3600e3) { S.wx = old; return; }
+  try {
+    const q = new URLSearchParams({ latitude: loc.lat, longitude: loc.lon, timezone: 'Asia/Taipei', forecast_days: 14,
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max',
+      hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m' });
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json(), D = j.daily, H = j.hourly, days = {};
+    D.time.forEach((d, i) => days[d] = { code: D.weather_code[i], hi: D.temperature_2m_max[i], lo: D.temperature_2m_min[i], rain: D.precipitation_probability_max[i], mm: D.precipitation_sum[i], wind: D.wind_speed_10m_max[i], uv: D.uv_index_max[i], hours: [] });
+    H.time.forEach((t, i) => { const d = t.slice(0, 10), h = +t.slice(11, 13); if (days[d]) days[d].hours.push({ h, t: H.temperature_2m[i], feel: H.apparent_temperature[i], rain: H.precipitation_probability[i], mm: H.precipitation[i], code: H.weather_code[i], wind: H.wind_speed_10m[i] }); });
+    for (const d of Object.values(days)) { // 早上 5–9 點（平常練習的時段）
+      const m = d.hours.filter(x => x.h >= 5 && x.h <= 9);
+      if (m.length) d.am = { t: Math.round(m.reduce((a, x) => a + x.t, 0) / m.length), rain: Math.max(...m.map(x => x.rain ?? 0)), wind: Math.round(Math.max(...m.map(x => x.wind ?? 0))) };
+    }
+    S.wx = { key, at: Date.now(), name: loc.name, days };
+    store.set(LS_WX, S.wx);
+  } catch { S.wx = old && old.key === key ? old : null; }
+}
+function wxTips(w, sports = []) {
+  if (!w) return [];
+  const tips = [], out = sports.some(s => s === 'bike' || s === 'run'), rain = w.am ? w.am.rain : w.rain;
+  if (rain >= 60) tips.push(['bad', `早上降雨機率 ${rain}%${out ? '，戶外騎車可改室內訓練台，跑步注意路滑' : ''}`]);
+  else if (rain >= 30) tips.push(['warn', `早上可能有雨（${rain}%），帶件防風外套`]);
+  if (w.hi >= 32) tips.push(['warn', `高溫 ${Math.round(w.hi)}°，盡量早點出發、多補水和電解質`]);
+  if ((w.am?.t ?? w.lo) <= 12) tips.push(['warn', `早上約 ${w.am?.t ?? Math.round(w.lo)}°，偏冷，熱身拉長、騎車加袖套`]);
+  if (w.wind >= 35) tips.push(['warn', `陣風可達 ${Math.round(w.wind)} km/h，騎車注意側風`]);
+  if (w.uv >= 8) tips.push(['warn', `紫外線很強（${Math.round(w.uv)}），記得防曬`]);
+  return tips;
+}
+function wxMini(d) {
+  const w = S.wx?.days?.[d]; if (!w) return '';
+  const [ic] = wxInfo(w.code);
+  return `<button class="wx-mini" data-wx="${d}">${ic} ${Math.round(w.lo)}–${Math.round(w.hi)}°${w.rain >= 30 ? ` <b class="${w.rain >= 60 ? 'r2' : 'r1'}">☂ ${w.rain}%</b>` : ''}</button>`;
+}
+function weatherCard() {
+  const loc = wxLoc(), t = todayStr();
+  if (!S.wx) return `<div class="card"><h2>天氣 <small><button class="link" id="wxLoc">📍 ${esc(loc.name)}</button></small></h2><div class="empty">天氣暫時讀不到，稍後再試。</div></div>`;
+  const days = Object.keys(S.wx.days).filter(d => d >= t).slice(0, 7);
+  const strip = days.map(d => {
+    const w = S.wx.days[d], [ic, tx] = wxInfo(w.code);
+    return `<button class="wx-day${d === t ? ' on' : ''}" data-wx="${d}"><span class="wd">${d === t ? '今天' : wday(d)}</span><span class="dt">${md(d)}</span><span class="ic" title="${tx}">${ic}</span>
+      <span class="hi">${Math.round(w.hi)}°</span><span class="lo">${Math.round(w.lo)}°</span><span class="rp ${w.rain >= 60 ? 'r2' : w.rain >= 30 ? 'r1' : ''}">☂${w.rain ?? 0}%</span></button>`;
+  }).join('');
+  const bad = days.filter(d => (S.wx.days[d].am?.rain ?? S.wx.days[d].rain) >= 60);
+  const note = bad.length ? `<div class="state" style="margin-top:12px"><span style="color:var(--warn)">●</span> ${bad.map(d => `${wday(d)}`).join('、')} 早上很可能下雨，戶外課可以考慮改室內或換天。</div>` : `<div class="state" style="margin-top:12px"><span style="color:var(--good)">●</span> 未來 7 天早上大多不太會下雨，適合戶外訓練。</div>`;
+  return `<div class="card"><h2>未來 7 天天氣 <small><button class="link" id="wxLoc">📍 ${esc(S.wx.name || loc.name)} ▾</button></small></h2>
+    <div class="wx-strip">${strip}</div>${note}<p class="small muted" style="margin:8px 0 0">點一天看早上 5–9 點的細節。資料：Open-Meteo</p></div>`;
+}
+function openWeatherDay(d) {
+  const w = S.wx?.days?.[d]; if (!w) return;
+  const [ic, tx] = wxInfo(w.code), sports = dayView(d).rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]);
+  const hrs = w.hours.filter(x => x.h >= 5 && x.h <= 20 && x.h % 1 === 0);
+  const tips = wxTips(w, sports);
+  openSheet(`<h3>${ic} ${md(d)}（${wday(d)}）${tx}</h3>
+    <div class="tiles"><div class="tile"><div class="k">氣溫</div><div class="v">${Math.round(w.lo)}–${Math.round(w.hi)}<small>°C</small></div></div>
+      <div class="tile"><div class="k">降雨機率</div><div class="v">${w.rain ?? 0}<small>%</small></div><div class="h muted">${w.mm ? `雨量 ${w.mm.toFixed(1)} mm` : '幾乎沒雨'}</div></div>
+      <div class="tile"><div class="k">最大風速</div><div class="v">${Math.round(w.wind)}<small>km/h</small></div></div></div>
+    ${tips.length ? `<div style="margin-top:12px">${tips.map(([c, x]) => `<div class="state" style="margin-top:6px"><span style="color:var(--${c})">●</span> ${x}</div>`).join('')}</div>` : '<div class="state" style="margin-top:12px"><span style="color:var(--good)">●</span> 天氣不錯，照課表練就好。</div>'}
+    <div class="wx-hours">${hrs.map(x => `<div class="${x.h >= 5 && x.h <= 9 ? 'am' : ''}"><span>${x.h}點</span><span>${wxInfo(x.code)[0]}</span><b>${Math.round(x.t)}°</b><span class="${x.rain >= 60 ? 'r2' : x.rain >= 30 ? 'r1' : 'muted'}">${x.rain ?? 0}%</span></div>`).join('')}</div>
+    <p class="small muted" style="line-height:1.6">標橘色的是早上 5–9 點。預報越遠越不準，排課以 3 天內的預報最可靠。</p>
+    <div class="row-btns"><button class="btn ghost" data-close>關閉</button></div>`);
+}
+function openWeatherLoc() {
+  const cur = wxLoc();
+  openSheet(`<h3>天氣地點</h3><p class="small muted" style="line-height:1.6">選你平常訓練的地方。比賽前也可以先換成比賽地點看看。</p>
+    <div class="wx-cities"><button class="btn ghost" id="wxGeo">📍 用我現在的位置</button>${WX_CITIES.map(([n, la, lo]) => `<button class="chip-btn${cur.name === n ? ' on' : ''}" data-city="${n}" data-la="${la}" data-lo="${lo}">${n}</button>`).join('')}</div>
+    <div class="row-btns"><button class="btn ghost" data-close>關閉</button></div>`);
+  const pick = async loc => {
+    store.set(LS_WXLOC, loc); closeSheet(); toast(`天氣地點：${loc.name}`);
+    if (ghCfg()) { try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, weather: loc }), '更新天氣地點'); } catch {} }
+    await loadWeather(true); renderAll();
+  };
+  $('#sheet').querySelectorAll('[data-city]').forEach(b => b.onclick = () => pick({ name: b.dataset.city, lat: +b.dataset.la, lon: +b.dataset.lo }));
+  $('#wxGeo').onclick = () => {
+    if (!navigator.geolocation) return toast('這個瀏覽器不能取得位置');
+    navigator.geolocation.getCurrentPosition(p => pick({ name: '我的位置', lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) }), () => toast('沒有取得位置權限，請改選城市'), { timeout: 10000 });
+  };
+}
+function wxContext() {
+  if (!S.wx) return '無';
+  const t = todayStr();
+  return Object.keys(S.wx.days).filter(d => d >= t).slice(0, 10).map(d => { const w = S.wx.days[d]; return `- ${d}（${wday(d)}）${wxInfo(w.code)[1]}，${Math.round(w.lo)}–${Math.round(w.hi)}°C，降雨機率${w.rain ?? 0}%${w.am ? `（早上5–9點約${w.am.t}°、降雨${w.am.rain}%、風${w.am.wind}km/h）` : ''}，最大風速${Math.round(w.wind)}km/h`; }).join('\n') + `\n（地點：${S.wx.name}）`;
+}
 /* ---------- 共用元件 ---------- */
 function dot(sport) { const s = SPORTS[sport] || SPORTS.other; return `<div class="dot" style="background:${s.color}">${s.short}</div>`; }
 function planRow({ p, a, st }) {
@@ -218,6 +321,10 @@ function recoveryCard() {
 }
 
 /* ---------- 總覽 ---------- */
+function todayWxNote(t) {
+  const v = dayView(t), tips = wxTips(S.wx?.days?.[t], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]));
+  return v.rows.length && tips.length ? `<div class="wx-warn">${tips.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : '';
+}
 function renderHome() {
   const t = todayStr(), r = mainRace();
   let hero = '';
@@ -273,7 +380,8 @@ function renderHome() {
   }
 
   $('#tab-home').innerHTML = `${sampleBanner()}${hero}${recoveryCard()}
-    <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}</div>
+    <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
+    ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
@@ -287,7 +395,9 @@ function renderPlan() {
     const d = addDays(ws, i), v = dayView(d);
     planned += v.rows.filter(x => x.st !== 'rest').length; done += v.rows.filter(x => x.a).length;
     const inner = v.rows.map(planRow).join('') + v.extra.map(a => actRow(a, v.rows.length ? '<span class="chip extra">課表外</span>' : '<span class="chip">已練</span>')).join('');
-    html += `<div class="dayhead ${d === t ? 'is-today' : ''}"><span>${md(d)}（${wday(d)}）${d === t ? '· 今天' : ''}</span></div>
+    const wt = wxTips(S.wx?.days?.[d], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])])).filter(([c]) => c === 'bad' || v.rows.length);
+    html += `<div class="dayhead ${d === t ? 'is-today' : ''}"><span>${md(d)}（${wday(d)}）${d === t ? '· 今天' : ''}</span>${wxMini(d)}</div>
+      ${v.rows.length && wt.length ? `<div class="wx-warn">${wt.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : ''}
       ${inner || '<div class="empty">—</div>'}`;
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
@@ -463,7 +573,9 @@ ${acts || '無'}
 【近 10 天恢復（Garmin）】
 ${well || '無'}
 【教練課表（前 7 天到後 14 天）】
-${plan.join('\n') || '沒有課表'}`;
+${plan.join('\n') || '沒有課表'}
+【天氣預報（Open-Meteo）】
+${wxContext()}`;
 }
 function renderAI() {
   const box = $('#tab-ai');
@@ -1112,6 +1224,9 @@ document.addEventListener('click', e => {
   if (aa) { const a = S.acts.find(x => String(x.id) === aa.dataset.askAct); closeSheet(); return ask(`幫我看 ${a.date} 這堂「${a.name}」練得如何？${allPlan().some(p => p.date === a.date) ? '有沒有達到教練課表的要求？' : ''}`); }
   const ap = e.target.closest('[data-ask-plan]');
   if (ap) { const p = allPlan().find(x => String(x.id) === ap.dataset.askPlan); closeSheet(); return ask(`${p.date}（${wday(p.date)}）的「${p.title}」要怎麼練？以我的能力，目標功率／配速／心率大概多少？`); }
+  const wxd = e.target.closest('[data-wx]');
+  if (wxd) return openWeatherDay(wxd.dataset.wx);
+  if (e.target.closest('#wxLoc')) return openWeatherLoc();
   if (e.target.id === 'coMenu') return openCoachMenu();
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'ghSet') return openSetup();
@@ -1125,3 +1240,4 @@ $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoa
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 load();
+loadWeather().then(() => { if (S.cfg) renderAll(); });
