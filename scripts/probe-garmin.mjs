@@ -1,7 +1,7 @@
 // 一次性檢查：Garmin 個人 API 提供哪些欄位／端點。只印欄位名稱與狀態碼，不印任何數值。
 const BASE = 'https://personal.connectapi.garmin.com', KEY = process.env.GARMIN_API_KEY;
-const tk = await fetch(BASE + '/personalapitoken-service/personal-api/personal-api-key/token', { method: 'POST', headers: { Authorization: `ApiKey ${KEY}` } });
-let token = (await tk.text()).trim().replace(/^"|"$/g, '');
+let token = '';
+for (let i = 0; i < 4 && !token; i++) { const tk = await fetch(BASE + '/personalapitoken-service/personal-api/personal-api-key/token', { method: 'POST', headers: { Authorization: `ApiKey ${KEY}` } }); const t = (await tk.text()).trim(); if (tk.ok && !t.startsWith('<')) token = t.replace(/^"|"$/g, ''); else { console.log('token 重試', tk.status); await new Promise(r => setTimeout(r, 15000)); } }
 const get = async (p) => { const r = await fetch(BASE + p, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch {} return [r.status, j, t.length]; };
 const shape = (o, d = 0) => { if (Array.isArray(o)) return `[${o.length}× ${o.length ? shape(o[0], d + 1) : ''}]`; if (o && typeof o === 'object') return d > 2 ? '{…}' : '{' + Object.keys(o).map(k => k + (o[k] && typeof o[k] === 'object' ? ':' + shape(o[k], d + 1) : '')).join(', ') + '}'; return typeof o; };
 const [, list] = await get('/activitylist-service/activities/search/activities?start=0&limit=100&startDate=2026-06-01&endDate=2026-12-31');
