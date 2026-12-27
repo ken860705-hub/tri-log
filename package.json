@@ -1,0 +1,9 @@
+{
+  "name": "tri-log",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@garmin/fitsdk": "^21.223.0",
+    "fflate": "^0.8.2"
+  }
+}

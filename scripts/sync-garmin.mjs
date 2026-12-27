@@ -6,7 +6,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 const BASE = process.env.GARMIN_BASE_URL || 'https://personal.connectapi.garmin.com';
 const KEY = process.env.GARMIN_API_KEY;
 const SINCE = process.env.SYNC_SINCE || '2026-06-01';
-const MAX_CALLS = Number(process.env.GARMIN_MAX_CALLS || 80);
+const MAX_CALLS = Number(process.env.GARMIN_MAX_CALLS || 120);
 const F = n => new URL(`../data/${n}.json`, import.meta.url);
 
 if (!KEY) { console.log('尚未設定 GARMIN_API_KEY，略過 Garmin 同步。'); process.exit(0); }
@@ -83,7 +83,29 @@ function slimAct(a) {
     hrZones: zones.some(z => z != null) ? zones.map(z => Math.round(z || 0)) : undefined,
     trainer: /indoor|virtual|treadmill/.test(type), device: str(a, 'deviceName') || null,
     detailed: true,
+    ...extraFields(a),
   };
+}
+// 專項欄位（Garmin 活動摘要本來就有的數據）
+function extraFields(a) {
+  const pick = (keys, f = v => v) => { const o = {}; for (const [k, src] of keys) { const v = num(a, src); if (v != null) o[k] = f(v); } return Object.keys(o).length ? o : undefined; };
+  const r1 = v => Math.round(v * 10) / 10, r0 = v => Math.round(v);
+  const intervals = (a.splitSummaries || []).find(x => x.splitType === 'INTERVAL_ACTIVE')?.noOfSplits;
+  const pz = [1, 2, 3, 4, 5, 6, 7].map(z => num(a, `powerTimeInZone_${z}`));
+  return Object.fromEntries(Object.entries({
+    tssG: num(a, 'trainingStressScore') && r0(num(a, 'trainingStressScore')), ifG: num(a, 'intensityFactor') && Math.round(num(a, 'intensityFactor') * 100) / 100,
+    vo2: num(a, 'vO2MaxValue'), maxW: num(a, 'maxPower') && r0(num(a, 'maxPower')),
+    pcs: pick([[5, 'maxAvgPower_5'], [30, 'maxAvgPower_30'], [60, 'maxAvgPower_60'], [300, 'maxAvgPower_300'], [1200, 'maxAvgPower_1200'], [3600, 'maxAvgPower_3600'], [7200, 'maxAvgPower_7200'], [18000, 'maxAvgPower_18000']], r0),
+    pzG: pz.some(z => z != null) ? pz.map(z => r0(z || 0)) : undefined,
+    gct: num(a, 'avgGroundContactTime') && r0(num(a, 'avgGroundContactTime')), vo: num(a, 'avgVerticalOscillation') && r1(num(a, 'avgVerticalOscillation')),
+    vr: num(a, 'avgVerticalRatio') && r1(num(a, 'avgVerticalRatio')), stride: num(a, 'avgStrideLength') && r0(num(a, 'avgStrideLength')),
+    gap: num(a, 'avgGradeAdjustedSpeed'),
+    swolf: num(a, 'averageSwolf') && r1(num(a, 'averageSwolf')), spl: num(a, 'avgStrokes') && r1(num(a, 'avgStrokes')), dps: num(a, 'avgStrokeDistance') && Math.round(num(a, 'avgStrokeDistance') * 100) / 100,
+    poolLength: num(a, 'poolLength'), lengths: num(a, 'activeLengths'), strokes: num(a, 'strokes') && r0(num(a, 'strokes')),
+    fs: pick([['100', 'fastestSplit_100'], ['400', 'fastestSplit_400'], ['1000', 'fastestSplit_1000'], ['1609', 'fastestSplit_1609'], ['5000', 'fastestSplit_5000'], ['10000', 'fastestSplit_10000'], ['21098', 'fastestSplit_21098'], ['42195', 'fastestSplit_42195'], ['40000', 'fastestSplit_40000']], r1),
+    intervals, tempMax: num(a, 'maxTemperature'), elevLoss: num(a, 'elevationLoss') && r0(num(a, 'elevationLoss')),
+    ow: /open_water/.test(str(a, 'activityType.typeKey') || '') || undefined,
+  }).filter(([, v]) => v != null && v !== false));
 }
 
 async function main() {
@@ -93,7 +115,7 @@ async function main() {
   if (well.some?.(w => w.sample)) well = [];
   const meta = await load('meta', {});
   const t = today();
-  const PARSER = 2; // 讀取方式改版時加一，會重新補抓一次全部資料
+  const PARSER = 3; // 讀取方式改版時加一，會重新補抓一次全部資料
   const from = meta.garminSyncedTo && meta.garminParser === PARSER ? addDays(meta.garminSyncedTo, -7) : SINCE;
   const W = new Map(well.map(w => [w.date, w]));
   const wput = (date, patch) => { if (!date) return; const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v != null)); W.set(date, { ...(W.get(date) || { date }), ...clean }); };
@@ -152,6 +174,21 @@ async function main() {
           spo2: num(it, 'pulseOx.avgValue'), resp: num(it, 'respiration.avgValue'),
         });
       }
+      // VO2max（每日）
+      try {
+        const vm = list(await get(`/metrics-service/metrics/maxmet/daily/${s}/${e}`));
+        for (const it of vm) {
+          wput(dayOf(it, 'generic.calendarDate', 'cycling.calendarDate'), { vo2Run: num(it, 'generic.vo2MaxPreciseValue', 'generic.vo2MaxValue'), vo2Bike: num(it, 'cycling.vo2MaxPreciseValue', 'cycling.vo2MaxValue') });
+        }
+      } catch (err) { if (err.budget) throw err; }
+      // 體重（體重計或手動輸入 Garmin 的才有）
+      try {
+        const wr = await get(`/weight-service/weight/range/${s}/${e}`, { includeAll: true });
+        for (const it of list(wr, 'dailyWeightSummaries')) {
+          const w = num(it, 'latestWeight.weight'); const bf = num(it, 'latestWeight.bodyFat');
+          wput(dayOf(it, 'summaryDate'), { weight: w ? Math.round(w / 100) / 10 : null, bodyFat: bf });
+        }
+      } catch (err) { if (err.budget) throw err; }
       doneTo = e;
     }
   } catch (e) {

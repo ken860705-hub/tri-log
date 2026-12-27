@@ -19,6 +19,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: 安裝 FIT 解析工具
+        run: npm ci --no-audit --no-fund
+
       - name: 檢查是不是新的使用者
         run: node scripts/reset-if-copied.mjs
 
@@ -31,6 +34,12 @@ jobs:
         env:
           GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
         run: node scripts/sync-garmin.mjs
+
+      - name: 分析每次訓練的 FIT 檔（功率曲線、分段、間歇）
+        continue-on-error: true
+        env:
+          GARMIN_API_KEY: ${{ secrets.GARMIN_API_KEY }}
+        run: node scripts/sync-fit.mjs
 
       - name: 同步 Strava（選用，沒設定會自動略過）
         id: strava
