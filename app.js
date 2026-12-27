@@ -222,15 +222,26 @@ async function loadWeather(force) {
     store.set(LS_WX, S.wx);
   } catch { S.wx = old && old.key === key ? old : null; }
 }
-function wxTips(w, sports = []) {
+function wxTips(w, sports = [], plans = []) {
   if (!w) return [];
-  const tips = [], out = sports.some(s => s === 'bike' || s === 'run'), rain = w.am ? w.am.rain : w.rain;
-  if (rain >= 60) tips.push(['bad', `早上降雨機率 ${rain}%${out ? '，戶外騎車可改室內訓練台，跑步注意路滑' : ''}`]);
-  else if (rain >= 30) tips.push(['warn', `早上可能有雨（${rain}%），帶件防風外套`]);
+  // 依課表時間看天氣：有排時間就看那段時間，沒有就看早上 5–9 點
+  const indoor = p => /室內|訓練台|飛輪|CT|泳池|跑步機|trainer/i.test(`${p.title} ${p.note || ''}`) || p.sport === 'swim' || p.sport === 'strength';
+  const timed = plans.filter(p => /^\d{1,2}:\d{2}/.test(p.time || '') && !indoor(p));
+  let h1 = 5, h2 = 9, label = '早上 5–9 點';
+  if (timed.length) { h1 = Math.min(...timed.map(p => +p.time.slice(0, 2))); h2 = Math.max(...timed.map(p => +p.time.slice(0, 2) + Math.ceil((p.mins || 60) / 60))); label = `課表時段 ${h1}–${h2} 點`; }
+  const H = (w.hours || []).filter(x => x.h >= h1 && x.h <= h2);
+  const rain = H.length ? Math.max(...H.map(x => x.rain ?? 0)) : w.rain, temp = H.length ? Math.round(H.reduce((a, x) => a + x.t, 0) / H.length) : null;
+  const outdoor = plans.length ? plans.some(p => !indoor(p) && ['bike', 'run'].includes(p.sport)) : sports.some(s => s === 'bike' || s === 'run');
+  const tips = [];
+  if (outdoor || !plans.length) {
+    if (rain >= 60) tips.push(['bad', `${label}降雨機率 ${rain}%（全天最高 ${w.rain}%）${outdoor ? '，戶外騎車可改室內訓練台，跑步注意路滑' : ''}`]);
+    else if (rain >= 30) tips.push(['warn', `${label}可能有雨（${rain}%，全天最高 ${w.rain}%），帶件防風外套`]);
+    if ((temp ?? w.lo) <= 12) tips.push(['warn', `${label}約 ${temp ?? Math.round(w.lo)}°，偏冷，熱身拉長、騎車加袖套`]);
+    const bikeOut = plans.length ? plans.some(p => !indoor(p) && p.sport === 'bike') : sports.includes('bike');
+    if (w.wind >= 35) tips.push(['warn', `陣風可達 ${Math.round(w.wind)} km/h，${bikeOut ? '騎車注意側風' : '跑步逆風會比較吃力，配速看心率就好'}`]);
+    if (w.uv >= 8) tips.push(['warn', `紫外線很強（${Math.round(w.uv)}），記得防曬`]);
+  }
   if (w.hi >= 32) tips.push(['warn', `高溫 ${Math.round(w.hi)}°，盡量早點出發、多補水和電解質`]);
-  if ((w.am?.t ?? w.lo) <= 12) tips.push(['warn', `早上約 ${w.am?.t ?? Math.round(w.lo)}°，偏冷，熱身拉長、騎車加袖套`]);
-  if (w.wind >= 35) tips.push(['warn', `陣風可達 ${Math.round(w.wind)} km/h，騎車注意側風`]);
-  if (w.uv >= 8) tips.push(['warn', `紫外線很強（${Math.round(w.uv)}），記得防曬`]);
   return tips;
 }
 function wxMini(d) {
@@ -256,10 +267,10 @@ function openWeatherDay(d) {
   const w = S.wx?.days?.[d]; if (!w) return;
   const [ic, tx] = wxInfo(w.code), sports = dayView(d).rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]);
   const hrs = w.hours.filter(x => x.h >= 5 && x.h <= 20 && x.h % 1 === 0);
-  const tips = wxTips(w, sports);
+  const tips = wxTips(w, sports, dayView(d).rows.map(x => x.p));
   openSheet(`<h3>${ic} ${md(d)}（${wday(d)}）${tx}</h3>
     <div class="tiles"><div class="tile"><div class="k">氣溫</div><div class="v">${Math.round(w.lo)}–${Math.round(w.hi)}<small>°C</small></div></div>
-      <div class="tile"><div class="k">降雨機率</div><div class="v">${w.rain ?? 0}<small>%</small></div><div class="h muted">${w.mm ? `雨量 ${w.mm.toFixed(1)} mm` : '幾乎沒雨'}</div></div>
+      <div class="tile"><div class="k">全天最高降雨</div><div class="v">${w.rain ?? 0}<small>%</small></div><div class="h muted">${w.mm ? `雨量 ${w.mm.toFixed(1)} mm` : '幾乎沒雨'}</div></div>
       <div class="tile"><div class="k">最大風速</div><div class="v">${Math.round(w.wind)}<small>km/h</small></div></div></div>
     ${tips.length ? `<div style="margin-top:12px">${tips.map(([c, x]) => `<div class="state" style="margin-top:6px"><span style="color:var(--${c})">●</span> ${x}</div>`).join('')}</div>` : '<div class="state" style="margin-top:12px"><span style="color:var(--good)">●</span> 天氣不錯，照課表練就好。</div>'}
     <div class="wx-hours">${hrs.map(x => `<div class="${x.h >= 5 && x.h <= 9 ? 'am' : ''}"><span>${x.h}點</span><span>${wxInfo(x.code)[0]}</span><b>${Math.round(x.t)}°</b><span class="${x.rain >= 60 ? 'r2' : x.rain >= 30 ? 'r1' : 'muted'}">${x.rain ?? 0}%</span></div>`).join('')}</div>
@@ -335,7 +346,7 @@ function recoveryCard() {
 
 /* ---------- 總覽 ---------- */
 function todayWxNote(t) {
-  const v = dayView(t), tips = wxTips(S.wx?.days?.[t], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]));
+  const v = dayView(t), tips = wxTips(S.wx?.days?.[t], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]), v.rows.map(x => x.p));
   return v.rows.length && tips.length ? `<div class="wx-warn">${tips.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : '';
 }
 // 依 TSB＋今天的恢復數據給白話建議（不排課表，強度調整請跟教練討論）
@@ -392,7 +403,7 @@ function renderHome() {
   const tv = dayView(t);
   const todayHtml = tv.rows.length || tv.extra.length
     ? tv.rows.map(planRow).join('') + tv.extra.map(a => actRow(a, tv.rows.length ? '<span class="chip extra">課表外</span>' : '')).join('')
-    : '<div class="empty">今天沒有排課表。</div>';
+    : [...Array(7)].some((_, i) => dayView(addDays(weekStart(t), i)).rows.length) ? '<div class="rest-day"><span>休</span>今天是休息日<small>好好恢復，睡飽吃好</small></div>' : '<div class="empty">今天沒有排課表。</div>';
 
   // 本週進度
   const ws = weekStart(t); let planned = 0, done = 0;
@@ -446,14 +457,15 @@ function renderHome() {
 function renderPlan() {
   const t = todayStr(), ws = addDays(weekStart(t), S.week * 7);
   let html = '', planned = 0, done = 0;
+  const weekPlans = [...Array(7)].some((_, i) => dayView(addDays(ws, i)).rows.length);
   for (let i = 0; i < 7; i++) {
     const d = addDays(ws, i), v = dayView(d);
     planned += v.rows.filter(x => x.st !== 'rest').length; done += v.rows.filter(x => x.a).length;
     const inner = v.rows.map(planRow).join('') + v.extra.map(a => actRow(a, v.rows.length ? '<span class="chip extra">課表外</span>' : '<span class="chip">已練</span>')).join('');
-    const wt = wxTips(S.wx?.days?.[d], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])])).filter(([c]) => c === 'bad' || v.rows.length);
+    const wt = wxTips(S.wx?.days?.[d], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]), v.rows.map(x => x.p));
     html += `<div class="dayhead ${d === t ? 'is-today' : ''}"><span>${md(d)}（${wday(d)}）${d === t ? '· 今天' : ''}</span>${wxMini(d)}</div>
       ${v.rows.length && wt.length ? `<div class="wx-warn">${wt.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : ''}
-      ${inner || '<div class="empty">—</div>'}`;
+      ${inner || (weekPlans ? '<div class="rest-day"><span>休</span>休息日<small>好好恢復，睡飽吃好</small></div>' : '<div class="empty">—</div>')}`;
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
   $('#tab-plan').innerHTML = `${sampleBanner()}
