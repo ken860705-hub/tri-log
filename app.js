@@ -625,6 +625,61 @@ Chart.defaults.maintainAspectRatio = false;
 
 function legend(items) { return `<div class="legend">${items.map(([n, c, line]) => `<span><i class="${line === 1 ? 'line' : line || ''}" style="background:${c}"></i>${n}</span>`).join('')}</div>`; }
 
+// HRV、睡眠的白話總結
+function hrvSummary() {
+  const W = [...S.well].filter(w => w.hrv != null).sort((a, b) => b.date.localeCompare(a.date));
+  if (W.length < 7) return '';
+  const t = todayStr(), avg = l => l.length ? l.reduce((a, w) => a + w.hrv, 0) / l.length : null;
+  const n7 = W.filter(w => w.date > addDays(t, -7)), old = W.filter(w => w.date <= addDays(t, -7) && w.date > addDays(t, -35));
+  const a7 = avg(n7), a0 = avg(old), b = W.find(w => w.hrvLow && w.hrvHigh), ch = a7 && a0 ? (a7 - a0) / a0 * 100 : null;
+  const low7 = b ? n7.filter(w => w.hrv < b.hrvLow).length : 0;
+  let v;
+  if (b && a7 < b.hrvLow) v = ['var(--bad)', '最近一週 HRV 低於你的平衡範圍', '身體的壓力偏大，可能來自訓練、睡眠不足、工作壓力或快生病。強度課先跟教練討論，優先把睡眠補回來。'];
+  else if (b && a7 > b.hrvHigh) v = ['var(--swim)', '最近一週 HRV 高於平常', '通常代表恢復得很好。但如果同時覺得很累、安靜心率偏高，可能是累過頭的早期訊號，要留意。'];
+  else if (ch != null && ch >= 3) v = ['var(--good)', '在平衡範圍內，而且比前幾週高', '恢復能力在進步，身體有吸收訓練。照課表練就好。'];
+  else if (ch != null && ch <= -5) v = ['var(--warn)', '還在平衡範圍內，但比前幾週低', '最近累積了一些疲勞，睡眠和補給要跟上；如果繼續往下掉，就是該降量的訊號。'];
+  else v = ['var(--good)', '穩定在你的平衡範圍內', '恢復狀況正常，照課表練就好。'];
+  return `<div class="advice" style="border-color:${v[0]}"><div class="ad-h"><span style="color:${v[0]}">●</span> ${v[1]}</div><ul>
+    <li>近 7 晚平均 <b>${a7.toFixed(0)} ms</b>${a0 ? `，前 4 週平均 ${a0.toFixed(0)} ms（${ch >= 0 ? '+' : ''}${ch.toFixed(0)}%）` : ''}${b ? `；你的平衡範圍 ${b.hrvLow}–${b.hrvHigh} ms` : ''}。</li>
+    ${low7 ? `<li>近 7 晚有 ${low7} 晚低於平衡範圍。</li>` : ''}<li>${v[2]}</li></ul></div>
+    <details class="explain"><summary>HRV 是什麼？</summary><p>HRV（心率變異度）是心跳和心跳之間間隔的變化。數字越高，通常代表身體越放鬆、恢復越好；壓力大、睡不好、生病或練太累時會下降。</p><p>每個人的數字差很多，<b>只跟自己比</b>。單一晚高高低低很正常，看<b>7 天平均有沒有落在綠色的平衡範圍</b>就好。</p></details>`;
+}
+const toMin = h => h ? +h.slice(0, 2) * 60 + +h.slice(3, 5) : null;
+const fromMin = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+function bedAdvice() {
+  const t = todayStr(), W = [...S.well].filter(w => w.date > addDays(t, -14));
+  const beds = W.map(w => toMin(w.bed)).filter(v => v != null).map(v => v < 720 ? v + 1440 : v), wakes = W.map(w => toMin(w.wake)).filter(v => v != null);
+  const avgBed = beds.length ? beds.reduce((a, b) => a + b, 0) / beds.length : null, avgWake = wakes.length ? wakes.reduce((a, b) => a + b, 0) / wakes.length : null;
+  const nowH = +new Date().toLocaleString('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', hour12: false });
+  const day = nowH < 4 ? t : addDays(t, 1); // 半夜還沒睡時，看的是今天早上
+  const first = dayView(day).rows.map(x => x.p).filter(p => /^\d{1,2}:\d{2}/.test(p.time || '')).sort((a, b) => a.time.localeCompare(b.time))[0];
+  const wake = first ? toMin(first.time) - 60 : avgWake;
+  if (wake == null) return null;
+  return { avgBed, avgWake, wake, plan: first, day, bed8: wake - 8 * 60 - 15, bed7: wake - 7 * 60 - 15 };
+}
+function sleepSummary() {
+  const t = todayStr(), W = [...S.well].filter(w => w.date > addDays(t, -28)), has = W.filter(w => w.sleepS != null);
+  if (has.length < 5) return '';
+  const avg = l => l.length ? l.reduce((a, w) => a + w.sleepS, 0) / l.length : null;
+  const n7 = has.filter(w => w.date > addDays(t, -7)), a7 = avg(n7), a28 = avg(has);
+  const short = has.filter(w => w.date > addDays(t, -14) && w.sleepS < 6 * 3600).length;
+  const missing = 28 - has.length, sc = n7.filter(w => w.sleepScore != null), score = sc.length ? sc.reduce((a, w) => a + w.sleepScore, 0) / sc.length : null;
+  const v = a7 < 6 * 3600 ? ['var(--bad)', '最近睡得太少', '睡眠是吸收訓練最重要的時間，連續睡不到 6 小時，體能進步會變慢、受傷和生病的機會也會增加。今晚能早睡就早睡，強度課先跟教練討論。']
+    : a7 < 7 * 3600 ? ['var(--warn)', '睡眠有點不夠', '三鐵備賽期建議每晚 7–9 小時，訓練量大的週最好 8 小時以上。可以試著提早 30 分鐘上床。']
+    : ['var(--good)', '睡眠充足', '保持下去。訓練量大的那幾天，可以再多睡一點或補個短午睡。'];
+  const B = bedAdvice();
+  const tiles = `<div class="tiles" style="margin-top:12px">
+    <div class="tile"><div class="k">平均睡眠</div><div class="v">${hm(a7)}</div><div class="h muted">近 7 晚 · 4 週 ${hm(a28)}</div></div>
+    <div class="tile"><div class="k">平均入睡</div><div class="v">${B?.avgBed != null ? fromMin(B.avgBed) : '–'}</div><div class="h muted">近 2 週</div></div>
+    <div class="tile"><div class="k">平均起床</div><div class="v">${B?.avgWake != null ? fromMin(B.avgWake) : '–'}</div><div class="h muted">近 2 週</div></div></div>`;
+  const bed = B ? `<div class="bedtime"><div class="bt-h">🌙 建議幾點睡 <small>${md(B.day)}（${wday(B.day)}）${B.plan ? `${B.plan.time}「${esc(B.plan.title)}」，${fromMin(B.wake)} 起床` : `沒有課，照平常 ${fromMin(B.wake)} 起床`}</small></div>
+    <div class="bt-g"><div><span>睡滿 8 小時</span><b>${fromMin(B.bed8)}</b></div><div><span>至少 7 小時</span><b>${fromMin(B.bed7)}</b></div></div>
+    <p class="small muted" style="margin:6px 0 0;line-height:1.6">${B.plan ? '起床時間＝課表時間往前 1 小時（準備、吃早餐、熱身）' : '起床時間用你近 2 週的平均'}，再多留 15 分鐘入睡時間。${B.avgBed != null && B.avgBed % 1440 > ((B.bed7 % 1440) + 1440) % 1440 + 30 && B.avgBed > 1200 ? `你平常大約 ${fromMin(B.avgBed)} 才睡，比建議晚，可以試著每天提早 15 分鐘慢慢調。` : ''}</p></div>` : '';
+  return `${tiles}${bed}<div class="advice" style="border-color:${v[0]}"><div class="ad-h"><span style="color:${v[0]}">●</span> ${v[1]}</div><ul>
+    <li>近 7 晚平均 <b>${hm(a7)}</b>，近 4 週平均 ${hm(a28)}${score != null ? `；睡眠分數平均 ${score.toFixed(0)}` : ''}。</li>
+    ${short ? `<li>近 2 週有 ${short} 晚睡不到 6 小時（紅色）。</li>` : ''}<li>${v[2]}</li>
+    ${missing >= 3 ? `<li class="muted">近 4 週有 ${missing} 晚沒有睡眠紀錄（可能沒戴錶睡覺），圖上會空一格，平均也不會算進去。</li>` : ''}</ul></div>`;
+}
 function renderStats() {
   if (PRO.view !== 'overview') return renderPro();
   S.charts.forEach(c => c.destroy()); S.charts = [];
@@ -652,8 +707,8 @@ function renderStats() {
       <div class="card"><h2>心率區間分布 <small>近 4 週 · 儲備心率</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>
     </div>
     ${S.well.length ? `<div class="two">
-      <div class="card"><h2>HRV 趨勢 <small>每晚平均（Garmin）</small></h2>${legend([['每晚', '#338ced', 'pt'], ['7 天平均', '#338ced', 1]])}<div class="chart"><canvas id="cHrv"></canvas></div></div>
-      <div class="card"><h2>睡眠時間 <small>小時</small></h2><div class="chart"><canvas id="cSleep"></canvas></div></div>
+      <div class="card"><h2>HRV 趨勢 <small>每晚平均（Garmin）</small></h2>${legend([['每晚', '#338ced', 'pt'], ['7 天平均', '#338ced', 1], ['平衡範圍', '#0aac2366']])}<div class="chart"><canvas id="cHrv"></canvas></div>${hrvSummary()}</div>
+      <div class="card"><h2>睡眠時間 <small>小時</small></h2>${legend([['7 小時以上', '#6a4ce2'], ['6–7 小時', '#d28e05'], ['不到 6 小時', '#eb6263'], ['平均', '#b6a4f5', 1], ['建議 7 小時', '#9c9c9c', 1]])}<div class="chart"><canvas id="cSleep"></canvas></div>${sleepSummary()}</div>
     </div>` : ''}`;
 
   const gap = '#191c21';
@@ -725,15 +780,19 @@ function renderStats() {
       data: { labels: wl.map(w => md(w.date)), datasets: [
         { data: wl.map(w => w.hrv ?? null), showLine: false, backgroundColor: '#338ced99', borderColor: '#338ced', pointRadius: 3, pointHoverRadius: 6, pointBorderColor: gap, pointBorderWidth: 2 },
         { data: wl.map(w => w.hrvWeek ?? null), borderColor: '#338ced', borderWidth: 2, pointRadius: 0, tension: 0.3, spanGaps: true },
+        { data: wl.map(w => w.hrvLow ?? null), borderColor: 'transparent', pointRadius: 0, pointHoverRadius: 0, spanGaps: true, fill: false },
+        { data: wl.map(w => w.hrvHigh ?? null), borderColor: 'transparent', backgroundColor: 'rgba(10,172,35,.13)', pointRadius: 0, pointHoverRadius: 0, spanGaps: true, fill: '-1' },
       ] },
       options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' }, title: { display: true, text: 'ms' } } },
-        plugins: { tooltip: { callbacks: { label: i => i.datasetIndex ? ` 7 天平均 ${i.raw} ms` : ` 當晚 ${i.raw} ms` } } } },
+        plugins: { tooltip: { filter: i => i.datasetIndex < 2, callbacks: { label: i => i.datasetIndex ? ` 7 天平均 ${i.raw} ms` : ` 當晚 ${i.raw} ms${wl[i.dataIndex].hrvLow ? `（平衡範圍 ${wl[i.dataIndex].hrvLow}–${wl[i.dataIndex].hrvHigh}）` : ''}` } } } },
     }));
     S.charts.push(new Chart($('#cSleep'), {
       type: 'bar',
-      data: { labels: wl.map(w => md(w.date)), datasets: [{ data: wl.map(w => w.sleepS != null ? +(w.sleepS / 3600).toFixed(2) : null), backgroundColor: '#6a4ce2', borderRadius: 3, borderSkipped: 'start', maxBarThickness: 14 }] },
+      data: { labels: wl.map(w => md(w.date)), datasets: [{ type: 'bar', data: wl.map(w => w.sleepS != null ? +(w.sleepS / 3600).toFixed(2) : null), backgroundColor: wl.map(w => w.sleepS == null ? '#6a4ce2' : w.sleepS < 6 * 3600 ? '#eb6263' : w.sleepS < 7 * 3600 ? '#d28e05' : '#6a4ce2'), borderRadius: 3, borderSkipped: 'start', maxBarThickness: 14 },
+        { type: 'line', data: wl.map(() => 7), borderColor: '#9c9c9c', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 },
+        { type: 'line', data: (() => { const v = wl.filter(w => w.sleepS != null); const m = v.length ? +(v.reduce((a, w) => a + w.sleepS, 0) / v.length / 3600).toFixed(2) : null; return wl.map(() => m); })(), borderColor: '#b6a4f5', borderWidth: 2, pointRadius: 0, pointHoverRadius: 0 }] },
       options: { scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' }, suggestedMin: 0 } },
-        plugins: { tooltip: { callbacks: { label: i => ` 睡了 ${hm(wl[i.dataIndex].sleepS)}${wl[i.dataIndex].sleepScore != null ? `（分數 ${wl[i.dataIndex].sleepScore}）` : ''}` } } } },
+        plugins: { tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: i => ` 睡了 ${hm(wl[i.dataIndex].sleepS)}${wl[i.dataIndex].sleepScore != null ? `（分數 ${wl[i.dataIndex].sleepScore}）` : ''}` } } } },
     }));
   }
 
@@ -969,7 +1028,7 @@ async function browserSync(full) {
       }
       for (const raw of gList(await gGet('/sleep-service/sleep/dailySleepSummariesByDate', { startDate: st, endDate: e }), 'dailySleepSummaries')) {
         const it = raw?.dailySleepDTO || raw;
-        put(gDay(it, 'calendarDate'), { sleepS: gNum(it, 'sleepTimeSeconds'), deepS: gNum(it, 'deepSleepSeconds'), remS: gNum(it, 'remSleepSeconds'), sleepScore: gNum(it, 'sleepScores.overall.value') });
+        put(gDay(it, 'calendarDate'), { sleepS: gNum(it, 'sleepTimeSeconds'), deepS: gNum(it, 'deepSleepSeconds'), remS: gNum(it, 'remSleepSeconds'), sleepScore: gNum(it, 'sleepScores.overall.value'), bed: gHm(gNum(it, 'sleepStartTimestampLocal')), wake: gHm(gNum(it, 'sleepEndTimestampLocal')) });
       }
       for (const raw of gList(await gGet(`/hrv-service/hrv/daily/${st}/${e}`), 'hrvSummaries')) {
         const it = raw?.hrvSummary || raw;
@@ -992,7 +1051,8 @@ async function browserSync(full) {
     return true;
   } catch (e) { setSync(null); toast(e.message); return false; }
 }
-const BROWSER_V = 2; // 讀取欄位改版時加一，會重新抓一次 180 天
+const BROWSER_V = 3;
+const gHm = ms => ms ? new Date(ms).toISOString().slice(11, 16) : null; // 讀取欄位改版時加一，會重新抓一次 180 天
 function applyBrowserData(data) {
   data = data || store.get(LS_GDATA, null) || { acts: [], well: [] };
   const R = S.repo || {}, ids = new Set((R.acts || []).map(a => a.id));

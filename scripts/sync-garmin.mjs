@@ -51,6 +51,7 @@ function windows(from, to, size = 31) {
   for (let s = from; s <= to; s = addDays(s, size)) { const e = addDays(s, size - 1); out.push([s, e < to ? e : to]); }
   return out;
 }
+const hhmm = ms => ms ? new Date(ms).toISOString().slice(11, 16) : null; // Garmin 的 Local 時間戳＝當地時間
 const keysOnce = new Set();
 function logKeys(label, item) { // 只印欄位名稱（不印數值），方便日後排錯
   if (keysOnce.has(label) || !item) return; keysOnce.add(label);
@@ -115,7 +116,7 @@ async function main() {
   if (well.some?.(w => w.sample)) well = [];
   const meta = await load('meta', {});
   const t = today();
-  const PARSER = 3; // 讀取方式改版時加一，會重新補抓一次全部資料
+  const PARSER = 4; // 讀取方式改版時加一，會重新補抓一次全部資料
   const from = meta.garminSyncedTo && meta.garminParser === PARSER ? addDays(meta.garminSyncedTo, -7) : SINCE;
   const W = new Map(well.map(w => [w.date, w]));
   const wput = (date, patch) => { if (!date) return; const clean = Object.fromEntries(Object.entries(patch).filter(([, v]) => v != null)); W.set(date, { ...(W.get(date) || { date }), ...clean }); };
@@ -140,6 +141,7 @@ async function main() {
           sleepS: num(it, 'sleepTimeSeconds', 'totalSleepSeconds'), deepS: num(it, 'deepSleepSeconds'), lightS: num(it, 'lightSleepSeconds'),
           remS: num(it, 'remSleepSeconds'), awakeS: num(it, 'awakeSleepSeconds', 'awakeSeconds'),
           sleepScore: num(it, 'sleepScores.overall.value', 'overallSleepScore.value', 'sleepScore'),
+          bed: hhmm(num(it, 'sleepStartTimestampLocal')), wake: hhmm(num(it, 'sleepEndTimestampLocal')),
         });
       }
       // HRV
