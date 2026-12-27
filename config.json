@@ -1,0 +1,13 @@
+{
+  "siteTitle": "ROAD TO KONA",
+  "athlete": "",
+  "weightKg": 62,
+  "ftp": 184,
+  "cssPer100m": "1:55",
+  "runThresholdPace": "4:44",
+  "maxHr": 200,
+  "lthr": 180,
+  "races": [
+    { "name": "Challenge Taiwan 226", "date": "2027-04-24", "goal": "Sub-12", "main": true }
+  ]
+}

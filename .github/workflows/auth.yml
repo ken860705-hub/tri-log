@@ -1,0 +1,29 @@
+name: Strava 授權（只需做一次）
+
+on:
+  workflow_dispatch:
+    inputs:
+      code:
+        description: '貼上 Strava 授權後網址列的整串網址（或只貼 code）'
+        required: true
+
+jobs:
+  auth:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 換取金鑰
+        id: ex
+        env:
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          CODE: ${{ inputs.code }}
+        run: node scripts/strava-auth.mjs
+      - name: 存進 Secrets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          RT: ${{ steps.ex.outputs.refresh_token }}
+        run: gh secret set STRAVA_REFRESH_TOKEN --body "$RT" --repo "$GITHUB_REPOSITORY"

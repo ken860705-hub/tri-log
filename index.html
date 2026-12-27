@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="備賽紀錄">
+<meta name="robots" content="noindex">
+<title>ROAD TO KONA｜三鐵備賽紀錄</title>
+<meta name="claude:search" content="個人三鐵備賽紀錄網站，深色手機介面，有底部分頁：總覽、課表、紀錄、分析、目標。顯示賽事倒數、教練課表與完成狀態、Garmin 睡眠與 HRV 恢復狀態、游騎跑訓練數據、體能疲勞圖表和各項訓練區間。類似 TrainingPeaks 或 Strava 的個人訓練儀表板。">
+
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="brand">ROAD TO KONA</div>
+    <div class="sub" id="syncInfo">載入中…</div>
+  </div>
+  <button class="icon-btn" id="refreshBtn" aria-label="重新整理">↻</button>
+</header>
+
+<main>
+  <section id="tab-home" class="tab active"></section>
+  <section id="tab-plan" class="tab"></section>
+  <section id="tab-log" class="tab"></section>
+  <section id="tab-stats" class="tab"></section>
+  <section id="tab-goal" class="tab"></section>
+</main>
+
+<nav class="bottom" role="tablist">
+  <button data-tab="home" class="active"><span>◎</span>總覽</button>
+  <button data-tab="plan"><span>▦</span>課表</button>
+  <button data-tab="log"><span>≡</span>紀錄</button>
+  <button data-tab="stats"><span>▲</span>分析</button>
+  <button data-tab="goal"><span>★</span>目標</button>
+</nav>
+
+<div class="sheet-bg" id="sheetBg"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
