@@ -112,7 +112,7 @@ function fitness() {
 }
 
 /* 課表與實際訓練配對 */
-function allPlan() { return [...S.plan, ...store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' }))]; }
+function allPlan() { return mode() === 'coach' ? [...S.plan] : [...S.plan, ...store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' }))]; }
 function dayView(d) {
   const plans = allPlan().filter(p => p.date === d).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const acts = S.acts.filter(a => a.date === d).sort((a, b) => a.start.localeCompare(b.start));
@@ -144,7 +144,7 @@ function applyData(cfg, acts, plan, meta, well) {
   document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
-  S.statusText = S.copied ? '尚未設定' : S.meta.browser ? (S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
+  S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
   if (!S.syncing) $('#syncInfo').textContent = S.statusText;
   renderAll();
 }
@@ -293,8 +293,8 @@ function renderPlan() {
       <div class="wk">${label}<small>${md(ws)} – ${md(addDays(ws, 6))} · 完成 ${done}/${planned}</small></div>
       <button data-wk="1" aria-label="下一週">›</button></div>
     <div class="card">${html}</div>
-    <div class="card"><h2>新增教練課表</h2>
-      <p class="small muted" style="margin:0 0 10px;line-height:1.6">把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
+    <div class="card"><h2>${mode() === 'coach' ? '幫學生排課表' : '新增教練課表'}</h2>
+      <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'coach' ? '新增的課表學生馬上看得到。' : '把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。'}練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'coach' ? '<br>教練模式：新增的課表會直接存進學生的課表。' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
       <button class="btn" id="addPlan">＋ 新增課表</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
 }
 
@@ -318,7 +318,10 @@ async function ghSaveJson(path, mutate, msg) {
   throw new Error('儲存衝突，請再試一次');
 }
 async function upsertPlan(p) {
-  if (ghCfg()) {
+  if (mode() === 'coach') {
+    S.plan = (await coachCall({ action: 'upsert', item: p })).plan;
+    toast('已存進學生的課表');
+  } else if (ghCfg()) {
     S.plan = await ghSavePlan(list => [...list.filter(x => x.id !== p.id), p]);
     toast('已存到 GitHub，約 1 分鐘後其他裝置也會看到');
   } else {
@@ -328,14 +331,15 @@ async function upsertPlan(p) {
   renderAll();
 }
 async function removePlan(p) {
-  if (ghCfg() && p.src !== 'local') S.plan = await ghSavePlan(list => list.filter(x => x.id !== p.id));
+  if (mode() === 'coach') S.plan = (await coachCall({ action: 'delete', item: { id: p.id } })).plan;
+  else if (ghCfg() && p.src !== 'local') S.plan = await ghSavePlan(list => list.filter(x => x.id !== p.id));
   else store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id));
   renderAll(); toast('已刪除');
 }
 function openPlanForm(p) {
   const opts = sel => Object.entries(SPORTS).map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${s.name}</option>`).join('');
   const alts = MAIN4.map(k => `<label class="chk"><input type="checkbox" name="alt" value="${k}" ${(p?.alt || []).includes(k) ? 'checked' : ''}>${SPORTS[k].name}</label>`).join('');
-  const where = ghCfg() ? '會存到 GitHub，所有裝置都看得到。' : '會存在這支手機。';
+  const where = mode() === 'coach' ? '會存進學生的課表，學生馬上看得到。' : ghCfg() ? '會存到 GitHub，所有裝置都看得到。' : '會存在這支手機。';
   openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3><p class="small muted">${where}</p>
     <form class="form" id="planForm">
       <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
@@ -353,7 +357,7 @@ function openPlanForm(p) {
     const st = f.time ? f.time : null, en = f.end || null;
     const mins = st && en ? Math.max(0, (toSec(en) - toSec(st)) / 60) : p?.mins || null;
     const item = { id: p?.id || ('m' + Date.now().toString(36)), date: f.date, time: st, end: en, mins, sport: f.sport,
-      alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: ghCfg() ? 'manual' : 'local' };
+      alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: mode() === 'coach' ? 'coach' : ghCfg() ? 'manual' : 'local' };
     try { await upsertPlan(item); closeSheet(); } catch (e) { btn.disabled = false; btn.textContent = '儲存'; toast(e.message); }
   };
 }
@@ -689,7 +693,7 @@ function renderGoal() {
         <div class="tile"><div class="k">閾值心率</div><div class="v">${c.lthr}</div></div>
         <div class="tile"><div class="k">體重</div><div class="v">${c.weightKg}</div><div class="h muted">kg</div></div>
       </div>
-      <div class="row-btns"><button class="btn ghost" id="editSet">修改數值</button></div></div>
+      ${mode() === 'coach' ? '' : '<div class="row-btns"><button class="btn ghost" id="editSet">修改數值</button></div>'}</div>
     <div class="two">
       <div class="card"><h2>自行車功率區間 <small>FTP ${c.ftp} W</small></h2>${zt(pw, r => `${r[0] ? Math.round(c.ftp * r[0]) : 0}–${Math.round(c.ftp * r[1])} W`)}</div>
       <div class="card"><h2>跑步配速區間 <small>閾值 ${c.runThresholdPace}/km</small></h2>${zt(run, r => r[0] && r[1] ? `${mmss(c.runT * r[0])}–${mmss(c.runT * r[1])}` : r[0] ? `慢於 ${mmss(c.runT * r[0])}` : `快於 ${mmss(c.runT * r[1])}`)}</div>
@@ -700,9 +704,9 @@ function renderGoal() {
       <div class="card"><h2>心率區間 <small>最大心率 ${c.maxHr}</small></h2>${zt(hr, r => `${Math.round(c.maxHr * r[0])}–${Math.round(c.maxHr * r[1])} bpm`)}</div>
     </div>
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從你的基準值算出來的參考。實際每堂課的強度，請以教練的課表為準。</p>
-    <div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
+    ${mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '貼上你的 Garmin 金鑰，就能看自己的訓練、睡眠和 HRV。'}</p>
-      <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`;
+      <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`}`;
 }
 
 function openSettings(first) {
@@ -737,7 +741,36 @@ function openSettings(first) {
 const LS_GKEY = 'trilog.garminKey', LS_GDATA = 'trilog.garminData', LS_GTOK = 'trilog.garminToken';
 const G_TOKEN = '/personalapitoken-service/personal-api/personal-api-key/token';
 function gKey() { try { return localStorage.getItem(LS_GKEY) || ''; } catch { return ''; } }
-function mode() { return ghCfg() ? 'owner' : gKey() ? 'garmin' : 'visitor'; }
+const LS_COACH = 'trilog.coach';
+function coachCode() { return (store.get(LS_COACH, null) || {}).code || ''; }
+function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() ? 'garmin' : 'visitor'; }
+async function coachCall(body) {
+  const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: coachCode(), ...body }) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || !j.ok) throw new Error(j.error || `儲存失敗（${r.status}）`);
+  return j;
+}
+function openCoachLogin() {
+  openSheet(`<h3>教練登入</h3>
+    <p class="small muted" style="line-height:1.6">輸入學生給你的教練密碼，就能看到學生的訓練、睡眠、HRV，並直接幫他排課表。</p>
+    <form class="form" id="coForm" style="grid-template-columns:1fr"><label class="full">教練密碼<input id="co-code" type="password" autocomplete="off"></label></form>
+    <div class="row-btns"><button class="btn" id="coGo">進入</button><button class="btn ghost" data-close>取消</button></div>`);
+  const go = async () => {
+    const code = $('#co-code').value.trim(), b = $('#coGo');
+    if (!code) return toast('請輸入教練密碼');
+    if (!proxyUrl()) return toast('學生還沒設定轉送站');
+    b.disabled = true; b.textContent = '確認中…';
+    try {
+      const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, action: 'check' }) });
+      let j = {}; try { j = await r.json(); } catch {}
+      if (!r.ok || !j.ok) throw new Error(j.error || '無法登入');
+      store.set(LS_COACH, { code });
+      closeSheet(); toast('已進入教練模式'); load();
+    } catch (e) { b.disabled = false; b.textContent = '進入'; toast(e.message); }
+  };
+  $('#coGo').onclick = go;
+  $('#co-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+}
 function proxyUrl() { return String(S.cfg?.proxyUrl || '').replace(/\/$/, ''); }
 const gAt = (o, p) => p.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
 const gNum = (o, ...ps) => { for (const p of ps) { const v = gAt(o, p); if (v != null && v !== '' && Number.isFinite(+v)) return +v; } return null; };
@@ -884,11 +917,18 @@ function renderWelcome() {
       </ol>
     </div>
     <p class="wl-safe">🔒 金鑰和數據只存在你這支手機的瀏覽器裡，網站主人看不到。</p>
+    <button class="btn ghost wl-go" id="coachIn" style="margin-top:18px">我是教練，觀看學生數據</button>
     <button class="wl-owner" id="ownerSetup">網站主人登入</button>
   </div>`;
   $('#wlGo').onclick = () => startGarmin($('#wl-key').value.trim(), $('#wlGo'));
   $('#wl-key').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#wlGo').click(); } });
   $('#ownerSetup').onclick = openOwnerSetup;
+  $('#coachIn').onclick = openCoachLogin;
+}
+function openCoachMenu() {
+  openSheet(`<h3>教練模式</h3><p class="small muted" style="line-height:1.6">你正在看學生的數據，可以在「課表」頁新增、修改、刪除課表。</p>
+    <div class="row-btns"><button class="btn danger" id="coOut">登出教練模式</button><button class="btn ghost" data-close>關閉</button></div>`);
+  $('#coOut').onclick = () => { localStorage.removeItem(LS_COACH); closeSheet(); toast('已登出'); load(); };
 }
 function openSetup() {
   const has = !!gKey();
@@ -949,6 +989,7 @@ async function loadFromGitHub() {
   applyData(cfg, acts, plan, meta, well);
 }
 async function syncNow() {
+  if (mode() === 'coach') { await load(); return toast('已重新載入學生數據'); }
   if (mode() === 'garmin') return browserSync(false);
   if (!ghCfg()) return openSetup();
   if (S.syncing) return;
@@ -1039,6 +1080,7 @@ document.addEventListener('click', e => {
   if (aa) { const a = S.acts.find(x => String(x.id) === aa.dataset.askAct); closeSheet(); return ask(`幫我看 ${a.date} 這堂「${a.name}」練得如何？${allPlan().some(p => p.date === a.date) ? '有沒有達到教練課表的要求？' : ''}`); }
   const ap = e.target.closest('[data-ask-plan]');
   if (ap) { const p = allPlan().find(x => String(x.id) === ap.dataset.askPlan); closeSheet(); return ask(`${p.date}（${wday(p.date)}）的「${p.title}」要怎麼練？以我的能力，目標功率／配速／心率大概多少？`); }
+  if (e.target.id === 'coMenu') return openCoachMenu();
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'ghSet') return openSetup();
   if (e.target.id === 'syncBtn') return syncNow();
@@ -1047,6 +1089,7 @@ document.addEventListener('click', e => {
   if (it && (it.dataset.act || it.dataset.plan)) return openAct(it.dataset.act, it.dataset.plan);
 });
 $('#refreshBtn').onclick = () => (mode() === 'visitor' ? load() : syncNow());
+$('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoachMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 load();

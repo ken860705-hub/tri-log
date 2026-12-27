@@ -52,6 +52,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '') return new Response('ok', { headers: cors });
     if (url.pathname === '/ai') return ai(request, env, cors);
+    if (url.pathname === '/coach') return coach(request, env, cors);
     if (!ALLOWED_PATHS.some(re => re.test(url.pathname))) return new Response('不允許的網址', { status: 404, headers: cors });
     const isToken = url.pathname.endsWith('/personal-api-key/token');
     if ((isToken && request.method !== 'POST') || (!isToken && request.method !== 'GET')) {
@@ -96,4 +97,47 @@ async function ai(request, env, cors) {
     } catch (e) { last = String(e && e.message || e); }
   }
   return text(/limit|quota|4006|neuron/i.test(last) ? '今天的免費 AI 額度用完了，明天再試' : 'AI 暫時無法回應，請稍後再試', 502);
+}
+
+// 教練模式：用教練密碼（Secret「COACH_CODE」）驗證後，替學生把課表寫進 GitHub（Secret「GITHUB_TOKEN」，只需要這個 repo 的 Contents 讀寫）
+const REPO = 'ken860705-hub/tri-log';
+function same(a, b) { a = String(a || ''); b = String(b || ''); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0); return d === 0; }
+async function coach(request, env, cors) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8' } });
+  if (request.method !== 'POST') return json({ error: '不允許的方法' }, 405);
+  if (!env || !env.COACH_CODE || !env.GITHUB_TOKEN) return json({ error: '學生還沒開啟教練模式' }, 503);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: '格式錯誤' }, 400); }
+  if (!same(body.code, env.COACH_CODE)) { await new Promise(r => setTimeout(r, 800)); return json({ error: '教練密碼不對' }, 401); }
+  if (body.action === 'check') return json({ ok: true });
+  const api = `https://api.github.com/repos/${REPO}/contents/data/plan.json`;
+  const gh = { Authorization: `Bearer ${env.GITHUB_TOKEN}`, Accept: 'application/vnd.github+json', 'User-Agent': 'tri-log-coach' };
+  const it = body.item || {};
+  if (body.action === 'upsert') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(it.date || '') || !String(it.title || '').trim()) return json({ error: '請填日期和標題' }, 400);
+  } else if (body.action !== 'delete' || !it.id) return json({ error: '不支援的動作' }, 400);
+  const clean = {
+    id: String(it.id || ('c' + Date.now().toString(36))).slice(0, 40), date: it.date, time: /^\d{2}:\d{2}$/.test(it.time || '') ? it.time : null,
+    end: /^\d{2}:\d{2}$/.test(it.end || '') ? it.end : null, mins: Number.isFinite(+it.mins) && +it.mins > 0 ? Math.round(+it.mins) : null,
+    sport: ['swim', 'bike', 'run', 'strength', 'rest', 'other'].includes(it.sport) ? it.sport : 'other',
+    alt: (Array.isArray(it.alt) ? it.alt : []).filter(x => ['swim', 'bike', 'run', 'strength'].includes(x)).slice(0, 4),
+    title: String(it.title || '').slice(0, 80), note: String(it.note || '').slice(0, 2000), src: 'coach',
+  };
+  for (let i = 0; i < 3; i++) {
+    const cur = await fetch(api + '?ref=main', { headers: gh });
+    if (!cur.ok) return json({ error: `讀取課表失敗（${cur.status}）` }, 502);
+    const j = await cur.json();
+    const bin = atob(j.content.replace(/\n/g, ''));
+    let list = JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))) || '[]');
+    list = list.filter(x => x.id !== clean.id);
+    if (body.action === 'upsert') list.push(clean);
+    list.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    const bytes = new TextEncoder().encode(JSON.stringify(list, null, 1));
+    let s = ''; bytes.forEach(b => { s += String.fromCharCode(b); });
+    const put = await fetch(api, { method: 'PUT', headers: { ...gh, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: body.action === 'delete' ? '教練刪除課表' : '教練更新課表', content: btoa(s), sha: j.sha, branch: 'main' }) });
+    if (put.ok) return json({ ok: true, plan: list });
+    if (put.status !== 409) return json({ error: `儲存失敗（${put.status}）` }, 502);
+  }
+  return json({ error: '儲存衝突，請再試一次' }, 409);
 }
