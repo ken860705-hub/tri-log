@@ -767,7 +767,7 @@ function renderWelcome() {
     <div class="wl-steps">
       <b>還沒有金鑰？</b>
       <ol>
-        <li>用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a></li>
+        <li>用電腦登入 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 的個人 API 金鑰頁</a>（平常用 Google 或 Apple 登入 Garmin 的，在登入頁按 Google／Apple 就好）</li>
         <li>按 <b>Create Key</b>，同意條款，到期時間選一年</li>
         <li>複製金鑰（只會顯示一次），貼到上面</li>
       </ol>
