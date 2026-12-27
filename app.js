@@ -206,8 +206,8 @@ function recoveryCard() {
   const diff = (v, base, unit, inv) => v == null || base == null ? '' : (() => { const x = v - base; const good = inv ? x <= 0 : x >= 0; return `<span style="color:${good ? 'var(--good)' : 'var(--warn)'}">${x > 0 ? '+' : ''}${Math.round(x)}${unit}</span> vs 平均`; })();
   return `<div class="card"><h2>今日恢復 <small>${md(d.date)} 起床 · Garmin</small></h2>
     <div class="tiles">
-      <div class="tile"><div class="k">睡眠</div><div class="v">${hm(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? (() => { const x = d.sleepS - sleepAvg; return ` · <span style="color:${x >= 0 ? 'var(--good)' : 'var(--warn)'}">${x >= 0 ? '+' : '−'}${dur(Math.abs(x))}</span> vs 平均`; })() : ''}</div></div>
-      <div class="tile"><div class="k">HRV</div><div class="v">${d.hrv ?? '–'}<small style="font-size:12px"> ms</small></div><div class="h">${d.hrvWeek ? `<span class="muted">7天 ${d.hrvWeek}</span>${hrvDrop ? ` <span style="color:${hrvDrop >= 10 ? 'var(--warn)' : 'var(--text-secondary)'}">${hrvDrop > 0 ? '−' : '+'}${Math.abs(hrvDrop)}%</span>` : ''}` : ''}${st ? `<br><span class="muted">Garmin 週狀態：</span><span style="color:${st[1]}">${st[0]}</span>` : ''}</div></div>
+      <div class="tile"><div class="k">睡眠</div><div class="v">${hm(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? (() => { const x = d.sleepS - sleepAvg; return ` · <span style="color:${x >= 0 ? 'var(--good)' : 'var(--warn)'}">${x >= 0 ? '+' : '−'}${hm(Math.abs(x))}</span>`; })() : ''}</div></div>
+      <div class="tile"><div class="k">HRV</div><div class="v">${d.hrv ?? '–'}<small style="font-size:12px"> ms</small></div><div class="h">${d.hrvWeek ? `<span class="muted">7天 ${d.hrvWeek}</span>${hrvDrop ? ` <span style="color:${hrvDrop >= 10 ? 'var(--warn)' : 'var(--text-secondary)'}">${hrvDrop > 0 ? '−' : '+'}${Math.abs(hrvDrop)}%</span>` : ''}` : ''}${st ? `<br><span class="muted">週狀態 </span><span style="color:${st[1]}">${st[0]}</span>` : ''}</div></div>
       <div class="tile"><div class="k">安靜心率</div><div class="v">${d.rhr ?? '–'}</div><div class="h muted">${diff(d.rhr, rhrAvg, '', true)}</div></div>
     </div>
     ${d.bbHigh != null || d.bbWake != null ? `<div class="tiles" style="margin-top:8px;grid-template-columns:1fr 1fr">
@@ -224,9 +224,12 @@ function renderHome() {
   if (r) {
     const left = diffDays(t, r.date), total = 365;
     const pct = Math.max(0, Math.min(100, (1 - left / total) * 100));
-    hero = `<div class="card hero"><div class="race">${esc(r.name)} · ${r.date.replace(/-/g, '/')}</div>
-      <div class="days">${left > 0 ? left : 0}<small>天</small></div><span class="goal">目標 ${esc(r.goal)}</span>
-      <div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    const legs = /226|ironman|full/i.test(r.name) ? ['3.8K', '180K', '42.2K'] : /113|70\.3|half/i.test(r.name) ? ['1.9K', '90K', '21.1K'] : null;
+    hero = `<div class="card hero">
+      <div class="hero-top"><span class="race">${esc(r.name)}</span><span class="goal">目標 ${esc(r.goal)}</span></div>
+      <div class="hero-mid"><div class="days">${left > 0 ? left : 0}</div><div class="days-u">天<small>${r.date.replace(/-/g, '/')}</small></div></div>
+      ${legs ? `<div class="legs"><span class="leg swim">游 ${legs[0]}</span><span class="leg bike">騎 ${legs[1]}</span><span class="leg run">跑 ${legs[2]}</span></div>` : ''}
+      <div class="bar"><i style="width:${pct}%"></i></div><div class="bar-l"><span>備賽進度</span><span>${Math.round(pct)}%</span></div></div>`;
   }
   const tv = dayView(t);
   const todayHtml = tv.rows.length || tv.extra.length

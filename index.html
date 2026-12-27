@@ -10,6 +10,8 @@
 <title>TRI LOG｜三鐵紀錄</title>
 <meta name="claude:search" content="個人三鐵備賽紀錄網站，深色手機介面，有底部分頁：總覽、課表、紀錄、分析、目標。顯示賽事倒數、教練課表與完成狀態、Garmin 睡眠與 HRV 恢復狀態、游騎跑訓練數據、體能疲勞圖表和各項訓練區間。類似 TrainingPeaks 或 Strava 的個人訓練儀表板。">
 
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
@@ -17,7 +19,7 @@
 <div id="welcome" hidden></div>
 <header class="top">
   <div>
-    <div class="brand">TRI LOG</div>
+    <div class="brand-row"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><div class="brand">TRI LOG</div></div>
     <div class="sub" id="syncInfo">載入中…</div>
   </div>
   <button class="icon-btn" id="refreshBtn" aria-label="重新整理">↻</button>
@@ -33,12 +35,12 @@
 </main>
 
 <nav class="bottom" role="tablist">
-  <button data-tab="home" class="active"><span>◎</span>總覽</button>
-  <button data-tab="plan"><span>▦</span>課表</button>
-  <button data-tab="ai"><span>✦</span>AI 教練</button>
-  <button data-tab="log"><span>≡</span>紀錄</button>
-  <button data-tab="stats"><span>▲</span>分析</button>
-  <button data-tab="goal"><span>★</span>目標</button>
+  <button data-tab="home" class="active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>總覽</button>
+  <button data-tab="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>課表</button>
+  <button data-tab="ai"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>AI 教練</button>
+  <button data-tab="log"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>紀錄</button>
+  <button data-tab="stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>分析</button>
+  <button data-tab="goal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg>目標</button>
 </nav>
 
 <div class="sheet-bg" id="sheetBg"></div>

@@ -193,3 +193,84 @@ body.on-ai .quick, body.on-ai .composer { display: flex; }
 .quick button { flex: none; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; font-size: 13px; cursor: pointer; color: var(--text-primary); }
 .composer { bottom: calc(66px + env(safe-area-inset-bottom)); gap: 8px; padding-top: 8px; padding-bottom: 8px; background: var(--bg); }
 .composer textarea { flex: 1; font: inherit; font-size: 16px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; resize: none; max-height: 120px; }
+
+/* ===== UI 美化 ===== */
+:root { --num: "Barlow Condensed", "DIN Condensed", "Roboto Condensed", -apple-system, sans-serif; --radius: 18px; --bg: #0e1014; --surface-1: #171a20; --surface-2: #20242b; --line: #2a2f37; }
+body { letter-spacing: .01em; }
+.top { background: rgba(14,16,20,.88); border-bottom-color: transparent; box-shadow: 0 1px 0 var(--line); }
+.brand-row { display: flex; align-items: center; gap: 10px; }
+.logo { display: inline-flex; gap: 3px; transform: skewX(-18deg); }
+.logo i { width: 5px; height: 18px; border-radius: 2px; }
+.logo i:nth-child(1) { background: var(--swim); } .logo i:nth-child(2) { background: var(--bike); } .logo i:nth-child(3) { background: var(--run); }
+.brand { font-family: var(--num); font-size: 20px; letter-spacing: .12em; }
+.brand::after { font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; font-size: 13px; }
+.sub { margin-top: 3px; }
+.icon-btn { background: var(--surface-2); border: 1px solid var(--line); }
+
+.card { border-radius: var(--radius); padding: 18px; border-color: var(--line); background: linear-gradient(180deg, #191c23 0%, var(--surface-1) 100%); }
+.card h2 { font-size: 16px; letter-spacing: .02em; }
+.card h2 small { font-size: 12px; }
+
+/* 倒數卡 */
+.hero { position: relative; overflow: hidden; background: radial-gradient(120% 120% at 100% 0%, #5a260b 0%, #2a1609 35%, #171a20 75%); border-color: #4b2b17; }
+.hero::after { content: ""; position: absolute; right: -40px; top: -40px; width: 180px; height: 180px; border-radius: 50%; border: 22px solid rgba(231,102,36,.10); }
+.hero-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; position: relative; z-index: 1; }
+.hero .race { font-size: 14px; color: #f1d3bf; font-weight: 600; }
+.hero .goal { font-family: var(--num); font-size: 14px; letter-spacing: .04em; padding: 3px 11px; }
+.hero-mid { display: flex; align-items: flex-end; gap: 8px; margin: 6px 0 10px; position: relative; z-index: 1; }
+.hero .days { font-family: var(--num); font-size: 84px; font-weight: 700; line-height: .9; margin: 0; letter-spacing: -.01em; }
+.days-u { font-size: 18px; font-weight: 700; padding-bottom: 8px; display: flex; flex-direction: column; }
+.days-u small { font-size: 12px; font-weight: 400; color: var(--text-secondary); margin-top: 2px; }
+.legs { display: flex; gap: 6px; flex-wrap: wrap; position: relative; z-index: 1; }
+.leg { font-family: var(--num); font-size: 14px; letter-spacing: .03em; padding: 3px 10px; border-radius: 8px; background: rgba(255,255,255,.06); border-left: 3px solid; }
+.leg.swim { border-color: var(--swim); } .leg.bike { border-color: var(--bike); } .leg.run { border-color: var(--run); }
+.hero .bar { height: 6px; margin-top: 16px; background: rgba(255,255,255,.08); position: relative; z-index: 1; }
+.hero .bar i { background: linear-gradient(90deg, #e76624, #f2a600); }
+.bar-l { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-secondary); margin-top: 6px; position: relative; z-index: 1; }
+.bar-l span:last-child { font-family: var(--num); font-size: 13px; color: var(--text-primary); }
+
+/* 數字卡 */
+.tile { background: var(--surface-2); border: 1px solid #262b33; border-radius: 14px; padding: 11px 12px; }
+.tile .k { font-size: 11px; letter-spacing: .02em; }
+.tile .v { font-family: var(--num); font-size: 30px; font-weight: 600; line-height: 1.05; }
+.tile .v small { font-family: -apple-system, sans-serif; }
+.state { border-radius: 12px; border: 1px solid #262b33; }
+.prog-row .num { font-family: var(--num); font-size: 14px; }
+.prog-row .track { height: 10px; border-radius: 5px; }
+
+/* 列表 */
+.item { padding: 11px 0; }
+.dot { width: 38px; height: 38px; border-radius: 12px; font-size: 14px; box-shadow: inset 0 -2px 0 rgba(0,0,0,.18); }
+.item .t { font-size: 15px; font-weight: 600; }
+.chip { font-size: 11px; padding: 4px 9px; }
+.month { font-family: var(--num); font-size: 14px; letter-spacing: .06em; color: var(--text-secondary); }
+
+/* 課表頁 */
+.weeknav { background: var(--surface-1); border: 1px solid var(--line); border-radius: 16px; padding: 8px; }
+.weeknav button { width: 40px; height: 40px; padding: 0; border-radius: 12px; font-size: 18px; }
+.weeknav .wk { font-size: 15px; }
+.dayhead { margin: 16px 0 4px; }
+.dayhead span { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); }
+.dayhead.is-today span { background: rgba(231,102,36,.18); color: #f6a272; }
+
+/* 篩選與按鈕 */
+.filters button { padding: 7px 14px; border: 1px solid var(--line); }
+.filters button.on { background: var(--text-primary); color: #111; border-color: var(--text-primary); font-weight: 600; }
+.btn { border-radius: 12px; padding: 11px 16px; box-shadow: 0 6px 16px -8px rgba(231,102,36,.7); }
+.btn.ghost, .btn.danger { box-shadow: none; border: 1px solid var(--line); }
+
+/* 底部選單 */
+.bottom { padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: rgba(16,18,23,.94); backdrop-filter: blur(12px); border-top-color: var(--line); }
+.bottom button { gap: 3px; font-size: 10.5px; border-radius: 12px; padding: 6px 0 5px; }
+.bottom button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bottom button.active { color: #fff; background: rgba(231,102,36,.14); }
+.bottom button.active svg { stroke: var(--accent); }
+
+/* 面板 */
+.sheet { border-top: 1px solid var(--line); box-shadow: 0 -20px 40px rgba(0,0,0,.4); }
+.sheet h3 { font-size: 20px; }
+.kv .tile .v { font-size: 22px !important; }
+
+/* 歡迎頁 */
+.wl h1 { font-size: 38px; }
+.wl-brand { font-family: var(--num); font-size: 18px; }
