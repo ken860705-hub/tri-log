@@ -1,5 +1,5 @@
 {
-  "siteTitle": "ROAD TO KONA",
+  "siteTitle": "TRI LOG",
   "athlete": "",
   "weightKg": 62,
   "ftp": 184,
@@ -8,6 +8,11 @@
   "maxHr": 200,
   "lthr": 180,
   "races": [
-    { "name": "Challenge Taiwan 226", "date": "2027-04-24", "goal": "Sub-12", "main": true }
+    {
+      "name": "Challenge Taiwan 226",
+      "date": "2027-04-24",
+      "goal": "Sub-12",
+      "main": true
+    }
   ]
 }

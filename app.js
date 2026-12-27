@@ -132,8 +132,8 @@ function applyData(cfg, acts, plan, meta, well) {
   S.copied = !!(owner && S.meta.repo && S.meta.repo.split('/')[0].toLowerCase() !== owner);
   if (S.copied) { acts = []; S.plan = []; S.well = []; }
   S.acts = dedupe(acts || []);
-  document.querySelector('.brand').textContent = S.cfg.siteTitle || 'ROAD TO KONA';
-  document.title = `${S.cfg.siteTitle || 'ROAD TO KONA'}｜三鐵備賽紀錄`;
+  document.querySelector('.brand').textContent = S.cfg.siteTitle || 'TRI LOG';
+  document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
   S.statusText = S.copied ? '尚未設定' : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
