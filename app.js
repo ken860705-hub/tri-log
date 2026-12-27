@@ -365,6 +365,17 @@ function fitAdvice(fit) {
   if (ramp > 7) o.tips.push(`體能一週上升 ${ramp.toFixed(0)}（超過 7），增加得很快，留意受傷風險。`);
   return o;
 }
+// 加入主畫面提示（主畫面 App 的資料不會被瀏覽器自動清掉）
+function isStandalone() { return navigator.standalone === true || matchMedia('(display-mode: standalone)').matches; }
+function inAppBrowser() { return /FBAN|FBAV|Instagram|Messenger|MicroMessenger| Line\//i.test(navigator.userAgent); }
+function installBanner() {
+  if (isStandalone() || store.get('trilog.a2hsHide', false)) return '';
+  const k = devKind();
+  if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，Garmin 金鑰會一直不見。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
+  if (k === 'pc') return '';
+  const how = k === 'ios' ? '點 Safari 下方的分享鈕 <b>⬆︎</b> →「<b>加入主畫面</b>」' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
+  return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>📲 加到主畫面，就不用一直重新輸入金鑰</b><br>${how}。之後從主畫面的「三鐵紀錄」圖示打開，像 App 一樣，資料會一直保存。<br><span class="muted">加到主畫面後要在那裡再貼一次金鑰（只要一次）。</span></div>`;
+}
 function renderHome() {
   const t = todayStr(), r = mainRace();
   let hero = '';
@@ -423,7 +434,7 @@ function renderHome() {
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
-  $('#tab-home').innerHTML = `${sampleBanner()}${hero}${recoveryCard()}
+  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${hero}${recoveryCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
     ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
@@ -816,6 +827,15 @@ function openSettings(first) {
 const LS_GKEY = 'trilog.garminKey', LS_GDATA = 'trilog.garminData', LS_GTOK = 'trilog.garminToken';
 const G_TOKEN = '/personalapitoken-service/personal-api/personal-api-key/token';
 function gKey() { try { return localStorage.getItem(LS_GKEY) || ''; } catch { return ''; } }
+/* 金鑰備份：localStorage 被清掉時，從 IndexedDB 還原（另外要求瀏覽器「長期保存」本站資料） */
+const kdb = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const tx = r.result.transaction('kv', mode), st = tx.objectStore('kv'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
+const keyBackup = v => kdb('readwrite', st => v ? st.put(v, 'garminKey') : st.delete('garminKey'));
+async function restoreKey() {
+  try { navigator.storage?.persist?.(); } catch {}
+  if (gKey()) { keyBackup(gKey()); return; }
+  const v = await kdb('readonly', st => st.get('garminKey'));
+  if (v) { try { localStorage.setItem(LS_GKEY, v); } catch {} }
+}
 const LS_COACH = 'trilog.coach';
 function coachCode() { return (store.get(LS_COACH, null) || {}).code || ''; }
 function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() ? 'garmin' : 'visitor'; }
@@ -979,13 +999,13 @@ async function startGarmin(v, btn) {
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
   const prev = gKey();
-  if (v) { try { localStorage.setItem(LS_GKEY, v); localStorage.removeItem(LS_GTOK); } catch { if (btn) { btn.disabled = false; btn.textContent = label; } return toast('這個瀏覽器不能儲存資料，請關閉無痕模式'); } }
+  if (v) { keyBackup(v); try { localStorage.setItem(LS_GKEY, v); localStorage.removeItem(LS_GTOK); } catch { if (btn) { btn.disabled = false; btn.textContent = label; } return toast('這個瀏覽器不能儲存資料，請關閉無痕模式'); } }
   if (!S.baseCfg) { try { const r = await fetch('config.json?t=' + Date.now()); S.baseCfg = r.ok ? await r.json() : S.cfg; } catch { S.baseCfg = S.cfg; } }
   closeSheet();
   const first = !store.get(LS_GDATA, null);
   const ok = await browserSync(true);
   if (btn) { btn.disabled = false; btn.textContent = label; }
-  if (!ok && v && !prev) { localStorage.removeItem(LS_GKEY); renderWelcome(); return; }
+  if (!ok && v && !prev) { localStorage.removeItem(LS_GKEY); keyBackup(null); renderWelcome(); return; }
   renderWelcome();
   if (ok && first) openSettings(true);
 }
@@ -1006,6 +1026,7 @@ function renderWelcome() {
     <button class="btn wl-go" id="wlGo">上傳我的 Garmin 數據</button>
     ${keyGuide()}
     <p class="wl-safe">🔒 金鑰和數據只存在你這支手機的瀏覽器裡，網站主人看不到。</p>
+    ${!isStandalone() && devKind() !== 'pc' ? `<p class="wl-safe">📲 建議先${devKind() === 'ios' ? '按 Safari 的分享鈕 ⬆︎ →「加入主畫面」' : '在 Chrome 選單選「加到主畫面」'}，再從主畫面圖示打開貼金鑰，這樣金鑰才不會被清掉。</p>` : ''}
     <button class="btn ghost wl-go" id="coachIn" style="margin-top:18px">我是教練，觀看學生數據</button>
     <button class="wl-owner" id="ownerSetup">網站主人登入</button>
   </div>`;
@@ -1075,6 +1096,7 @@ function openSetup() {
     const b = $('#gkClear');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
     for (const k of [LS_GKEY, LS_GDATA, LS_GTOK, LS_PLAN, LS_SET]) localStorage.removeItem(k);
+    keyBackup(null);
     closeSheet(); toast('已移除'); renderWelcome();
   };
   $('#ownerSetup').onclick = openOwnerSetup;
@@ -1198,6 +1220,7 @@ document.addEventListener('click', e => {
   const wxd = e.target.closest('[data-wx]');
   if (wxd) return openWeatherDay(wxd.dataset.wx);
   if (e.target.closest('#wxLoc')) return openWeatherLoc();
+  if (e.target.id === 'a2hsX') { store.set('trilog.a2hsHide', true); return renderHome(); }
   if (e.target.id === 'coMenu') return openCoachMenu();
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'ghSet') return openSetup();
@@ -1211,5 +1234,5 @@ $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoa
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 try { localStorage.removeItem('trilog.chat'); } catch {}
-load();
+restoreKey().then(load);
 loadWeather().then(() => { if (S.cfg) renderAll(); });

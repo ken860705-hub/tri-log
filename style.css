@@ -371,3 +371,6 @@ h2.sh { font-size: 14px; margin: 16px 0 6px; }
 .explain { margin-top: 10px; font-size: 13px; }
 .explain summary { color: var(--accent); cursor: pointer; }
 .explain p { color: var(--text-secondary); line-height: 1.7; margin: 8px 0 0; }
+
+.a2hs { position: relative; line-height: 1.7; }
+.a2hs-x { position: absolute; top: 8px; right: 8px; background: none; border: 0; color: var(--text-secondary); font-size: 16px; padding: 4px 8px; }

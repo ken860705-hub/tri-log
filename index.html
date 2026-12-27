@@ -6,6 +6,15 @@
 <meta name="theme-color" content="#111418">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="三鐵紀錄">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<script>
+// 從 LINE 打開時改用手機的瀏覽器開（LINE 內建瀏覽器常常不保存資料，金鑰會不見）
+(function(){var u=navigator.userAgent;if(/ Line\//i.test(u)&&!/openExternalBrowser=1/.test(location.search)){var s=location.search?location.search+"&":"?";location.replace(location.pathname+s+"openExternalBrowser=1"+location.hash);}})();
+</script>
 <meta name="robots" content="noindex">
 <title>TRI LOG｜三鐵紀錄</title>
 <meta name="claude:search" content="個人三鐵備賽紀錄網站，深色手機介面，有底部分頁：總覽、課表、紀錄、分析、目標。顯示賽事倒數、教練課表與完成狀態、Garmin 睡眠與 HRV 恢復狀態、游騎跑訓練數據、體能疲勞圖表和各項訓練區間。類似 TrainingPeaks 或 Strava 的個人訓練儀表板。">
