@@ -460,7 +460,7 @@ function proActDetail(a) {
 function proContext() {
   const t = todayStr(), out = [], A = abilitySeries(), c = cfg(), r = mainRace();
   const v90 = s => s.find(p => p.d >= sinceD(90)) || s[0];
-  out.push(`【能力（Garmin）】FTP ${A.ftpNow}W（${(A.ftpNow / weightAt(t)).toFixed(2)} W/kg，體重 ${weightAt(t)}kg）；估算 FTP（42 天最佳 20 分×95%）${A.eftp.at(-1)?.v ?? '–'}W；VO2max 跑步 ${A.vo2r.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2r)?.v ?? '–'}）、自行車 ${A.vo2b.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2b)?.v ?? '–'}）；跑步閾值心率 ${runLthr()}；CSS ${c.cssPer100m}/100m、跑步閾值配速 ${c.runThresholdPace}/km（使用者設定）`);
+  out.push(`【能力（Garmin）】FTP ${A.ftpNow}W（${(A.ftpNow / weightAt(t)).toFixed(2)} W/kg，體重 ${weightAt(t)}kg）；估算 FTP（42 天最佳 20 分×95%）${A.eftp.at(-1)?.v ?? '–'}W；VO2max 跑步 ${A.vo2r.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2r)?.v ?? '–'}）、自行車 ${A.vo2b.at(-1)?.v ?? '–'}（90 天前 ${v90(A.vo2b)?.v ?? '–'}）；跑步閾值心率 ${runLthr()}；心率區間用儲備心率（安靜 ${restHrAt(t).v}、最大 ${c.maxHr}）：${hrBounds(t).slice(0, 5).map((b, i) => `Z${i + 1} ${b}+`).join(' ')}；CSS ${c.cssPer100m}/100m、跑步閾值配速 ${c.runThresholdPace}/km（使用者設定）`);
   const bikes = byDate(S.acts.filter(a => a.sport === 'bike')), bc = bestCurve(bikes.filter(a => a.date >= sinceD(90)));
   out.push(`【自行車 90 天最佳功率】${PCD.map((d, i) => bc[i] ? `${PCL[i]} ${bc[i].w}W` : '').filter(Boolean).join('、')}`);
   const rb = bikes.filter(a => AN(a)?.hasPower).slice(-6).map(a => { const n = AN(a); const du = n.thirds ? Math.round(n.thirds[2].b20 / n.thirds[0].b20 * 100) : null; return `${md(a.date)}${BK[bikeKind(a)]}${dur(a.moving)} NP${n.np} VI${n.vi} 效率${n.ef ?? '–'} 解耦${n.dec ?? '–'}% ${n.kj}kJ${du ? ` 抗疲勞${du}%` : ''}`; });
