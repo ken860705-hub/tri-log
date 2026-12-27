@@ -471,7 +471,7 @@ function renderPlan() {
   const localN = store.get(LS_PLAN, []).length;
   const upBanner = !localN || mode() === 'coach' ? '' : ghCfg()
     ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，教練看不到。<div style="margin-top:8px"><button class="btn" id="upLocal">上傳到 GitHub，讓教練也看得到</button></div></div>`
-    : S.meta.ownerLinked ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，<b>教練看不到</b>。用 GitHub 登入一次（網站主人登入）就能上傳，之後新增的課表也會直接存到 GitHub。<div style="margin-top:8px"><button class="btn" id="upLogin">網站主人登入</button></div></div>` : '';
+    : S.meta.ownerLinked ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>還沒上傳，<b>教練看不到</b>。轉送站更新後會自動上傳；等不及的話，也可以用 GitHub 登入一次（網站主人登入）上傳。<div style="margin-top:8px"><button class="btn" id="upLogin">網站主人登入</button></div></div>` : '';
   $('#tab-plan').innerHTML = `${upBanner}${sampleBanner()}
     <div class="weeknav"><button data-wk="-1" aria-label="上一週">‹</button>
       <div class="wk">${label}<small>${md(ws)} – ${md(addDays(ws, 6))} · 完成 ${done}/${planned}</small></div>
@@ -508,6 +508,9 @@ async function upsertPlan(p) {
   } else if (ghCfg()) {
     S.plan = await ghSavePlan(list => [...list.filter(x => x.id !== p.id), p]);
     toast('已存到 GitHub，約 1 分鐘後其他裝置也會看到');
+  } else if (ownerWrite() && await ownerCall({ action: 'upsert', item: { ...p, src: 'manual' } }).then(() => true, () => false)) {
+    store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id)); applyBrowserData(); toast('已存到 GitHub，教練看得到');
+    return;
   } else {
     const list = store.get(LS_PLAN, []).filter(x => x.id !== p.id); list.push(p); store.set(LS_PLAN, list);
     toast('已存在這支手機');
@@ -517,6 +520,7 @@ async function upsertPlan(p) {
 async function removePlan(p) {
   if (mode() === 'coach') S.plan = (await coachCall({ action: 'delete', item: { id: p.id } })).plan;
   else if (ghCfg() && p.src !== 'local') S.plan = await ghSavePlan(list => list.filter(x => x.id !== p.id));
+  else if (ownerWrite() && p.src !== 'local') { await ownerCall({ action: 'delete', item: { id: p.id } }); applyBrowserData(); toast('已刪除'); return; }
   else store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id));
   renderAll(); toast('已刪除');
 }
@@ -922,6 +926,22 @@ async function coachCall(body) {
   if (!r.ok || !j.ok) throw new Error(j.error || `儲存失敗（${r.status}）`);
   return j;
 }
+// 網站主人用 Garmin 金鑰登入時：透過轉送站用 Garmin 登入驗證本人，直接存到 GitHub（教練看得到）
+const ownerWrite = () => mode() === 'garmin' && S.meta.ownerLinked && !!proxyUrl();
+async function ownerCall(body) {
+  const garminToken = await gToken();
+  const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ garminToken, ...body }) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || !j.ok) throw new Error(j.error || `儲存失敗（${r.status}）`);
+  if (j.plan && S.repo) { S.repo.plan = j.plan; }
+  return j;
+}
+let autoUpTried = false;
+async function autoUploadLocal() {
+  if (autoUpTried || !ownerWrite()) return; autoUpTried = true;
+  const items = store.get(LS_PLAN, []); if (!items.length) return;
+  try { await ownerCall({ action: 'bulk', items }); store.set(LS_PLAN, []); applyBrowserData(); toast(`手機上的 ${items.length} 筆課表已自動上傳，教練看得到了`); } catch {}
+}
 function openCoachLogin() {
   openSheet(`<h3>教練登入</h3>
     <p class="small muted" style="line-height:1.6">輸入學生給你的教練密碼，就能看到學生的訓練、睡眠、HRV，並直接幫他排課表。</p>
@@ -1069,6 +1089,7 @@ function applyBrowserData(data) {
   const W = new Map((R.well || []).map(w => [w.date, w])); for (const w of data.well || []) W.set(w.date, { ...W.get(w.date), ...w });
   applyData(S.baseCfg || S.cfg, [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), R.plan || [], { ...R.meta, garminSyncedAt: data.syncedAt, browser: true, ownerLinked: true },
     [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), { an: R.an, base: R.base });
+  setTimeout(autoUploadLocal, 0);
 }
 async function startGarmin(v, btn) {
   const has = !!gKey();

@@ -73,6 +73,7 @@ async function upsertPlans(items) {
   items = items.map(x => ({ ...x, src }));
   if (mode() === 'coach') { for (const p of items) S.plan = (await coachCall({ action: 'upsert', item: p })).plan; toast(`已存進學生的課表（${items.length} 筆）`); }
   else if (ghCfg()) { S.plan = await ghSavePlan(list => [...list.filter(x => !items.some(p => p.id === x.id)), ...items]); toast(`已存到 GitHub（${items.length} 筆）`); }
+  else if (ownerWrite() && await ownerCall({ action: 'bulk', items: items.map(x => ({ ...x, src: 'manual' })) }).then(() => true, () => false)) { applyBrowserData(); toast(`已存到 GitHub（${items.length} 筆），教練看得到`); return; }
   else { const list = store.get(LS_PLAN, []); store.set(LS_PLAN, [...list, ...items]); toast(`已存在這支手機（${items.length} 筆）`); }
   renderAll();
 }
