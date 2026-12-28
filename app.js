@@ -58,7 +58,42 @@ function zonesOf(a) { // 回傳 [Z1..Z5 秒數]；有 FIT 逐秒心率就用儲�
   if (hh) { const b = hrBounds(a.date), z = [0, 0, 0, 0, 0]; for (const [h, s] of Object.entries(hh)) { const v = +h; if (v < b[0]) { z[0] += s; continue; } let i = b.findIndex((x, k) => k > 0 && v < x) - 1; if (i < 0) i = 4; z[Math.min(4, i)] += s; } return { z, hrr: true }; }
   return a.hrZones?.length ? { z: a.hrZones.slice(0, 5), hrr: false } : null;
 }
-function mainRace() { const c = cfg(); return (c.races || []).find(r => r.main) || c.races?.[0]; }
+function mainRace() { const c = cfg(), t = todayStr(), rs = c.races || []; return rs.find(r => r.main && r.date >= t) || rs.filter(r => r.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0] || rs.find(r => r.main) || rs[0]; }
+/* ---------- 賽事目標：三鐵、路跑、自行車、游泳都可以加 ---------- */
+const RACE_TYPES = [['226', '三鐵 226（全程）', 'tri', ['3.8K', '180K', '42.2K']], ['113', '三鐵 113（半程）', 'tri', ['1.9K', '90K', '21.1K']], ['51', '三鐵 51.5（標準）', 'tri', ['1.5K', '40K', '10K']], ['25', '三鐵 25.75（短距離）', 'tri', ['750m', '20K', '5K']],
+  ['42', '全程馬拉松', 'run', ['42.195K']], ['21', '半程馬拉松', 'run', ['21.0975K']], ['10', '10K 路跑', 'run', ['10K']], ['5', '5K 路跑', 'run', ['5K']], ['trail', '越野跑', 'run', null],
+  ['bike', '自行車賽', 'bike', null], ['swim', '游泳／公開水域', 'swim', null], ['other', '其他', 'other', null]];
+const raceType = r => RACE_TYPES.find(x => x[0] === r?.type) || (/226|ironman|full/i.test(r?.name || '') ? RACE_TYPES[0] : /113|70\.3/i.test(r?.name || '') ? RACE_TYPES[1] : /馬拉松|marathon/i.test(r?.name || '') ? (/半|half/i.test(r.name) ? RACE_TYPES[5] : RACE_TYPES[4]) : RACE_TYPES[11]);
+const RACE_ICON = { tri: '鐵', run: '跑', bike: '騎', swim: '游', other: '賽' };
+const canEditRaces = () => mode() !== 'coach' && !window.ACCT_STUDENT;
+async function saveRaces(races) {
+  races = races.sort((a, b) => a.date.localeCompare(b.date));
+  if (ghCfg()) {
+    try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, races }), '更新賽事目標'); const l = store.get(LS_SET, {}); if (l.races) { delete l.races; store.set(LS_SET, l); } toast('已存到 GitHub'); }
+    catch (e) { store.set(LS_SET, { ...store.get(LS_SET, {}), races }); toast(e.message + '，先存在這支手機'); }
+  } else { store.set(LS_SET, { ...store.get(LS_SET, {}), races }); toast('已儲存'); }
+  closeSheet(); renderAll();
+}
+function openRaceForm(i) {
+  const list = [...(cfg().races || [])], r = i != null ? list[i] : null, ty = r ? raceType(r)[0] : '226';
+  openSheet(`<div class="grab"></div><h3>${r ? '編輯賽事' : '新增賽事'}</h3>
+    <form class="form" id="raceForm">
+      <label class="full">項目<select name="type">${RACE_TYPES.map(([k, n]) => `<option value="${k}" ${k === ty ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="full">賽事名稱<input name="name" required value="${esc(r?.name || '')}" placeholder="例：Challenge Taiwan、台北馬拉松"></label>
+      <label>比賽日期<input type="date" name="date" required value="${r?.date || ''}"></label>
+      <label>目標<input name="goal" value="${esc(r?.goal || '')}" placeholder="例：Sub-12、3:30、完賽"></label>
+      <label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="main" ${r?.main || !list.length ? 'checked' : ''} style="width:auto">設為主要賽事（首頁倒數、備賽進程用這場）</label>
+    </form>
+    <div class="row-btns"><button class="btn" id="raceSave">儲存</button>${r ? '<button class="btn danger" id="raceDel">刪除</button>' : ''}<button class="btn ghost" data-close>取消</button></div>`);
+  $('#raceSave').onclick = () => {
+    const f = $('#raceForm'); if (!f.reportValidity()) return;
+    const d = Object.fromEntries(new FormData(f)), item = { name: d.name.trim(), type: d.type, date: d.date, goal: d.goal.trim(), main: !!d.main };
+    let next = i != null ? list.map((x, k) => k === i ? item : x) : [...list, item];
+    if (item.main) next = next.map(x => x === item ? x : { ...x, main: false });
+    saveRaces(next);
+  };
+  if (r) $('#raceDel').onclick = e => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定刪除？'; return; } saveRaces(list.filter((_, k) => k !== i)); };
+}
 
 function paceOf(a) {
   if (!a.distance || !a.moving || badDistance(a)) return null;
@@ -394,11 +429,11 @@ function renderHome() {
   if (r) {
     const left = diffDays(t, r.date), total = 365;
     const pct = Math.max(0, Math.min(100, (1 - left / total) * 100));
-    const legs = /226|ironman|full/i.test(r.name) ? ['3.8K', '180K', '42.2K'] : /113|70\.3|half/i.test(r.name) ? ['1.9K', '90K', '21.1K'] : null;
+    const legs = raceType(r)[3];
     hero = `<div class="card hero">
       <div class="hero-top"><span class="race">${esc(r.name)}</span><span class="goal">目標 ${esc(r.goal)}</span></div>
       <div class="hero-mid"><div class="days">${left > 0 ? left : 0}</div><div class="days-u">天<small>${r.date.replace(/-/g, '/')}</small></div></div>
-      ${legs ? `<div class="legs"><span class="leg swim">游 ${legs[0]}</span><span class="leg bike">騎 ${legs[1]}</span><span class="leg run">跑 ${legs[2]}</span></div>` : ''}
+      ${legs?.length === 3 ? `<div class="legs"><span class="leg swim">游 ${legs[0]}</span><span class="leg bike">騎 ${legs[1]}</span><span class="leg run">跑 ${legs[2]}</span></div>` : legs ? `<div class="legs"><span class="leg run">跑 ${legs[0]}</span></div>` : ''}
       <div class="bar"><i style="width:${pct}%"></i></div><div class="bar-l"><span>備賽進度</span><span>${Math.round(pct)}%</span></div></div>`;
   }
   const tv = dayView(t);
@@ -1060,12 +1095,13 @@ function renderStats() {
 /* ---------- 目標 ---------- */
 function renderGoal() {
   const c = cfg(), t = todayStr();
-  const races = (c.races || []).map(r => {
-    const left = diffDays(t, r.date);
-    return `<div class="item" style="cursor:default"><div class="dot" style="background:${r.main ? 'var(--accent)' : '#3a3f47'}">${r.date.slice(2, 4)}</div>
-      <div class="main"><div class="t">${esc(r.name)} · ${esc(r.goal)}</div><div class="m">${r.date.replace(/-/g, '/')}</div></div>
-      <span class="chip ${r.main ? 'today' : ''}">${left > 0 ? `還有 ${left.toLocaleString()} 天` : '已完成'}</span></div>`;
-  }).join('');
+  const ed = canEditRaces(), mr = mainRace();
+  const races = (c.races || []).map((r, i) => {
+    const left = diffDays(t, r.date), ty = raceType(r), isMain = !!mr && r.name === mr.name && r.date === mr.date;
+    return `<div class="item race-row" ${ed ? `data-race="${i}"` : 'style="cursor:default"'}><div class="dot" style="background:${isMain ? 'var(--accent)' : left < 0 ? '#2a2e35' : '#3a3f47'};font-size:14px">${RACE_ICON[ty[2]]}</div>
+      <div class="main"><div class="t">${esc(r.name)}${r.goal ? ` · ${esc(r.goal)}` : ''}</div><div class="m">${ty[1]} · ${r.date.replace(/-/g, '/')}${isMain ? ' · ⭐ 主要賽事' : ''}</div></div>
+      <span class="chip ${isMain ? 'today' : ''}">${left > 0 ? `還有 ${left.toLocaleString()} 天` : left === 0 ? '今天比賽！' : '已完成'}</span></div>`;
+  }).join('') || '<p class="small muted">還沒有賽事。加入你要比的三鐵、馬拉松或路跑，首頁會開始倒數。</p>';
 
   const hr = [[0.5, 0.6, '恢復'], [0.6, 0.7, '有氧'], [0.7, 0.8, '節奏'], [0.8, 0.9, '閾值'], [0.9, 1, '最大']]; // 儲備心率百分比
   const pw = [[0, 0.55, '恢復'], [0.56, 0.75, '耐力'], [0.76, 0.9, '節奏'], [0.88, 0.94, '甜蜜點'], [0.91, 1.05, '閾值'], [1.06, 1.2, '最大攝氧'], [1.21, 1.5, '無氧']];
@@ -1075,8 +1111,8 @@ function renderGoal() {
   const wkg = (c.ftp / c.weightKg).toFixed(2);
 
   $('#tab-goal').innerHTML = `
-    <div class="card"><h2>賽事目標</h2>${races}</div>
-    ${prepCard()}${fuelCard()}
+    <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">賽事目標</h2>${ed ? '<button class="btn ghost" id="addRace" style="padding:6px 12px;font-size:13px">＋ 新增賽事</button>' : ''}</div>${races}</div>
+    ${prepCard()}${['tri', 'bike'].includes(raceType(mr)[2]) || !mr ? fuelCard() : ''}
     <div class="card"><h2>目前能力基準</h2>
       <div class="tiles">
         <div class="tile"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m</div></div>
@@ -1564,6 +1600,8 @@ document.addEventListener('click', e => {
   if (e.target.id === 'a2hsX') { store.set('trilog.a2hsHide', true); return renderHome(); }
   if (e.target.id === 'coMenu') return openCoachMenu();
   if (e.target.closest('#wlOther, #logImport')) return openWatchPicker();
+  if (e.target.closest('#addRace')) return openRaceForm();
+  const rr = e.target.closest('[data-race]'); if (rr) return openRaceForm(+rr.dataset.race);
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'upLogin') return openOwnerSetup();
   if (e.target.id === 'upLocal') return (async () => { const b = e.target; b.disabled = true; b.textContent = '上傳中…';

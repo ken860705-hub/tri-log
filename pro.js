@@ -488,7 +488,7 @@ function prepCard() {
   return `<div class="card"><h2>備賽進程 <small>還有 ${wl} 週</small></h2>
     <div class="phase-now" style="border-color:${PHASES[ph][2]}"><b style="color:${PHASES[ph][2]}">${PHASES[ph][1]}</b>　${PHASES[ph][3]}</div>
     <div class="phase-bar">${bar}</div><table class="tight phase">${rows}</table>
-    ${pnote('依常見的鐵人備賽分期，從比賽日往回推（減量 2 週、巔峰 3 週、強化 7 週）。實際安排以教練的課表為準。')}${proj}</div>`;
+    ${pnote('依常見的耐力賽備賽分期，從比賽日往回推（減量 2 週、巔峰 3 週、強化 7 週）。實際安排以教練的課表為準。')}${proj}</div>`;
 }
 function drawProj() {
   const P = S._proj; if (!P || !document.getElementById('gProj')) return;
