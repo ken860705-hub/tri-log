@@ -631,3 +631,5 @@ html.light .bottom button.active { color: var(--accent); font-weight: 700; }
 #gearBtn { margin-left: auto; }
 .cal-t { align-items: flex-start; justify-content: flex-start; } .cal-t .ct-n, .cal-t .ct-m { width: 100%; text-align: left; }
 .route-map, .route-map .leaflet-container { touch-action: pan-y; cursor: default; }
+.toast { background: #23272e; color: #fff; font-weight: 600; box-shadow: 0 4px 16px rgba(0,0,0,.25); }
+@media (min-width: 1000px) { .toast { bottom: 28px; left: calc(50% + 110px); } }
