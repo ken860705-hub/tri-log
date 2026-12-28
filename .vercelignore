@@ -1,0 +1,9 @@
+.github
+node_modules
+package.json
+package-lock.json
+README.md
+firestore.rules
+cloudflare-worker.js
+scripts/*
+!scripts/analyze-fit.mjs
