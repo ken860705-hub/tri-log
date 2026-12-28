@@ -479,3 +479,58 @@ table.phase td:first-child { white-space: nowrap; width: 70px; } table.phase td:
 .wpick button { background: var(--surface-2); border: 1px solid var(--line); color: var(--text-primary); border-radius: 12px; padding: 12px 8px; font-weight: 700; font-size: 14px; }
 .wpick button.on { border-color: var(--accent); background: rgba(231,102,36,.16); }
 #wHow ol { margin: 0; padding-left: 20px; } #wHow p { margin: 6px 0 0; }
+
+/* 練完打分 */
+.feel-card { background: var(--surface-2); border-radius: 14px; padding: 12px; margin-top: 14px; }
+.rpe { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin-top: 8px; }
+.rpe button { border: 1px solid var(--line); background: var(--surface-1); border-radius: 8px; padding: 9px 0; font-weight: 800; font-size: 14px; }
+.rpe button.on { background: var(--c); border-color: var(--c); color: #fff; }
+.feels { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.feels button { border: 1px solid var(--line); background: var(--surface-1); border-radius: 999px; padding: 6px 11px; font-size: 13px; }
+.feels button.on { border-color: var(--accent); background: rgba(231,102,36,.18); }
+#feelNote { width: 100%; background: var(--surface-1); border: 1px solid var(--line); border-radius: 10px; padding: 10px; color: var(--text-primary); font-size: 15px; }
+.rpe-big { display: inline-flex; width: 30px; height: 30px; border-radius: 8px; align-items: center; justify-content: center; color: #fff; font-weight: 800; }
+.rpe-chip { color: #fff; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 6px; white-space: nowrap; margin-left: 6px; }
+/* 能力基準提醒、受傷風險 */
+.hint-card { border-color: rgba(10,172,35,.45); }
+.hint-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.6; }
+.hint-row:first-of-type { border-top: 0; } .hint-row div { flex: 1; } .hint-row .btn { white-space: nowrap; }
+.risk-card { border-color: rgba(235,98,99,.5); background: linear-gradient(135deg, rgba(235,98,99,.12), var(--surface-1)); }
+.risk-card ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; font-size: 14px; }
+/* 附件 */
+.att { margin-top: 14px; } .att-h { display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
+.att-add { padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.att-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.att-img img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; }
+.att-pdf { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; color: var(--text-primary); text-decoration: none; font-size: 13px; }
+.att-del { background: none; border: 0; color: var(--text-secondary); font-size: 11px; text-decoration: underline; }
+/* 設定 */
+.set-group { margin-top: 14px; } .set-h { font-size: 13px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px; }
+.seg3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--surface-2); border-radius: 12px; padding: 4px; }
+.seg3 button { border: 0; background: none; padding: 10px 4px; border-radius: 9px; font-weight: 700; font-size: 14px; color: var(--text-secondary); }
+.seg3 button.on { background: var(--accent); color: #fff; }
+.src-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.src-row:first-of-type { border-top: 0; }
+.src-ic { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; flex: none; }
+.src-t { flex: 1; min-width: 0; display: flex; flex-direction: column; } .src-t small { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.src-on { color: var(--good); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.src-row .btn { padding: 6px 12px; font-size: 13px; }
+/* 淺色外觀 */
+html.light { color-scheme: light; --bg: #f4f5f7; --surface-1: #ffffff; --surface-2: #eef0f3; --line: #dde1e6; --text-primary: #1b1e23; --text-secondary: #6b7079; }
+html.light .top { background: rgba(244,245,247,.92); }
+html.light .bottom { background: rgba(255,255,255,.96); }
+html.light .hero { background: linear-gradient(135deg, #fff1e8, #ffffff) !important; }
+html.light .ptoday { background: linear-gradient(135deg, #fff1e8, #ffffff); border-color: #f3c3a6; }
+html.light .card { box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+html.light #sheet { background: #fff; }
+html.light .note { background: var(--surface-2); color: var(--text-primary); }
+html.light .wo-g input { border-color: #cfd4da !important; }
+html.light .card { background: var(--surface-1); border-color: var(--line); }
+html.light .banner { background: #fff5e2; border-color: #f0d29a; color: #8a5a00; }
+html.light .hero { background: radial-gradient(120% 120% at 100% 0%, #ffd9bf 0%, #fff1e8 40%, #ffffff 80%) !important; border-color: #f3c3a6; }
+html.light .hero .days, html.light .hero .race { color: #1b1e23; }
+html.light .risk-card { background: linear-gradient(135deg, #fdecec, #fff); }
+html.light .wx-warn span { color: #7a5200; }
+html.light .chip.done { color: #0a8a1c; } html.light .chip.out { color: #0a8a1c; }
+html.light .rpe button.on, html.light .seg3 button.on, html.light .seg2 button.on { color: #fff; }
+html.light .tpl.on { color: #fff; }

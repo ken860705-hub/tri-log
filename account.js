@@ -23,8 +23,8 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 
-const K = { key: 'trilog.garminKey', plan: 'trilog.manualPlan', set: 'trilog.settings', base: 'trilog.baseHist', wx: 'trilog.wxLoc', data: 'trilog.garminData', src: 'trilog.source' };
-const PROFILE_KEYS = [K.set, K.base, K.wx, K.src];
+const K = { key: 'trilog.garminKey', plan: 'trilog.manualPlan', set: 'trilog.settings', base: 'trilog.baseHist', wx: 'trilog.wxLoc', data: 'trilog.garminData', src: 'trilog.source', feel: 'trilog.feel' };
+const PROFILE_KEYS = [K.set, K.base, K.wx, K.src, K.feel];
 let user = null, ready = false, timers = {}, lastPlanJson = null;
 const $q = s => document.querySelector(s);
 const ref = (...p) => doc(db, ...p);
@@ -103,6 +103,15 @@ async function pull() {
 /* ---------- 在手機上分析手錶檔案（和網站主人用的同一套程式） ---------- */
 const kv = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog-an', 1); r.onupgradeneeded = () => r.result.createObjectStore('an'); r.onsuccess = () => { const tx = r.result.transaction('an', mode), st = tx.objectStore('an'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
 async function loadAnCache() { window.ACCT_UID = user.uid; window.ACCT_AN = await kv('readonly', st => st.get(user.uid)) || {}; }
+// 照片與 PDF：另外存一份在自己的帳號（每個檔案 700KB 以內），換手機或教練也看得到
+const b64 = blob => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
+window.ACCT_PUT_FILE = async rec => { if (!user || rec.blob.size > 700000) { if (rec.blob.size > 700000) say('檔案超過 700KB，只存在這支手機'); return; } await setDoc(ref('users', user.uid, 'files', rec.id), { ref: rec.ref, name: rec.name, type: rec.type, data: await b64(rec.blob), at: serverTimestamp() }).catch(e => console.warn('附件上傳失敗', e)); };
+window.ACCT_DEL_FILE = id => user && deleteDoc(ref('users', user.uid, 'files', id)).catch(() => {});
+window.ACCT_FILES = async r => {
+  const uid = window.ACCT_STUDENT?.uid || user?.uid; if (!uid) return [];
+  const q = await getDocs(query(collection(db, 'users', uid, 'files'), where('ref', '==', r))).catch(() => null);
+  return q ? q.docs.map(d => { const v = d.data(), bin = atob(v.data || ''); return { id: d.id, ref: v.ref, name: v.name, type: v.type, blob: new Blob([Uint8Array.from(bin, c => c.charCodeAt(0))], { type: v.type }) }; }) : [];
+};
 window.ACCT_PUT_AN = (id, res) => { if (user) setDoc(ref('users', user.uid, 'an', id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {}); };
 const saveAnCache = () => kv('readwrite', st => st.put(window.ACCT_AN, user.uid));
 let fitBusy = false, analyzeMod = null;
@@ -163,6 +172,7 @@ async function viewStudent(l) {
   const gd = g.exists() ? g.data() : {};
   window.ACCT_STUDENT = { uid: s, name: l.studentName || '學生' };
   window.ACCT_SET = P(data.settings) || {};
+  window.ACCT_FEEL = P(data.feel) || {};
   const plan = (P(pl.exists() ? pl.data().items : '[]') || []).map(x => ({ ...x, src: 'coach' }));
   const pub = { siteTitle: S.cfg?.siteTitle, proxyUrl: S.cfg?.proxyUrl, races: [] };
   applyData(pub, P(gd.acts) || [], plan, { garminSyncedAt: gd.syncedAt, browser: true }, P(gd.well) || [], { an, base: P(data.baseHist) || [] });

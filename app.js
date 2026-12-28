@@ -340,7 +340,7 @@ function planRow({ p, a, st }) {
 }
 function actRow(a, chip = '') {
   return `<div class="item" data-act="${a.id}">${dot(a.sport)}
-    <div class="main"><div class="t">${esc(a.name)}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${chip}</div>`;
+    <div class="main"><div class="t">${esc(a.name)}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${feelChip(a)}${chip}</div>`;
 }
 function sampleBanner() {
   if (mode() === 'visitor' && !S.meta.sample && !S.copied) return `<div class="banner">這是網站主人的訓練紀錄。想看<b>你自己的</b>？貼上你的 Garmin 金鑰就可以。<div style="margin-top:8px"><button class="btn" id="ghSet">用我的 Garmin</button></div></div>`;
@@ -481,7 +481,7 @@ function renderHome() {
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
-  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${hero}${recoveryCard()}
+  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
     ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
@@ -866,7 +866,9 @@ function openAct(id, planId) {
     ${S.an?.[a.id]?.route ? '<div id="routeMap" class="route-map"></div><div class="wo-leg" id="routeLeg"></div>' : ''}
     ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${proActDetail(a)}${zones}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
+    ${feelCard(a)}${attachBox('a:' + a.id)}
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" id="shareAct">分享貼圖</button><button class="btn ghost" data-close>關閉</button></div>`);
+  wireFeel(a); renderAttach('a:' + a.id);
   if (S.an?.[a.id]?.route) drawRoute(a);
   $('#shareAct').onclick = () => openShare(a.id);
 }
@@ -877,9 +879,11 @@ function openPlanDetail(p) {
     ${woCard(p)}
     ${p.note ? `<div class="note" style="margin-top:12px">${esc(p.note)}</div>` : '<p class="small muted">沒有詳細內容。</p>'}
     <p class="small muted">練完、手錶同步後，會自動標成完成。</p>
-    <div class="row-btns"><button class="btn" id="editPlan">編輯</button><button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
+    ${attachBox('p:' + p.id)}
+    <div class="row-btns"><button class="btn" id="editPlan">編輯</button>${zwoButton(p)}<button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
   if (p.outdoor && S.an?.[p.routeRef]?.route) drawRoute(S.acts.find(x => x.id === p.routeRef), $('#routeMap'), null);
   $('#editPlan').onclick = () => openPlanForm(p);
+  wireZwo(p); renderAttach('p:' + p.id);
   $('#delPlan').onclick = async () => {
     const b = $('#delPlan');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定刪除？'; return; }

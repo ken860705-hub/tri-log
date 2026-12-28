@@ -21,6 +21,10 @@ service cloud.firestore {
         allow read: if isMe(uid) || isCoachOf(uid);
         allow write: if isMe(uid);
       }
+      match /files/{f} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid);
+      }
     }
 
     match /invites/{code} {
