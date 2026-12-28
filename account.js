@@ -3,7 +3,7 @@
 //
 // 雲端資料（Firestore）怎麼放、誰看得到：
 //   users/{uid}                 名字、能力設定、天氣地點          → 本人讀寫；本人邀請的教練只能讀
-//   users/{uid}/private/keys    Garmin 金鑰                      → 只有本人（教練也看不到）
+//   users/{uid}/private/keys    Garmin 直接同步                      → 只有本人（教練也看不到）
 //   users/{uid}/shared/plan     課表                             → 本人和教練都能讀寫
 //   users/{uid}/shared/garmin   訓練、睡眠、HRV（從手錶同步）      → 本人寫；教練只能讀
 //   users/{uid}/an/{活動}        手錶檔案分析結果                  → 本人寫；教練只能讀

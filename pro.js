@@ -414,7 +414,7 @@ function renderPro() {
   $('#tab-stats').innerHTML = `${sampleBanner()}${proNav()}<div id="proBody"></div>`;
   ({ bike: renderBike, run: renderRun, swim: renderSwim, brick: renderBrick, ability: renderAbility, recovery: renderRecovery, report: renderReport })[PRO.view]();
   const fitN = Object.values(S.an || {}).filter(x => x.v).length;
-  if (!fitN && ['bike', 'run', 'swim', 'brick'].includes(PRO.view)) $('#proBody').insertAdjacentHTML('afterbegin', `<div class="banner">${S.meta.browser ? '目前是「只用 Garmin 金鑰」模式，只有 Garmin 摘要數據。分段、間歇、解耦等需要逐秒數據的分析，要用網站主人的 GitHub 自動同步才會有。' : '正在等 Garmin 的 FIT 檔分析，下次自動同步後就會出現分段、間歇、解耦等分析。'}</div>`);
+  if (!fitN && ['bike', 'run', 'swim', 'brick'].includes(PRO.view)) $('#proBody').insertAdjacentHTML('afterbegin', `<div class="banner">${S.meta.browser ? '目前是「Garmin 直接同步」模式，只有 Garmin 摘要數據。分段、間歇、解耦等需要逐秒數據的分析，要用網站主人的 GitHub 自動同步才會有。' : '正在等 Garmin 的 FIT 檔分析，下次自動同步後就會出現分段、間歇、解耦等分析。'}</div>`);
 }
 document.addEventListener('click', e => {
   const v = e.target.closest('[data-pro-view]');

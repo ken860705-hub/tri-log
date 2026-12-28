@@ -343,8 +343,8 @@ function actRow(a, chip = '') {
     <div class="main"><div class="t">${esc(a.name)}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${feelChip(a)}${chip}</div>`;
 }
 function sampleBanner() {
-  if (mode() === 'visitor' && !S.meta.sample && !S.copied) return `<div class="banner">這是網站主人的訓練紀錄。想看<b>你自己的</b>？貼上你的 Garmin 金鑰就可以。<div style="margin-top:8px"><button class="btn" id="ghSet">用我的 Garmin</button></div></div>`;
-  if (S.copied || (S.meta.sample && !ghCfg())) return `<div class="banner">${S.copied ? '歡迎使用！' : '目前顯示的是<b>示範數據</b>。'}設定好 GitHub 和 Garmin 金鑰，按一下同步，就會換成你自己的紀錄。<div style="margin-top:8px"><button class="btn" id="ghSet">開始設定</button></div></div>`;
+  if (mode() === 'visitor' && !S.meta.sample && !S.copied) return `<div class="banner">這是網站主人的訓練紀錄。想看<b>你自己的</b>？開啟 Garmin 直接同步就可以。<div style="margin-top:8px"><button class="btn" id="ghSet">用我的 Garmin</button></div></div>`;
+  if (S.copied || (S.meta.sample && !ghCfg())) return `<div class="banner">${S.copied ? '歡迎使用！' : '目前顯示的是<b>示範數據</b>。'}設定好 GitHub 和 Garmin 直接同步，按一下同步，就會換成你自己的紀錄。<div style="margin-top:8px"><button class="btn" id="ghSet">開始設定</button></div></div>`;
   return S.meta.sample ? `<div class="banner">目前顯示的是<b>示範數據</b>。照著設定教學接上 Garmin 後，就會換成你自己的紀錄。</div>` : '';
 }
 
@@ -418,7 +418,7 @@ function inAppBrowser() { return /FBAN|FBAV|Instagram|Messenger|MicroMessenger| 
 function installBanner() {
   if (isStandalone() || store.get('trilog.a2hsHide', false)) return '';
   const k = devKind();
-  if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，Garmin 金鑰會一直不見。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
+  if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，Garmin 直接同步的設定會一直不見。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
   if (k === 'pc') return '';
   const how = k === 'ios' ? '點 Safari 下方的分享鈕 <b>⬆︎</b> →「<b>加入主畫面</b>」' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
   return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>📲 加到主畫面，就不用一直重新輸入金鑰</b><br>${how}。之後從主畫面的「三鐵紀錄」圖示打開，像 App 一樣，資料會一直保存。<br><span class="muted">加到主畫面後要在那裡再貼一次金鑰（只要一次）。</span></div>`;
@@ -1174,7 +1174,7 @@ function renderGoal() {
     </div>
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從你的基準值算出來的參考。實際每堂課的強度，請以教練的課表為準。</p>
     ${mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
-      <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '貼上你的 Garmin 金鑰，就能看自己的訓練、睡眠和 HRV。'}</p>
+      <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '開啟 Garmin 直接同步，就能看自己的訓練、睡眠和 HRV。'}</p>
       <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`}`;
   setTimeout(drawProj, 0);
 }
@@ -1215,7 +1215,7 @@ function openSettings(first) {
   $('#resetSet').onclick = () => { localStorage.removeItem(LS_SET); closeSheet(); renderAll(); };
 }
 
-/* ---------- 只用 Garmin 金鑰（不需要 GitHub）：透過轉送站在瀏覽器裡同步 ---------- */
+/* ---------- 只用 Garmin 直接同步（不需要 GitHub）：透過轉送站在瀏覽器裡同步 ---------- */
 const LS_GKEY = 'trilog.garminKey', LS_GDATA = 'trilog.garminData', LS_GTOK = 'trilog.garminToken';
 const G_TOKEN = '/personalapitoken-service/personal-api/personal-api-key/token';
 function gKey() { try { return localStorage.getItem(LS_GKEY) || ''; } catch { return ''; } }
@@ -1237,7 +1237,7 @@ async function coachCall(body) {
   if (!r.ok || !j.ok) throw new Error(j.error || `儲存失敗（${r.status}）`);
   return j;
 }
-// 網站主人用 Garmin 金鑰登入時：透過轉送站用 Garmin 登入驗證本人，直接存到 GitHub（教練看得到）
+// 網站主人用 Garmin 直接同步登入時：透過轉送站用 Garmin 登入驗證本人，直接存到 GitHub（教練看得到）
 const ownerWrite = () => !window.ACCT_BETA && mode() === 'garmin' && S.meta.ownerLinked && !!proxyUrl(); // 帳號版：資料存在自己的帳號，不再寫回公開的 GitHub
 async function ownerCall(body) {
   const garminToken = await gToken();
@@ -1320,7 +1320,7 @@ async function gToken(force) {
   const c = store.get(LS_GTOK, null);
   if (!force && c && c.exp > Date.now()) return c.t;
   const r = await fetch(proxyUrl() + G_TOKEN, { method: 'POST', headers: { Authorization: 'ApiKey ' + gKey(), Accept: 'application/json, text/plain' } });
-  if (r.status === 401 || r.status === 400 || r.status === 403) throw new Error('Garmin 金鑰無效或過期，請重新建立一把');
+  if (r.status === 401 || r.status === 400 || r.status === 403) throw new Error('Garmin 直接同步失效或過期，請重新設定');
   if (!r.ok) throw new Error(`連不上 Garmin（${r.status}）`);
   let t = (await r.text()).trim();
   if (t.startsWith('{')) { const j = JSON.parse(t); t = j.access_token || j.accessToken || j.token || ''; }
@@ -1339,7 +1339,7 @@ async function gGet(path, query) {
     const txt = await r.text();
     return txt.trim() ? JSON.parse(txt) : null;
   }
-  throw new Error('Garmin 金鑰無效或過期');
+  throw new Error('Garmin 直接同步失效或過期');
 }
 async function browserSync(full) {
   if (!gKey()) { if (fileSrc() && full !== 'auto') openWatchPicker(); return true; } // 用上傳檔案的人：沒有 Garmin 可以同步
@@ -1408,7 +1408,7 @@ function applyBrowserData(data) {
 }
 async function startGarmin(v, btn) {
   const has = !!gKey();
-  if (!v && !has) return toast('請貼上 Garmin 金鑰');
+  if (!v && !has) return toast('請貼上 Garmin 直接同步的金鑰');
   if (v && !/^[\w.\-~+/=]{20,}$/.test(v)) return toast('金鑰格式看起來不對，請重新複製');
   const label = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '同步中…'; }
@@ -1433,7 +1433,7 @@ function renderWelcome() {
   w.innerHTML = `<div class="wl">
     <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
     ${window.ACCT_BETA ? '<button class="btn ghost" id="wlCoachAcct" style="float:right;margin-top:-6px">我是教練 →</button>' : ''}<h1>上傳我的 Garmin</h1>
-    <p class="wl-lead">貼上你的 Garmin 金鑰，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
+    <p class="wl-lead">開啟 Garmin 直接同步，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
     <form id="wlForm" class="form" style="grid-template-columns:1fr">
       ${keyField('wl-key', '貼上金鑰')}
     </form>
@@ -1451,7 +1451,7 @@ function renderWelcome() {
   $('#coachIn').onclick = openCoachLogin;
   bindKeyGuide(w, $('#wl-key'));
 }
-/* ---------- 取得 Garmin 金鑰的圖解步驟 ---------- */
+/* ---------- 設定 Garmin 直接同步的圖解步驟 ---------- */
 const GARMIN_KEY_URL = 'https://connect.garmin.com/app/settings/personalApiToken';
 function devKind() { const u = navigator.userAgent; return /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1) ? 'ios' : /Android/.test(u) ? 'android' : 'pc'; }
 function keyGuide() {
@@ -1459,7 +1459,7 @@ function keyGuide() {
   const desk = { ios: '網址列左邊的「<b>大小</b>」圖示（Aa）→「<b>切換為桌面版網站</b>」', android: '右上角「<b>⋮</b>」→ 勾選「<b>電腦版網站</b>」', pc: '' };
   const tab = (k, n) => `<button type="button" class="kg-tab${d === k ? ' on' : ''}" data-kg="${k}">${n}</button>`;
   const steps = k => `<ol class="kg-steps" data-kg-body="${k}"${d === k ? '' : ' hidden'}>
-      <li><b>打開 Garmin 金鑰頁</b><span>按下面橘色按鈕${k === 'pc' ? '' : '，會用瀏覽器打開（不是 Garmin Connect App）'}。</span></li>
+      <li><b>打開 Garmin 直接同步設定頁</b><span>按下面橘色按鈕${k === 'pc' ? '' : '，會用瀏覽器打開（不是 Garmin Connect App）'}。</span></li>
       <li><b>登入 Garmin</b><span>平常用 Google 或 Apple 登入的，就按那個按鈕。</span></li>
       ${k === 'pc' ? '' : `<li><b>畫面亂掉或跳到 App？</b><span>改成桌面版：${desk[k]}，再重新整理。</span></li>`}
       <li><b>按「Create Key」</b><span>同意條款，到期時間選<b>一年</b>。</span></li>
@@ -1486,7 +1486,7 @@ function bindKeyGuide(root, input) {
   };
 }
 function keyField(id, ph) {
-  return `<label class="full">Garmin 個人 API 金鑰<div class="kg-field"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" class="kg-paste">貼上</button></div></label>`;
+  return `<label class="full">Garmin 直接同步<div class="kg-field"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" class="kg-paste">貼上</button></div></label>`;
 }
 function openCoachMenu() {
   openSheet(`<h3>教練模式</h3><p class="small muted" style="line-height:1.6">你正在看學生的數據，可以在「課表」頁新增、修改、刪除課表。</p>
@@ -1496,9 +1496,9 @@ function openCoachMenu() {
 function openSetup() {
   const has = !!gKey();
   openSheet(`<h3>看你自己的 Garmin 數據</h3>
-    <p class="small muted" style="line-height:1.6">只要貼上你的 Garmin 個人 API 金鑰，就會同步你的訓練、睡眠、HRV 和 Body Battery。</p>
+    <p class="small muted" style="line-height:1.6">只要貼上 Garmin 直接同步的金鑰，就會同步你的訓練、睡眠、HRV 和 Body Battery。</p>
     <form class="form" id="gkForm">
-      ${keyField('gk-key', has ? '已設定（留空表示不變）' : '貼上 Garmin 金鑰')}
+      ${keyField('gk-key', has ? '已設定（留空表示不變）' : '貼上 Garmin 直接同步的金鑰')}
       <div class="full">${keyGuide()}</div>
     </form>
     <p class="small muted" style="line-height:1.6;margin-top:10px">🔒 金鑰和數據只存在這支手機的瀏覽器裡，網站主人看不到。課表和設定也只存在這支手機。</p>
@@ -1570,7 +1570,7 @@ async function syncNow() {
     if (!run || run.status !== 'completed') { setSync(null); return toast('同步還沒跑完，稍後再按一次重新整理'); }
     if (run.conclusion !== 'success') {
       setSync(null);
-      return openSheet(`<h3>同步失敗</h3><p class="small muted" style="line-height:1.6">常見原因：Garmin 金鑰打錯或過期。可以到「設定」重新貼一次 Garmin 金鑰。</p>
+      return openSheet(`<h3>同步失敗</h3><p class="small muted" style="line-height:1.6">常見原因：Garmin 直接同步的金鑰打錯或過期。可以到「設定」重新設定 Garmin 直接同步。</p>
         <div class="row-btns"><a class="btn ghost" style="text-decoration:none" href="${esc(run.html_url)}" target="_blank" rel="noopener">看 GitHub 紀錄</a><button class="btn" id="ghSet">重新設定</button><button class="btn ghost" data-close>關閉</button></div>`);
     }
     setSync('下載最新數據…');
@@ -1587,7 +1587,7 @@ function openOwnerSetup() {
       <label class="full">① 你的網站 repo（帳號/名稱）<input id="g-repo" name="repo" value="${esc(g.repo || guess)}" placeholder="例：ken860705-hub/tri-log" autocapitalize="off" autocomplete="off"></label>
       <label class="full">② GitHub 金鑰<input id="g-token" name="token" type="password" placeholder="${g.token ? '已設定（留空表示不變）' : 'github_pat_…'}" autocomplete="off"></label>
       <div class="full small muted" style="line-height:1.6">到 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 建立金鑰</a>：只選這個 repo，權限開 <b>Contents、Actions、Secrets</b> 三項的「Read and write」。</div>
-      <label class="full">③ Garmin 個人 API 金鑰<input id="g-garmin" name="garmin" type="password" placeholder="${g.garminSet ? '已設定（留空表示不變）' : '貼上 Garmin 金鑰'}" autocomplete="off"></label>
+      <label class="full">③ Garmin 直接同步<input id="g-garmin" name="garmin" type="password" placeholder="${g.garminSet ? '已設定（留空表示不變）' : '貼上 Garmin 直接同步的金鑰'}" autocomplete="off"></label>
       <div class="full small muted" style="line-height:1.6">到 <a href="https://connect.garmin.com/app/settings/personalApiToken" target="_blank" rel="noopener">Garmin Connect 建立金鑰</a>（建議到期時間選一年）。金鑰會加密存進 GitHub，網站和瀏覽器都不會留下。</div>
     </form>
     <div class="row-btns"><button class="btn" id="ghSave">儲存並同步</button>${g.token ? '<button class="btn danger" id="ghClear">登出這支手機</button>' : ''}<button class="btn ghost" data-close>取消</button></div>`);
@@ -1600,7 +1600,7 @@ function openOwnerSetup() {
     if (!r || !r.ok) { btn.disabled = false; btn.textContent = '儲存並同步'; return toast(r && r.status === 401 ? 'GitHub 金鑰無效' : '找不到這個 repo，或金鑰沒有權限'); }
     store.set(LS_GH, { repo, token, garminSet: g.garminSet || !!gk });
     try {
-      if (gk) { btn.textContent = '加密儲存 Garmin 金鑰…'; await setRepoSecret('GARMIN_API_KEY', gk); store.set(LS_GH, { repo, token, garminSet: true }); }
+      if (gk) { btn.textContent = '加密儲存 Garmin 直接同步…'; await setRepoSecret('GARMIN_API_KEY', gk); store.set(LS_GH, { repo, token, garminSet: true }); }
       const local = store.get(LS_PLAN, []);
       if (local.length) { S.plan = await ghSavePlan(list => [...list.filter(x => !local.some(l => l.id === x.id)), ...local.map(x => ({ ...x, src: 'manual' }))]); store.set(LS_PLAN, []); }
     } catch (e) { btn.disabled = false; btn.textContent = '儲存並同步'; return toast(e.message); }
