@@ -461,7 +461,7 @@ function renderPlan() {
   const sess = ({ p, a, st }) => {
     const s = SPORTS[p.sport] || SPORTS.other, [cls, txt] = CHIP[st];
     const meta = [p.time, p.mins ? `${p.mins} 分` : '', a ? summary(a) : ''].filter(Boolean).join(' · ');
-    return `<div class="item ps" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}"><div class="t">${p.sport === 'rest' ? '' : s.short + ' · '}${esc(p.title)}</div>
+    return `<div class="item ps" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}"><div class="t">${p.sport === 'rest' ? '' : s.short + ' · '}${esc(p.title)}${p.outdoor ? ` <span class="chip out">外騎${p.routeName && !p.title.includes(p.routeName) ? ' · ' + esc(p.routeName) : ''}</span>` : ''}</div>
       <div class="m">${esc(meta) || s.name}${st === 'done' || st === 'miss' ? ` <span class="chip ${cls}">${txt}</span>` : ''}</div></div>`;
   };
   const extraRow = a => `<div class="item ps" data-act="${a.id}"><div class="t">${(SPORTS[a.sport] || SPORTS.other).short} · ${esc(a.name)} <span class="chip extra">課表外</span></div><div class="m">${esc(summary(a))}</div></div>`;
@@ -557,8 +557,8 @@ function decPoly(str) {
   while (i < str.length) { la += nx(); lo += nx(); out.push([la / 1e5, lo / 1e5]); }
   return out;
 }
-async function drawRoute(a) {
-  const el = $('#routeMap'), rt = S.an[a.id].route; if (!el) return;
+async function drawRoute(a, el = $('#routeMap'), leg = $('#routeLeg')) {
+  const rt = S.an?.[a.id]?.route; if (!el || !rt) return;
   try { await loadLeaflet(); } catch { el.innerHTML = '<p class="small muted" style="padding:12px">地圖載入失敗，請檢查網路。</p>'; return; }
   if (!document.body.contains(el)) return;
   const pts = decPoly(rt.e), c = cfg();
@@ -573,7 +573,7 @@ async function drawRoute(a) {
   const fit = () => { map.invalidateSize(); map.fitBounds(L.latLngBounds(pts), { padding: [18, 18] }); };
   setTimeout(fit, 350); setTimeout(fit, 900);
   const k = rt.k === 'p' ? '依功率上色（%FTP）' : a.sport === 'run' ? '依配速上色（對照閾值配速）' : '依速度上色（沒有功率計）';
-  $('#routeLeg').innerHTML = `<span><i style="background:#7a7f88"></i>慢／恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>最強</span><span>· ${k}</span>`;
+  if (leg) leg.innerHTML = `<span><i style="background:#7a7f88"></i>慢／恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>最強</span><span>· ${k}</span>`;
 }
 /* ---------- 課表強度圖（像 Zwift 的方塊圖），練完疊上實際功率／配速 ---------- */
 const WO_ZC = p => p < 56 ? '#7a7f88' : p < 76 ? '#338ced' : p < 91 ? '#0aac23' : p < 106 ? '#d9b300' : p < 121 ? '#e76624' : '#eb3b3b';
@@ -641,6 +641,30 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
     ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際曲線要等下一次自動同步分析完才會出現。</p>' : ''}
     ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
 }
+/* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */
+function rideRoutes() { return S.acts.filter(a => a.sport === 'bike' && S.an?.[a.id]?.route).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 40); }
+function namedRoutes() { const m = new Map(); for (const p of allPlan()) if (p.routeName && p.routeRef && !m.has(p.routeName)) m.set(p.routeName, p.routeRef); return m; }
+let setOut = () => {};
+function routeWire(p) {
+  const sp = $('#f-sport'), box = $('#routeBox'), sel = $('#f-rref'), mapEl = $('#fRouteMap');
+  const named = namedRoutes();
+  $('#rnames').innerHTML = [...named.keys()].map(n => `<option value="${esc(n)}">`).join('');
+  sel.innerHTML = '<option value="">不指定</option>' + rideRoutes().map(a => `<option value="${a.id}" ${p?.routeRef === a.id ? 'selected' : ''}>${md(a.date)} ${esc(a.name)} · ${km(a.distance)}km · ↑${a.elev || 0}m</option>`).join('');
+  let map = null;
+  const show = async () => {
+    const a = S.acts.find(x => x.id === sel.value);
+    if (map) { map.remove(); map = null; }
+    mapEl.hidden = !a; mapEl.innerHTML = '';
+    if (a) { await drawRoute(a, mapEl, null); }
+  };
+  setOut = on => { $('#fOut').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.out === '1') === on)); box.hidden = !on; };
+  $('#fOut').onclick = e => { const b = e.target.closest('[data-out]'); if (b) setOut(b.dataset.out === '1'); };
+  const vis = () => { $('#outWrap').hidden = sp.value !== 'bike'; };
+  sp.addEventListener('change', vis); vis();
+  sel.onchange = show;
+  $('#f-rname').addEventListener('change', () => { const r = named.get($('#f-rname').value.trim()); if (r && !sel.value) { sel.value = r; show(); } });
+  if (p?.routeRef) show();
+}
 /* ---------- 常用課表：組數 × 時間 × 強度，自動算瓦數／配速／心率 ---------- */
 const WO_TPL = [
   { sport: 'bike', title: '挪威4*4', sets: 4, work: 4, rest: 3, wu: 15, cd: 10, lo: 105, hi: 115 },
@@ -702,12 +726,13 @@ function woWire(p) {
     document.querySelectorAll('.tpl').forEach(b => b.onclick = () => {
       document.querySelectorAll('.tpl').forEach(x => x.classList.toggle('on', x === b));
       if (b.dataset.tpl === 'custom') { const d = { bike: { lo: 90, hi: 100, work: 5 }, run: { lo: 95, hi: 100, work: 5 }, swim: { lo: 95, hi: 100, work: 100, rest: 0.25 } }[sp.value] || {}; return fill({ sets: 4, rest: 3, wu: 15, cd: 10, ...d }); }
-      const t = WO_TPL[+b.dataset.tpl]; $('#f-title').value = t.title; fill(t);
+      const t = WO_TPL[+b.dataset.tpl]; $('#f-title').value = t.title; fill(t); if (t.sport === 'bike') setOut(/外騎|比賽/.test(t.title));
     });
   };
   chips();
   box.querySelectorAll('input').forEach(i => i.addEventListener('input', () => upd()));
   sp.addEventListener('change', () => { chips(); if (!['bike', 'run', 'swim'].includes(sp.value)) box.hidden = true; else upd(); }); $('#f-time').addEventListener('change', () => upd());
+  routeWire(p);
   if (p?.wo) { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = p.wo[k] ?? ''; if (p.wo.z) box.dataset.z = p.wo.z; upd(false); }
 }
 function openPlanForm(p) {
@@ -718,6 +743,11 @@ function openPlanForm(p) {
       <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
       <label>項目<select id="f-sport" name="sport">${opts(p?.sport || 'bike')}</select></label>
       <div class="full" id="tplWrap"><div class="small muted" style="margin-bottom:6px">常用課表（選完會自動帶入，數字都能改）</div><div class="tpls" id="tpls"></div></div>
+      <div class="full" id="outWrap"><div class="seg2" id="fOut"><button type="button" data-out="0" class="${p?.outdoor ? '' : 'on'}">🏠 室內訓練台</button><button type="button" data-out="1" class="${p?.outdoor ? 'on' : ''}">🚴 室外騎</button></div>
+        <div id="routeBox" ${p?.outdoor ? '' : 'hidden'} style="margin-top:10px">
+          <label class="small muted" style="display:block">路線名稱<input id="f-rname" value="${esc(p?.routeName || '')}" placeholder="例：環大台北、風櫃嘴、北宜" list="rnames"></label><datalist id="rnames"></datalist>
+          <label class="small muted" style="display:block;margin-top:8px">參考路線（選一次騎過的，地圖會畫出來）<select id="f-rref"></select></label>
+          <div id="fRouteMap" class="route-map" hidden style="height:220px"></div></div></div>
       <div class="full wo" id="woBox" ${p?.wo ? '' : 'hidden'}>
         <div class="wo-g"><label>組數<input type="number" inputmode="numeric" id="w-sets" min="1" max="50"></label>
         <label><span id="w-wl">每組（分）</span><input type="number" inputmode="decimal" id="w-work" min="0" step="any"></label>
@@ -743,6 +773,7 @@ function openPlanForm(p) {
     const item = { id: p?.id || ('m' + Date.now().toString(36)), date: f.date, time: st, end: en, mins, sport: f.sport,
       alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: mode() === 'coach' ? 'coach' : ghCfg() ? 'manual' : 'local' };
     const wo = woRead(); if (wo) item.wo = wo;
+    if (f.sport === 'bike' && $('#fOut .on')?.dataset.out === '1') { item.outdoor = true; const rn = $('#f-rname').value.trim(), rr = $('#f-rref').value; if (rn) item.routeName = rn; if (rr) item.routeRef = rr; }
     try { await upsertPlan(item); closeSheet(); } catch (e) { btn.disabled = false; btn.textContent = '儲存'; toast(e.message); }
   };
 }
@@ -806,10 +837,12 @@ function openAct(id, planId) {
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
     <div class="small muted">${p.date.replace(/-/g, '/')}（${wday(p.date)}）${p.time || ''}${p.end ? '–' + p.end : ''} · ${[p.sport, ...(p.alt || [])].map(x => SPORTS[x]?.name).filter(Boolean).join(' 或 ')}</div>
+    ${p.outdoor ? `<div class="small" style="margin-top:10px">🚴 室外騎${p.routeName ? ` · <b>${esc(p.routeName)}</b>` : ''}${(() => { const r = S.acts.find(x => x.id === p.routeRef); return r ? `<span class="muted"> · 參考 ${md(r.date)} ${km(r.distance)}km ↑${r.elev || 0}m</span>` : ''; })()}</div>${S.an?.[p.routeRef]?.route ? '<div id="routeMap" class="route-map" style="height:240px"></div>' : ''}` : ''}
     ${woCard(p)}
     ${p.note ? `<div class="note" style="margin-top:12px">${esc(p.note)}</div>` : '<p class="small muted">沒有詳細內容。</p>'}
     <p class="small muted">練完、手錶同步後，會自動標成完成。</p>
     <div class="row-btns"><button class="btn" id="editPlan">編輯</button><button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
+  if (p.outdoor && S.an?.[p.routeRef]?.route) drawRoute(S.acts.find(x => x.id === p.routeRef), $('#routeMap'), null);
   $('#editPlan').onclick = () => openPlanForm(p);
   $('#delPlan').onclick = async () => {
     const b = $('#delPlan');
