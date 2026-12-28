@@ -18,6 +18,14 @@ const pnote = s => `<p class="small muted" style="margin:8px 0 0;line-height:1.6
 const emptyC = s => `<div class="empty">${s}</div>`;
 const card = (title, body, sub = '') => `<div class="card"><h2>${title}${sub ? ` <small>${sub}</small>` : ''}</h2>${body}</div>`;
 const chartBox = (id, cls = '') => `<div class="chart ${cls}"><canvas id="${id}"></canvas></div>`;
+function srTable(lp) {
+  const ok = lp.filter(p => p.y >= 60 && p.y <= 240 && p.x > 0), g = {};
+  ok.forEach(p => { const k = Math.floor(p.x / 2) * 2; (g[k] ||= { r: [], e: [] })[p.recent ? 'r' : 'e'].push(p.y); });
+  const rows = Object.keys(g).map(Number).sort((a, b) => a - b).filter(k => g[k].r.length + g[k].e.length >= 2);
+  const cell = l => l.length ? `<b>${mmss(hillAvg(l))}</b><br><span class="muted">${l.length} 組</span>` : '<span class="muted">–</span>';
+  return `<table class="tight"><tr><th>划頻（次/分）</th><th>近 30 天</th><th>更早</th><th>差別</th></tr>${rows.map(k => { const r = g[k].r, e = g[k].e, d = r.length && e.length ? hillAvg(r) - hillAvg(e) : null;
+    return `<tr><td>${k}–${k + 1}</td><td>${cell(r)}</td><td>${cell(e)}</td><td class="${d == null ? '' : d < -1 ? 'good' : d > 1 ? 'bad' : ''}">${d == null ? '–' : Math.abs(d) < 1 ? '持平' : `${d < 0 ? '快' : '慢'} ${Math.round(Math.abs(d))} 秒`}</td></tr>`; }).join('')}</table>`;
+}
 /* 山坡圖：一列一項，大數字＋變化＋面積圖 */
 const hillAvg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 function hillRow(id, name, unit, d, fmt = v => Math.round(v), better = 0) {
@@ -143,8 +151,8 @@ function renderBike() {
       <table class="pc"><tr><th></th>${PCL.map(l => `<th>${l}</th>`).join('')}</tr>
       <tr><td>瓦</td>${cur.map(b => `<td>${b ? b.w : '–'}</td>`).join('')}</tr><tr><td>W/kg</td>${cur.map(b => `<td>${b ? (b.w / w).toFixed(1) : '–'}</td>`).join('')}</tr></table>
       ${pnote(`每格是該時長的最佳平均功率。120 分以內來自 Garmin 摘要與 FIT 檔，180 分只能從 FIT 檔算（有分析過的騎乘才有）。體重 ${w} kg。`)}` : emptyC('這段期間沒有功率資料。'), PRO.bikeF === 'all' ? '' : BK[PRO.bikeF])}
-    ${card('有氧效率', withAn.length >= 3 ? `${legend([['每次（標準化功率÷平均心率）', '#e76624', 'pt'], ['近 4 次平均', '#e76624', 1]])}${chartBox('pEf')}${pnote('同樣心率下輸出越多瓦數，數字越高＝有氧能力越好。室內外、天氣溫度會影響。')}` : emptyC('至少要 3 次有功率和心率的騎乘。'), '功率 ÷ 心率')}
-    ${card('同心率下的功率', bins.length ? `${legend(bins.map((b, i) => [`心率 ${b}–${b + 4}`, ['#e76624', '#f2a600'][i], 1]))}${chartBox('pBin')}${pnote('只取每次騎乘中心率落在這個區間、而且有踩的時間（至少 5 分鐘）。線往上＝同樣心率踩得更有力。')}` : emptyC('需要更多有心率的騎乘，才看得出趨勢。'))}
+    ${card('有氧效率', withAn.length >= 3 ? `${hillRow('pEf', '近 4 次平均', '', L.filter(efOf).map(efOf), v => (+v).toFixed(2), 1)}${pnote('同樣心率下輸出越多瓦數，數字越高＝有氧能力越好。室內外、天氣溫度會影響。')}` : emptyC('至少要 3 次有功率和心率的騎乘。'), '功率 ÷ 心率')}
+    ${card('同心率下的功率', bins.length ? `${bins.map((b, i) => hillRow('pBin' + i, `心率 ${b}–${b + 4} 時`, 'W', withAn.filter(a => AN(a).hrBins?.[b]).map(a => AN(a).hrBins[b]), v => Math.round(v), 1)).join('')}${pnote('只取每次騎乘中心率落在這個區間、而且有踩的時間（至少 5 分鐘）。線往上＝同樣心率踩得更有力。')}` : emptyC('需要更多有心率的騎乘，才看得出趨勢。'))}
     ${card('心率解耦', withAn.some(a => AN(a).dec != null) ? `${chartBox('pDec', 'short')}${pnote('40 分鐘以上的騎乘，去掉熱身後比較前後半段的功率／心率。5% 以內＝有氧耐力穩定；超過 10% 代表後段心率飄高或掉功率。')}` : emptyC('需要 40 分鐘以上、有功率和心率的騎乘。'), 'Aerobic Decoupling')}
     ${card('功率區間分布', zt ? `${chartBox('pZone')}${pnote(`近 28 天，依能力基準 FTP ${c.ftp} W 計算的 7 區間（Z2 ${Math.round(c.ftp * .56)}–${Math.round(c.ftp * .75)} W、Z4 ${Math.round(c.ftp * .91)}–${Math.round(c.ftp * 1.05)} W）。`)}` : emptyC('近 28 天沒有功率區間資料。'), '近 28 天')}
     ${card('長距離後段衰退與抗疲勞', longs.length ? `<table><tr><th>日期</th><th>前段</th><th>中段</th><th>後段</th><th>後段最佳20分</th><th>抗疲勞</th></tr>
@@ -162,10 +170,10 @@ function renderBike() {
   ] }, options: { interaction: { mode: 'index', intersect: false }, spanGaps: true, scales: { x: { grid: { display: false } }, y: { grid: { color: GRID() }, title: { display: true, text: '瓦' } } },
     plugins: { tooltip: { callbacks: { label: i => { const b = [cur, b28, ever][i.datasetIndex][i.dataIndex]; return b ? ` ${i.dataset.label}：${b.w} W（${(b.w / w).toFixed(2)} W/kg）· ${md(b.a.date)}` : ''; } } } } } });
   const efL = L.filter(efOf);
-  if (efL.length >= 3) { const d = efL.map(efOf); mk('pEf', lineConf(efL.map(a => md(a.date)), [pts(d, '#e76624'), roll(d, '#e76624')], {}, { label: i => i.datasetIndex ? ` 近 4 次 ${i.raw?.toFixed(2)}` : ` ${efL[i.dataIndex].name}：${i.raw}` })); }
+  if (efL.length >= 3) hillChart('pEf', efL.map(a => md(a.date)), efL.map(efOf), '#e76624', { fmt: v => (+v).toFixed(2), tip: k => ` ${md(efL[k].date)} ${efL[k].name}：${(+efOf(efL[k])).toFixed(2)}` });
   if (bins.length) {
     const lb = withAn.filter(a => bins.some(b => AN(a).hrBins?.[b]));
-    mk('pBin', lineConf(lb.map(a => md(a.date)), bins.map((b, i) => ({ ...pts(lb.map(a => AN(a).hrBins?.[b] ? Math.round(AN(a).hrBins[b]) : null), ['#e76624', '#f2a600'][i]), showLine: true, borderWidth: 1.5, spanGaps: true })), { title: { display: true, text: '瓦' } }));
+    bins.forEach((b, i) => { const l = withAn.filter(a => AN(a).hrBins?.[b]); hillChart('pBin' + i, l.map(a => md(a.date)), l.map(a => Math.round(AN(a).hrBins[b])), ['#e76624', '#f2a600'][i], { tip: k => ` ${md(l[k].date)} ${l[k].name}：${Math.round(AN(l[k]).hrBins[b])} W` }); });
   }
   const dl = withAn.filter(a => AN(a).dec != null);
   if (dl.length) mk('pDec', { type: 'bar', data: { labels: dl.map(a => md(a.date)), datasets: [{ data: dl.map(a => AN(a).dec), backgroundColor: dl.map(a => AN(a).dec > 10 ? '#eb6263' : AN(a).dec > 5 ? '#d28e05' : '#00a888'), borderRadius: 3, maxBarThickness: 18 }] },
@@ -191,7 +199,7 @@ function renderRun() {
     ${card('歷史最佳成績', `<table><tr><th>距離</th><th>全部紀錄</th><th>所選期間</th></tr>${RB.map((x, i) => `<tr><td>${x[3]}</td><td>${ever[i].b ? `<b>${tStr(ever[i].b.t)}</b><br><span class="muted">${md(ever[i].b.a.date)} · ${mmss(ever[i].b.t / x[1] * 1000)}/km</span>` : '–'}</td><td>${cur[i].b ? `${tStr(cur[i].b.t)}<br><span class="muted">${md(cur[i].b.a.date)}</span>` : '–'}</td></tr>`).join('')}</table>
       ${pnote('取每次跑步中最快的一段（Garmin 的最快分段＋FIT 檔計算），不一定是比賽成績。')}`)}
     ${card('跑步動態', dyn.length >= 2 ? `${[['步頻', 'spm', a => a.cad || null, '#00a888', 1, 0], ['步幅', 'cm', a => a.stride, '#338ced', 1, 0], ['觸地時間', 'ms', a => a.gct, '#e76624', -1, 0], ['垂直振幅', 'cm', a => a.vo, '#d28e05', -1, 1]].map(([n, u, f, , b, dp], i) => hillRow('pDyn' + i, n, u, dyn.filter(f).map(f), v => (+v).toFixed(dp), b)).join('')}${pnote('觸地時間、垂直振幅需要有跑步動態的手錶或心率帶才有。觸地時間短、垂直振幅小通常代表跑姿較有效率，但會隨配速改變，請比較相近配速的跑步。')}` : emptyC('還沒有跑步動態資料。'))}
-    ${card('同心率下的配速', bins.length ? `${legend(bins.map((b, i) => [`心率 ${b}–${b + 4}`, ['#00a888', '#338ced'][i], 1]))}${chartBox('pRbin')}${pnote('只取心率落在這個區間的時間（至少 3 分鐘）。線往下＝同樣心率跑得更快。')}` : emptyC('需要更多有心率的跑步，才看得出趨勢。'))}
+    ${card('同心率下的配速', bins.length ? `${bins.map((b, i) => hillRow('pRbin' + i, `心率 ${b}–${b + 4} 時`, '/km', L.filter(a => AN(a)?.hrBins?.[b]).map(a => 1000 / AN(a).hrBins[b]), v => mmss(v), -1)).join('')}${pnote('只取心率落在這個區間的時間（至少 3 分鐘）。線往下＝同樣心率跑得更快。')}` : emptyC('需要更多有心率的跑步，才看得出趨勢。'))}
     ${card('心率解耦', L.some(a => AN(a)?.dec != null) ? `${chartBox('pRdec', 'short')}${pnote('30 分鐘以上的跑步，比較前後半段的速度／心率。5% 以內＝有氧耐力穩定。比賽或後段加速的跑步會出現負值。')}` : emptyC('需要 30 分鐘以上、有心率的跑步。'))}
     ${card('長跑前後段', longs.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>最後 5K</th></tr>${longs.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${km(a.distance)} km</span></td><td>${mmss(1000 / n.h1.v)}<br><span class="muted">♥ ${n.h1.hr}</span></td><td>${mmss(1000 / n.h2.v)}<br><span class="muted">♥ ${n.h2.hr}</span></td><td>${n.last5k ? `${mmss(1000 / n.last5k.v)}<br><span class="muted">♥ ${n.last5k.hr}</span>` : '–'}</td></tr>`; }).join('')}</table>${pnote('配速是每公里。後半比前半慢又心率高，代表耐力還不夠；配速穩定、心率只微升最理想。最後 5K 只在 12 公里以上的跑步顯示。')}` : emptyC('這段期間沒有長跑（16 公里或 80 分鐘以上）。'))}
     ${card('訓練類型比較', Object.keys(kinds).length ? `<table><tr><th>類型</th><th>次數</th><th>平均配速</th><th>平均心率</th><th>總距離</th></tr>${Object.entries(RK).filter(([k]) => kinds[k]).map(([k, n]) => { const l = kinds[k], d = l.reduce((x, a) => x + a.distance, 0), t = l.reduce((x, a) => x + a.moving, 0); return `<tr><td>${n}</td><td>${l.length}</td><td>${mmss(t / d * 1000)}</td><td>${Math.round(mean2(l.map(a => a.avgHr)) || 0) || '–'}</td><td>${km(d)} km</td></tr>`; }).join('')}</table>
@@ -201,7 +209,7 @@ function renderRun() {
   [['步頻', 'spm', a => a.cad || null, '#00a888', 1, 0], ['步幅', 'cm', a => a.stride, '#338ced', 1, 0], ['觸地時間', 'ms', a => a.gct, '#e76624', -1, 0], ['垂直振幅', 'cm', a => a.vo, '#d28e05', -1, 1]].forEach(([, , f, col, , dp], i) => { const l = dyn.filter(f); hillChart('pDyn' + i, l.map(a => md(a.date)), l.map(f), col, { fmt: v => (+v).toFixed(dp), tip: k => ` ${md(l[k].date)}：${(+f(l[k])).toFixed(dp)} · ${mmss(paceOf(l[k]) || 0)}/km` }); });
   if (bins.length) {
     const lb = L.filter(a => bins.some(b => AN(a)?.hrBins?.[b]));
-    mk('pRbin', lineConf(lb.map(a => md(a.date)), bins.map((b, i) => ({ ...pts(lb.map(a => AN(a).hrBins?.[b] ? Math.round(1000 / AN(a).hrBins[b]) : null), ['#00a888', '#338ced'][i]), showLine: true, borderWidth: 1.5, spanGaps: true })), { reverse: true, ticks: { callback: v => mmss(v) } }, { label: i => ` ${lb[i.dataIndex].name}：${mmss(i.raw)}/km` }));
+    bins.forEach((b, i) => { const l = L.filter(a => AN(a)?.hrBins?.[b]); hillChart('pRbin' + i, l.map(a => md(a.date)), l.map(a => Math.round(1000 / AN(a).hrBins[b])), ['#00a888', '#338ced'][i], { reverse: true, fmt: v => mmss(v), tip: k => ` ${md(l[k].date)} ${l[k].name}：${mmss(1000 / AN(l[k]).hrBins[b])}/km` }); });
   }
   const dl = L.filter(a => AN(a)?.dec != null);
   if (dl.length) mk('pRdec', { type: 'bar', data: { labels: dl.map(a => md(a.date)), datasets: [{ data: dl.map(a => AN(a).dec), backgroundColor: dl.map(a => AN(a).dec > 10 ? '#eb6263' : AN(a).dec > 5 ? '#d28e05' : '#00a888'), borderRadius: 3, maxBarThickness: 18 }] },
@@ -222,16 +230,13 @@ function renderSwim() {
   const html = `${chips('swim', [['all', `全部 ${all.length}`], ['pool', `泳池 ${all.filter(a => !isOw(a)).length}`], ['ow', `開放水域 ${all.filter(isOw).length}`]], PRO.swimF)}${spanChips()}
     ${card('游泳效率', tr.length >= 2 ? `${[['SWOLF', '越低越好', sw, '#338ced', -1, 0], ['划頻', '次/分', rate, '#6aabf1', 0, 0], ['每划距離', '公尺', dps, '#00a888', 1, 2], ['配速', '/100m', pc, '#9dc8f7', -1, 'p']].map(([n, u, fn, , b, dp], i) => hillRow('pSw' + i, n, u, tr.filter(fn).map(a => +fn(a)), dp === 'p' ? v => mmss(v) : v => (+v).toFixed(dp), b)).join('')}
       ${pnote('SWOLF＝每趟秒數＋划手次數。數字來自手錶記錄的每一趟（FIT 檔），沒有分析過的用 Garmin 摘要。開放水域沒有 SWOLF。')}` : emptyC('需要至少 2 次游泳紀錄。'))}
-    ${card('划頻與配速', lapPts.length >= 4 ? `${legend([['近 30 天每組', '#338ced', 'pt'], ['更早', '#6b7280', 'pt']])}${chartBox('pSr')}${pnote('每個點是一組（50m 以上）。往右＝划得快，往下＝游得快。如果划頻變快配速卻沒變快，可能是划水不夠完整。')}` : emptyC('需要有分組的游泳紀錄。'))}
+    ${card('划頻與配速', lapPts.length >= 4 ? `${srTable(lapPts)}${pnote('把每一組（50m 以上）依划頻分組，算出平均配速。同樣划頻下近 30 天比更早快（綠色）＝每一划更有效。划頻變快配速卻沒變快，可能是划水不夠完整。')}` : emptyC('需要有分組的游泳紀錄。'))}
     ${card('前後段效率', hv.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>變化</th></tr>${hv.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${a.distance}m</span></td><td>${mmss(n.h1.pace)}${n.h1.swolf ? `<br><span class="muted">SWOLF ${n.h1.swolf}</span>` : ''}</td><td>${mmss(n.h2.pace)}${n.h2.swolf ? `<br><span class="muted">SWOLF ${n.h2.swolf}</span>` : ''}</td><td class="${n.h2.pace - n.h1.pace > 5 ? 'bad' : n.h2.pace - n.h1.pace > 2 ? 'warn' : 'good'}">${n.h2.pace >= n.h1.pace ? '+' : ''}${Math.round(n.h2.pace - n.h1.pace)} 秒</td></tr>`; }).join('')}</table>${pnote('把自由式的每一趟分成前後兩半比較（每 100m 配速）。226 要游 3.8K，後半掉速越少越好。')}` : emptyC('需要 400m 以上、有逐趟紀錄的游泳。'))}
     ${card('最快分段', `<table><tr><th>距離</th><th>最快</th><th>日期</th></tr>${['100', '400', '1000'].map(k => { const b = fs(k); return `<tr><td>${k}m</td><td>${b ? tStr(b.t) : '–'}</td><td>${b ? md(b.a.date) : '–'}</td></tr>`; }).join('')}</table>${pnote('Garmin 記錄的單次游泳中最快的一段。')}`)}
     ${card('各次游泳', L.length ? L.slice(-10).reverse().map(a => { const n = AN(a); return `<div class="item tap" data-act="${esc(a.id)}">${dot('swim')}<div class="main"><div class="t">${esc(planTitleOf(a) || a.name)} <span class="chip">${isOw(a) ? '開放水域' : '泳池'}</span></div><div class="s">${md(a.date)} · ${a.distance}m · ${fmtP(pc(a))}/100m${sw(a) ? ` · SWOLF ${sw(a)}` : ''}${rate(a) ? ` · 划頻 ${Math.round(rate(a))}` : ''}${n?.laps?.length ? ` · ${n.laps.length} 組` : ''}</div></div></div>`; }).join('') + pnote('點進去看每一組的配速、心率和划數，以及和同樣課表的比較。') : emptyC('這段期間沒有游泳。'))}`;
   $('#proBody').innerHTML = html;
   [['SWOLF', '越低越好', sw, '#338ced', -1, 0], ['划頻', '次/分', rate, '#6aabf1', 0, 0], ['每划距離', '公尺', dps, '#00a888', 1, 2], ['配速', '/100m', pc, '#9dc8f7', -1, 'p']].forEach(([, , fn, col, b, dp], i) => { const l = tr.filter(fn); hillChart('pSw' + i, l.map(a => md(a.date)), l.map(a => +(+fn(a)).toFixed(2)), col, { reverse: i === 0 || i === 3, fmt: dp === 'p' ? v => mmss(v) : v => (+v).toFixed(dp), tip: k => ` ${md(l[k].date)}：${dp === 'p' ? mmss(fn(l[k])) : (+fn(l[k])).toFixed(dp)}` }); });
-  if (lapPts.length >= 4) mk('pSr', { type: 'scatter', data: { datasets: [
-    { data: lapPts.filter(p => !p.recent), backgroundColor: '#6b728099', borderColor: SURF(), borderWidth: 1, pointRadius: 5 },
-    { data: lapPts.filter(p => p.recent), backgroundColor: '#338cedcc', borderColor: SURF(), borderWidth: 1, pointRadius: 6 }] },
-    options: { scales: { x: { grid: { color: GRID() }, title: { display: true, text: '划頻（次/分）' } }, y: { reverse: true, grid: { color: GRID() }, title: { display: true, text: '配速 /100m' }, ticks: { callback: v => mmss(v) } } }, plugins: { tooltip: { callbacks: { label: i => ` ${md(i.raw.a.date)}：划頻 ${i.raw.x}、${mmss(i.raw.y)}/100m` } } } } });
+
 }
 
 /* ---------- 騎跑轉換 ---------- */
@@ -290,6 +295,7 @@ function renderAbility() {
   const A = abilitySeries(), c = cfg();
   const css = A.bs('css'), lt = A.bs('runT');
   const fs400 = byDate(S.acts.filter(a => a.sport === 'swim' && a.fs?.['400'])).map(a => ({ d: a.date, v: a.fs['400'] }));
+  const fs400p = fs400.map(p => ({ d: p.d, v: p.v / 4 })).filter(p => p.v >= 60 && p.v <= 240);
   $('#proBody').innerHTML = `${card('能力進步', `<div class="tiles abil">
       ${progTile('FTP', A.fb, 'W', 1)}${progTile('W/kg', A.wkg, '', 1, 2)}
       ${progTile('VO₂max 跑步', A.vo2r, '', 1, 1)}${progTile('VO₂max 自行車', A.vo2b, '', 1, 1)}
@@ -301,7 +307,7 @@ function renderAbility() {
     ${card('VO₂max 變化', A.vo2r.length || A.vo2b.length ? `${legend([['跑步', '#00a888', 1], ['自行車', '#e76624', 1]])}${chartBox('aVo2')}${pnote('Garmin 依每次跑步、騎乘的心率和配速／功率估算。')}` : emptyC('Garmin 還沒有 VO₂max 資料。'))}
     ${card('跑步閾值心率', A.lthr.length ? chartBox('aLt', 'short') + pnote('手錶自動偵測或你在 Garmin 設定的乳酸閾值心率。閾值配速 Garmin 沒有提供給網站。') : emptyC('還沒有跑步閾值心率資料。'))}
     ${card('體重變化', A.wt.length >= 2 ? chartBox('aWt', 'short') + pnote(`來源：${A.wtSrc}。`) : emptyC(`體重紀錄只有 ${A.wt.length} 筆。用 Garmin 體重計或在 Garmin Connect 記錄體重，這裡就會有曲線。`))}
-    ${card('CSS 與跑步閾值配速', css.length + lt.length >= 1 || fs400.length ? `${chartBox('aPace', 'short')}${pnote('實線是你更新能力基準的紀錄；點是每次游泳中最快 400m 的每 100m 配速（Garmin 實測），可以當作 CSS 的參考。')}` : emptyC('更新「目標」頁的能力基準時，網站會自動記錄歷史。'))}`;
+    ${card('CSS 與跑步閾值配速', css.length + lt.length >= 1 || fs400.length ? `<div class="hill-h" style="padding:4px 0 8px"><span class="hill-n">CSS</span><b>${css.length ? mmss(css.at(-1).v) : '–'}</b><span class="muted">/100m</span><span class="hill-n" style="margin-left:18px">跑步閾值</span><b>${lt.length ? mmss(lt.at(-1).v) : '–'}</b><span class="muted">/km</span></div>${hillRow('aPace', '游泳最快 400m', '/100m', fs400p.map(p => p.v), v => mmss(v), -1)}${pnote('上面兩個是你在「目標」頁設定的能力基準。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。')}` : emptyC('更新「目標」頁的能力基準時，網站會自動記錄歷史。'))}`;
   const allD = [...new Set([...A.ftpG, ...A.eftp, ...A.fb].map(p => p.d))].sort();
   const at = (s, d) => s.find(p => p.d === d)?.v ?? null;
   const step = (s, d) => { const p = [...s].filter(x => x.d <= d).pop(); return p ? p.v : null; };
@@ -315,12 +321,7 @@ function renderAbility() {
   if (vd.length) mk('aVo2', lineConf(vd.map(md), [{ data: vd.map(d => at(A.vo2r, d)), borderColor: '#00a888', pointRadius: 0, borderWidth: 2 }, { data: vd.map(d => at(A.vo2b, d)), borderColor: '#e76624', pointRadius: 0, borderWidth: 2 }]));
   if (A.lthr.length) mk('aLt', lineConf(A.lthr.map(p => md(p.d)), [{ data: A.lthr.map(p => p.v), borderColor: '#00a888', stepped: true, pointRadius: 3, borderWidth: 2 }], { title: { display: true, text: 'bpm' } }));
   if (A.wt.length >= 2) mk('aWt', lineConf(A.wt.map(p => md(p.d)), [{ data: A.wt.map(p => p.v), borderColor: '#d28e05', pointRadius: 3, borderWidth: 2 }], { title: { display: true, text: 'kg' } }));
-  const pd = [...new Set([...css, ...lt, ...fs400].map(p => p.d))].sort();
-  if (pd.length) mk('aPace', lineConf(pd.map(md), [
-    { data: pd.map(d => step(css, d)), borderColor: '#338ced', stepped: true, pointRadius: 0, borderWidth: 2 },
-    pts(pd.map(d => { const v = at(fs400, d); return v ? Math.round(v / 4) : null; }), '#9dc8f7'),
-    { data: pd.map(d => step(lt, d)), borderColor: '#00a888', stepped: true, pointRadius: 0, borderWidth: 2 },
-  ], { ticks: { callback: v => mmss(v) } }, { label: i => ` ${['CSS', '最快 400m（每 100m）', '跑步閾值配速'][i.datasetIndex]}：${mmss(i.raw)}` }));
+  hillChart('aPace', fs400p.map(p => md(p.d)), fs400p.map(p => Math.round(p.v)), '#338ced', { reverse: true, fmt: v => mmss(v), tip: k => ` ${md(fs400p[k].d)}：最快 400m 每 100m ${mmss(fs400p[k].v)}` });
 }
 
 /* ---------- 恢復與訓練負荷 ---------- */
