@@ -64,9 +64,9 @@
  {
   "id": "mmy74fy0b",
   "date": "2027-01-03",
-  "time": "06:30",
-  "end": null,
-  "mins": null,
+  "time": "04:30",
+  "end": "22:15",
+  "mins": 1065,
   "sport": "bike",
   "alt": [],
   "title": "環大台北",
