@@ -434,7 +434,8 @@ async function openAccount() {
     <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>`);
   const renderLinks = async () => {
     const [coaches, studs] = await Promise.all([myLinks('student'), myLinks('coach')]);
-    $q('#acCoaches').innerHTML = coaches.length ? coaches.map(l => `<div class="ac-row"><span>${escH(l.coachName)}</span><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '還沒有教練。產生邀請碼傳給教練，他用自己的 Google 帳號登入後輸入，就能看你的數據、幫你排課表。';
+    setCoaches(coaches);
+    $q('#acCoaches').innerHTML = coaches.length ? coaches.map(l => `<div class="ac-row"><span>${escH(l.coachName)}</span><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '目前尚未有教練。產生邀請碼傳給教練，他用自己的 Google 帳號登入後輸入，就能看你的數據、幫你排課表。';
     $q('#acStudents').innerHTML = studs.length ? studs.map(l => `<div class="ac-row"><button class="ac-stu" data-stu="${escH(l.id)}">🏃 ${escH(l.studentName || '學生')}</button><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '還沒有學生。';
     document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
@@ -507,6 +508,10 @@ body.ch-open { overflow: hidden; }
 .ac-row span{color:var(--text-primary);font-size:14px}.ac-row .btn{padding:6px 10px;font-size:12px}
 .ac-stu{background:none;border:0;color:var(--text-primary);font-size:15px;font-weight:700;padding:6px 0;text-align:left;flex:1}
 .ac-code{font-family:'Barlow Condensed',monospace;font-size:44px;letter-spacing:6px;text-align:center;font-weight:700;background:var(--surface-2);border-radius:14px;padding:12px;margin:10px 0;user-select:all}
+.coach-line{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;color:var(--text-primary);font-size:14px;cursor:pointer}
+.coach-line .cl-ic{font-size:16px;line-height:1}.coach-line .cl-t{flex:1}.coach-line .cl-t b{font-weight:700}
+.coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
+.coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--accent);font-weight:700}
 #stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:#0a8f1e;color:#fff;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.4)}
 #stuBar button{background:rgba(0,0,0,.25);color:#fff;border:0;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
@@ -542,6 +547,23 @@ function accountButton() {
   top.appendChild(b);
 }
 
+/* ---------- 首頁上方顯示「我的教練」 ---------- */
+let myCoaches = null;
+function setCoaches(list) { myCoaches = list.map(l => l.coachName || '教練'); coachLine(); }
+function coachLine() {
+  const home = $q('#tab-home'); if (!home || myCoaches === null) return;
+  $q('#coachLine')?.remove();
+  if (window.ACCT_STUDENT || $q('#stuBar')) return; // 教練正在看學生時不顯示
+  const has = myCoaches.length;
+  home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line${has ? '' : ' none'}"><span class="cl-ic" aria-hidden="true">${has ? '🧑‍🏫' : '＋'}</span><span class="cl-t">${has ? `我的教練：<b>${myCoaches.map(escH).join('、')}</b>` : '目前尚未有教練'}</span><span class="cl-go">${has ? '管理' : '邀請教練'}</span></button>`);
+  $q('#coachLine').onclick = () => openAccount();
+}
+function hookHomeCoach() {
+  const o = window.renderHome; if (typeof o !== 'function' || o.__c) return;
+  const w = function (...a) { const r = o.apply(this, a); coachLine(); return r; }; w.__c = 1; window.renderHome = w;
+  myLinks('student').then(setCoaches).catch(e => console.warn('讀取教練失敗', e));
+}
+
 /* ---------- 啟動：登入完成並取回雲端資料後，網站才開始載入 ---------- */
 let started = false;
 getRedirectResult(auth).catch(e => showLogin('登入失敗（' + (e.code || e.message) + '）'));
@@ -555,7 +577,7 @@ onAuthStateChanged(auth, async u => {
   accountButton();
   hookCoachWrites();
   window.__acctResolve();
-  hookSettings(); hookPlanDetail(); garminCallback().catch(e => console.warn(e));
+  hookSettings(); hookPlanDetail(); hookHomeCoach(); garminCallback().catch(e => console.warn(e));
   setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
 });
