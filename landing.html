@@ -3,236 +3,230 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111418">
+<meta name="theme-color" content="#ffffff">
 <title>TRI LOG｜三鐵備賽紀錄</title>
-<meta name="description" content="TRI LOG：給三鐵、跑步、自行車選手和教練的訓練平台。月曆課表、完成度、體能疲勞圖、Garmin 自動同步。">
+<meta name="description" content="一個鐵人三項選手做給自己備賽用的訓練紀錄網站：課表月曆、手錶自動同步、體能疲勞圖，免費開放給選手和教練。">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
-:root { --swim: #338ced; --bike: #e76624; --run: #00a888; --ink: #10131a; --ink2: #4b5260; --line: #e4e7ec; --bg: #ffffff; --soft: #f5f6f8;
-  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+:root {
+  --ink: #16181d; --ink2: #5a616c; --mute: #8b919b; --line: #e3e6ea; --paper: #ffffff; --tint: #f3f5f7;
+  --swim: #338ced; --bike: #e76624; --run: #00a888;
+  --sans: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  --num: "Barlow Condensed", "Arial Narrow", sans-serif;
+  font-family: var(--sans);
+}
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--ink); -webkit-text-size-adjust: 100%; }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; cursor: pointer; }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); -webkit-text-size-adjust: 100%; }
+a { color: inherit; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 2.5px solid var(--swim); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
 
-/* 上方列 */
-header { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-.nav { display: flex; align-items: center; gap: 28px; height: 72px; }
-.brand { display: flex; align-items: center; gap: 10px; font-family: "Barlow Condensed", sans-serif; font-weight: 800; font-size: 28px; letter-spacing: .04em; line-height: .9; }
+header { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 5; }
+.bar { display: flex; align-items: center; gap: 24px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--num); font-weight: 700; font-size: 26px; letter-spacing: .03em; white-space: nowrap; }
 .logo { display: inline-flex; gap: 4px; transform: skewX(-18deg); }
-.logo i { width: 7px; height: 26px; border-radius: 2px; }
+.logo i { width: 6px; height: 22px; border-radius: 1.5px; }
 .logo i:nth-child(1) { background: var(--swim); } .logo i:nth-child(2) { background: var(--bike); } .logo i:nth-child(3) { background: var(--run); }
-.links { display: flex; gap: 26px; font-size: 15px; color: var(--ink2); }
-.links a:hover { color: var(--ink); }
-.right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.lang { display: flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
-.lang button { border: 0; background: none; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--ink2); }
-.lang button.on { background: var(--ink); color: #fff; }
-.g-btn { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--line); background: #fff; padding: 9px 16px; border-radius: 999px; font-size: 14px; font-weight: 700; }
-.g-btn:hover { border-color: #c7ccd4; box-shadow: 0 2px 8px rgba(16,19,26,.08); }
-.g-btn svg { width: 18px; height: 18px; }
-.g-btn, .lang button, .brand { white-space: nowrap; }
+.nav { display: flex; gap: 22px; font-size: 15px; }
+.nav a { text-decoration: none; color: var(--ink2); }
+.nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.lang { display: flex; font-size: 14px; }
+.lang button { font: inherit; border: 0; background: none; padding: 4px 8px; color: var(--mute); cursor: pointer; white-space: nowrap; }
+.lang button + button { border-left: 1px solid var(--line); }
+.lang button.on { color: var(--ink); font-weight: 700; }
+.signin { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 8px; font-size: 14px; font-weight: 700; white-space: nowrap; }
+.signin svg { width: 16px; height: 16px; background: #fff; border-radius: 50%; padding: 1px; }
+.signin:hover { background: #000; }
 
-/* 主視覺 */
-.hero { position: relative; overflow: hidden; background: linear-gradient(160deg, #e76624 0%, #d4567a 38%, #6a66e0 72%, #338ced 100%); color: #fff; padding: 96px 0 0; }
-.hero::before, .hero::after { content: ""; position: absolute; border: 1.5px solid rgba(255,255,255,.28); transform: skewX(-22deg); pointer-events: none; }
-.hero::before { width: 240px; height: 420px; right: 4%; top: 120px; }
-.hero::after { width: 160px; height: 300px; right: 18%; top: 260px; border-color: rgba(255,255,255,.18); }
-.stripes { position: absolute; left: -40px; bottom: 120px; display: flex; gap: 14px; transform: skewX(-22deg); opacity: .25; }
-.stripes i { width: 26px; height: 260px; background: #fff; border-radius: 4px; }
-.hero h1 { position: relative; font-size: clamp(40px, 7vw, 84px); line-height: 1.04; margin: 0 auto; text-align: center; font-weight: 900; letter-spacing: -.02em; max-width: 900px; }
-.hero h1 .en { font-family: "Barlow Condensed", sans-serif; letter-spacing: 0; font-weight: 800; }
-.hero p { position: relative; text-align: center; font-size: clamp(16px, 2vw, 21px); line-height: 1.6; margin: 22px auto 0; max-width: 660px; opacity: .95; }
-.cta { position: relative; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; margin-top: 34px; }
-.cta a { background: #10131a; color: #fff; padding: 14px 28px; border-radius: 999px; font-weight: 800; font-size: 16px; }
-.cta a.ghost { background: rgba(255,255,255,.16); border: 1.5px solid rgba(255,255,255,.6); }
-.cta a:hover { transform: translateY(-1px); }
+.hero { padding: 64px 0 0; }
+.hero .wrap { display: grid; grid-template-columns: 1.3fr .7fr; gap: 56px; align-items: end; }
+.hero h1 { font-size: clamp(32px, 4.3vw, 50px); text-wrap: balance; line-height: 1.2; margin: 0; font-weight: 800; letter-spacing: -.01em; }
+.hero .intro { font-size: 18px; line-height: 1.75; color: var(--ink2); margin: 22px 0 0; max-width: 34em; }
+.acts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; }
+.btn { display: inline-block; text-decoration: none; font-weight: 700; font-size: 16px; padding: 13px 22px; border-radius: 8px; }
+.btn.main { background: var(--ink); color: #fff; } .btn.main:hover { background: #000; }
+.btn.line { border: 1.5px solid var(--ink); } .btn.line:hover { background: var(--tint); }
+.works { margin: 26px 0 64px; font-size: 14px; color: var(--mute); line-height: 1.7; }
+.works b { color: var(--ink2); font-weight: 600; }
+.phone { justify-self: center; width: min(320px, 100%); border-radius: 34px 34px 0 0; border: 10px solid var(--ink); border-bottom: 0; overflow: hidden; height: 560px; box-shadow: 0 30px 60px -30px rgba(22,24,29,.35); }
 
-/* 產品畫面（示意，假資料） */
-.shot { align-items: start; position: relative; margin: 64px auto 0; max-width: 1000px; background: #fff; color: var(--ink); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 60px rgba(16,19,26,.25); padding: 22px 22px 0; display: grid; grid-template-columns: 1.6fr 1fr; gap: 18px; }
-.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-.cal .h { font-size: 11px; color: #8a909b; text-align: center; padding-bottom: 2px; }
-.cal .d { background: var(--soft); border-radius: 8px; min-height: 92px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
-.cal .d b { font-size: 11px; color: #8a909b; }
-.cal .d.today { outline: 2px solid var(--bike); }
-.t { background: #fff; border-radius: 5px; padding: 4px 6px; box-shadow: inset 3px 0 0 var(--c); position: relative; font-size: 11px; font-weight: 700; line-height: 1.3; }
-.t small { display: block; font-weight: 500; color: #8a909b; font-size: 10px; }
-.t::after { content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 4px; border-radius: 0 5px 5px 0; background: var(--k, transparent); }
-.side { display: flex; flex-direction: column; gap: 12px; padding-bottom: 22px; }
-.card { background: var(--soft); border-radius: 14px; padding: 14px; }
-.card .k { font-size: 12px; color: #8a909b; }
-.card .v { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
-.card .v small { font-size: 13px; color: #8a909b; font-weight: 600; }
-.stat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.pmc { height: 110px; width: 100%; display: block; }
+.course { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--tint); }
+.course .wrap { padding-top: 22px; padding-bottom: 22px; }
+.track { display: flex; height: 10px; border-radius: 5px; overflow: hidden; }
+.track i { display: block; height: 100%; }
+.legs { display: flex; margin-top: 10px; font-size: 14px; color: var(--ink2); }
+.legs span b { font-family: var(--num); font-size: 22px; color: var(--ink); margin-right: 4px; letter-spacing: .02em; }
+.legs .s { width: 1.68%; white-space: nowrap; } .legs .b { width: 79.65%; padding-left: 70px; } .legs .r { width: 18.67%; white-space: nowrap; }
+.course p { margin: 12px 0 0; font-size: 13px; color: var(--mute); }
 
-/* 區塊 */
-section { padding: 88px 0; }
-.eyebrow { font-size: 13px; font-weight: 800; letter-spacing: .14em; color: var(--bike); text-transform: uppercase; }
-h2 { font-size: clamp(28px, 4vw, 44px); margin: 10px 0 14px; letter-spacing: -.01em; line-height: 1.15; }
-.lead { color: var(--ink2); font-size: 18px; line-height: 1.7; max-width: 680px; margin: 0; }
-.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 40px; }
-.feat { border: 1px solid var(--line); border-radius: 18px; padding: 24px; background: #fff; }
-.feat .ic { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--soft); margin-bottom: 14px; }
-.feat h3 { margin: 0 0 8px; font-size: 18px; }
-.feat p { margin: 0; color: var(--ink2); line-height: 1.65; font-size: 15px; }
-.alt { background: var(--soft); }
-.two { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
-.steps { display: grid; gap: 14px; margin-top: 28px; }
-.step { display: flex; gap: 14px; align-items: flex-start; }
-.step b { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-family: "Barlow Condensed", sans-serif; font-size: 18px; }
-.step div { line-height: 1.6; color: var(--ink2); } .step div strong { color: var(--ink); display: block; }
-.lock { background: #10131a; color: #fff; border-radius: 22px; padding: 30px; }
-.lock ul { margin: 14px 0 0; padding-left: 20px; line-height: 1.9; color: #c9ced8; }
-.band { background: linear-gradient(120deg, #e76624, #6a66e0 60%, #338ced); color: #fff; text-align: center; border-radius: 26px; padding: 56px 24px; }
-.band h2 { margin-top: 0; }
-.band .cta { margin-top: 24px; }
-footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: #8a909b; font-size: 13px; }
-footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
-footer a:hover { color: var(--ink); }
+.row { padding: 84px 0; border-bottom: 1px solid var(--line); }
+.row .wrap { display: grid; grid-template-columns: .9fr 1.1fr; gap: 64px; align-items: center; }
+.row.flip .wrap { grid-template-columns: 1.1fr .9fr; }
+.row.flip .txt { order: 2; }
+.row h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.3; margin: 0 0 16px; }
+.row p { font-size: 17px; line-height: 1.8; color: var(--ink2); margin: 0 0 14px; max-width: 32em; }
+.row ul { margin: 18px 0 0; padding: 0; list-style: none; font-size: 15.5px; line-height: 1.7; color: var(--ink2); }
+.row li { padding: 9px 0; border-top: 1px solid var(--line); }
+.row li b { color: var(--ink); font-weight: 700; margin-right: 8px; }
+.shot { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 20px 40px -28px rgba(22,24,29,.3); }
+.shot.tall { max-width: 340px; justify-self: center; max-height: 620px; }
+.cap { font-size: 13px; color: var(--mute); margin-top: 10px; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 16px; font-size: 14px; color: var(--ink2); }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; background: var(--c); }
+
+.maker { padding: 84px 0; background: var(--tint); }
+.maker .wrap { max-width: 760px; }
+.maker h2 { font-size: 28px; margin: 0 0 18px; }
+.maker p { font-size: 17px; line-height: 1.9; color: var(--ink2); margin: 0 0 14px; }
+.maker .sign { color: var(--ink); font-weight: 700; }
+.facts { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 30px; border-top: 2px solid var(--ink); }
+.facts div { padding: 14px 14px 0 0; font-size: 14px; color: var(--ink2); line-height: 1.6; }
+.facts b { display: block; font-family: var(--num); font-size: 30px; color: var(--ink); letter-spacing: .02em; line-height: 1.1; }
+
+.safe { padding: 84px 0; border-bottom: 1px solid var(--line); }
+.safe .wrap { display: grid; grid-template-columns: .9fr 1.1fr; gap: 64px; }
+.safe h2 { font-size: clamp(26px, 3.4vw, 36px); line-height: 1.3; margin: 0; }
+.safe dl { margin: 0; }
+.safe dt { font-weight: 700; font-size: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.safe dd { margin: 6px 0 18px; color: var(--ink2); line-height: 1.75; font-size: 15.5px; }
+
+.end { padding: 80px 0; }
+.end .wrap { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.end h2 { font-size: clamp(24px, 3vw, 32px); margin: 0; }
+footer { border-top: 1px solid var(--line); padding: 26px 0 40px; font-size: 13px; color: var(--mute); line-height: 1.8; }
+footer .wrap { display: flex; gap: 20px; flex-wrap: wrap; }
+footer a { color: var(--ink2); }
 
 [data-l] { display: none; } html[lang="zh-Hant"] [data-l="zh"], html[lang="en"] [data-l="en"] { display: revert; }
 
 @media (max-width: 900px) {
-  .links { display: none; }
-  .shot { grid-template-columns: 1fr; }
-  .side { display: none; }
-  .grid { grid-template-columns: 1fr; }
-  .two { grid-template-columns: 1fr; gap: 28px; }
+  .nav { display: none; }
+  .hero .wrap, .row .wrap, .row.flip .wrap, .safe .wrap { grid-template-columns: 1fr; gap: 36px; }
+  .row.flip .txt { order: 0; }
+  .phone { height: 460px; }
+  .legs .b { padding-left: 44px; }
 }
 @media (max-width: 560px) {
-  .wrap { padding: 0 16px; }
-  .nav { height: 62px; gap: 12px; }
-  .brand { font-size: 22px; } .brand .sub { display: none; }
-  .lang button { padding: 5px 9px; }
-  .g-btn { padding: 8px 12px; }
-  .g-btn .long { display: none; }
-  .hero { padding-top: 64px; }
-  .cal .d { min-height: 70px; padding: 4px; }
-  .t { font-size: 9.5px; padding: 3px 4px; } .t small { display: none; }
-  section { padding: 64px 0; }
+  .wrap { padding: 0 18px; }
+  .bar { height: 58px; gap: 10px; }
+  .brand { font-size: 22px; }
+  .signin .long { display: none; }
+  .lang button { padding: 4px 6px; }
+  .hero { padding-top: 40px; }
+  .row, .maker, .safe { padding: 60px 0; }
+  .legs { font-size: 12px; } .legs span b { font-size: 18px; } .legs .b { padding-left: 38px; }
+  .facts { grid-template-columns: 1fr; } .facts div { padding: 12px 0; border-bottom: 1px solid var(--line); }
 }
 </style>
 </head>
 <body>
-<header><div class="wrap nav">
-  <a class="brand" href="/"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><span>TRI LOG</span></a>
-  <nav class="links">
-    <a href="#features"><span data-l="zh">功能</span><span data-l="en">Features</span></a>
-    <a href="#coach"><span data-l="zh">給教練</span><span data-l="en">For Coaches</span></a>
-    <a href="#privacy"><span data-l="zh">資料安全</span><span data-l="en">Privacy</span></a>
+<header><div class="wrap bar">
+  <a class="brand" href="/" aria-label="TRI LOG"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>TRI LOG</a>
+  <nav class="nav">
+    <a href="#plan"><span data-l="zh">課表</span><span data-l="en">Plans</span></a>
+    <a href="#fitness"><span data-l="zh">體能分析</span><span data-l="en">Fitness</span></a>
+    <a href="#coach"><span data-l="zh">給教練</span><span data-l="en">Coaches</span></a>
+    <a href="#maker"><span data-l="zh">關於</span><span data-l="en">About</span></a>
   </nav>
   <div class="right">
-    <div class="lang" role="group" aria-label="Language"><button data-lang="zh-Hant">中文</button><button data-lang="en">EN</button></div>
-    <a class="g-btn" href="/beta/"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-l="zh"><span class="long">用 Google </span>登入</span><span data-l="en">Sign in<span class="long"> with Google</span></span></a>
+    <div class="lang" role="group" aria-label="語言 Language"><button data-lang="zh-Hant">中文</button><button data-lang="en">English</button></div>
+    <a class="signin" href="/beta/"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-l="zh"><span class="long">用 Google </span>登入</span><span data-l="en">Sign in<span class="long"> with Google</span></span></a>
   </div>
 </div></header>
 
-<div class="hero">
-  <div class="stripes" aria-hidden="true"><i></i><i></i><i></i></div>
-  <div class="wrap">
-    <h1><span data-l="zh">你的備賽，<br>一個地方全部搞定。</span><span data-l="en" class="en">Your whole race prep.<br>One place.</span></h1>
-    <p><span data-l="zh">給三鐵、跑步、自行車選手和教練。課表、手錶紀錄、體能與恢復，自動整理成看得懂的畫面。</span><span data-l="en">Built for triathletes, runners, cyclists and their coaches. Plans, watch data, fitness and recovery — organized automatically.</span></p>
-    <div class="cta">
-      <a href="/beta/"><span data-l="zh">運動員開始使用</span><span data-l="en">Athlete sign up</span></a>
-      <a class="ghost" href="#coach"><span data-l="zh">我是教練</span><span data-l="en">For coaches</span></a>
+<main>
+<section class="hero"><div class="wrap">
+  <div>
+    <h1><span data-l="zh">我備賽 226 用的訓練紀錄本，現在你也可以用。</span><span data-l="en">The training log I built for my own Ironman prep. Now you can use it too.</span></h1>
+    <p class="intro"><span data-l="zh">教練在 LINE 傳課表、手錶記錄訓練、睡眠和 HRV 又在另一個 App。我把它們放在同一個地方：每天打開就知道今天練什麼、上週練得怎樣、離比賽還差多少。</span><span data-l="en">My coach sent plans over chat, my watch logged the sessions, and sleep and HRV lived in yet another app. So I put it all in one place: open it and you see today's session, how last week went and how far you are from race day.</span></p>
+    <div class="acts">
+      <a class="btn main" href="/beta/"><span data-l="zh">用 Google 帳號開始</span><span data-l="en">Start with Google</span></a>
+      <a class="btn line" href="#coach"><span data-l="zh">我是教練</span><span data-l="en">I'm a coach</span></a>
     </div>
-
-    <div class="shot" aria-label="畫面示意">
-      <div>
-        <div class="cal">
-          <div class="h"><span data-l="zh">一</span><span data-l="en">Mon</span></div><div class="h"><span data-l="zh">二</span><span data-l="en">Tue</span></div><div class="h"><span data-l="zh">三</span><span data-l="en">Wed</span></div><div class="h"><span data-l="zh">四</span><span data-l="en">Thu</span></div><div class="h"><span data-l="zh">五</span><span data-l="en">Fri</span></div><div class="h"><span data-l="zh">六</span><span data-l="en">Sat</span></div><div class="h"><span data-l="zh">日</span><span data-l="en">Sun</span></div>
-          <div class="d"><b>5</b><div class="t" style="--c:var(--swim);--k:#0aac23">CSS 10×100<small>58 · 52</small></div></div>
-          <div class="d"><b>6</b><div class="t" style="--c:var(--bike);--k:#0aac23"><span data-l="zh">挪威 4×4</span><span data-l="en">Norwegian 4×4</span><small>1:05 · 70</small></div></div>
-          <div class="d"><b>7</b><div class="t" style="--c:var(--run);--k:#e0b400"><span data-l="zh">節奏跑</span><span data-l="en">Tempo run</span><small>0:42 · 48</small></div></div>
-          <div class="d"><b>8</b></div>
-          <div class="d today"><b>9</b><div class="t" style="--c:var(--bike)"><span data-l="zh">甜蜜點 3×15</span><span data-l="en">Sweet spot 3×15</span><small>1:20 · <span data-l="zh">預估</span><span data-l="en">est.</span> 88</small></div></div>
-          <div class="d"><b>10</b><div class="t" style="--c:var(--run)"><span data-l="zh">輕鬆跑 Z2</span><span data-l="en">Easy run Z2</span><small>0:50 · <span data-l="zh">預估</span><span data-l="en">est.</span> 39</small></div></div>
-          <div class="d"><b>11</b><div class="t" style="--c:var(--bike)"><span data-l="zh">外騎長騎</span><span data-l="en">Long ride</span><small>4:00 · <span data-l="zh">預估</span><span data-l="en">est.</span> 210</small></div></div><div class="d"><b>12</b><div class="t" style="--c:#7a7f88"><span data-l="zh">休息</span><span data-l="en">Rest</span></div></div><div class="d"><b>13</b><div class="t" style="--c:var(--swim)"><span data-l="zh">開放水域</span><span data-l="en">Open water</span><small>0:45</small></div></div><div class="d"><b>14</b><div class="t" style="--c:var(--bike)"><span data-l="zh">閾值 2×20</span><span data-l="en">Threshold 2×20</span><small>1:15</small></div></div><div class="d"><b>15</b><div class="t" style="--c:var(--run)"><span data-l="zh">間歇 6×3</span><span data-l="en">Intervals 6×3</span><small>0:55</small></div></div><div class="d"><b>16</b></div><div class="d"><b>17</b><div class="t" style="--c:var(--bike)"><span data-l="zh">騎跑轉換</span><span data-l="en">Brick</span><small>2:30</small></div></div><div class="d"><b>18</b><div class="t" style="--c:var(--run)"><span data-l="zh">長距離跑</span><span data-l="en">Long run</span><small>1:40</small></div></div>
-        </div>
-      </div>
-      <div class="side">
-        <div class="stat">
-          <div class="card"><div class="k">CTL</div><div class="v">58</div></div>
-          <div class="card"><div class="k">ATL</div><div class="v">64</div></div>
-          <div class="card"><div class="k">TSB</div><div class="v">−6</div></div>
-        </div>
-        <div class="card"><div class="k"><span data-l="zh">體能 · 疲勞 · 狀態</span><span data-l="en">Fitness · Fatigue · Form</span></div>
-          <svg class="pmc" viewBox="0 0 300 110" preserveAspectRatio="none" aria-hidden="true">
-            <defs><linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#338ced" stop-opacity=".35"/><stop offset="1" stop-color="#338ced" stop-opacity="0"/></linearGradient></defs>
-            <path d="M0 80 C40 74 70 70 100 62 S160 50 200 44 S260 38 300 34 L300 110 L0 110Z" fill="url(#g)"/>
-            <path d="M0 80 C40 74 70 70 100 62 S160 50 200 44 S260 38 300 34" fill="none" stroke="#338ced" stroke-width="3"/>
-            <path d="M0 70 C30 50 50 84 80 58 S130 30 160 52 S220 24 250 40 S290 30 300 28" fill="none" stroke="#d6457e" stroke-width="2"/>
-            <path d="M0 92 C40 96 70 86 100 90 S160 98 200 88 S260 94 300 90" fill="none" stroke="#d28e05" stroke-width="2"/>
-          </svg></div>
-        <div class="card"><div class="k"><span data-l="zh">本週</span><span data-l="en">This week</span></div><div class="v">7:42<small> / 9:30</small></div></div>
-      </div>
-    </div>
+    <p class="works"><span data-l="zh"><b>免費。</b>支援 Garmin 自動同步，COROS、Polar、Apple Watch 可上傳手錶檔案。</span><span data-l="en"><b>Free.</b> Garmin syncs automatically; COROS, Polar and Apple Watch work with file upload.</span></p>
   </div>
-</div>
-
-<section id="features"><div class="wrap">
-  <div class="eyebrow"><span data-l="zh">功能</span><span data-l="en">Features</span></div>
-  <h2><span data-l="zh">練什麼、練得怎樣，一眼看懂</span><span data-l="en">See what to train and how it went</span></h2>
-  <p class="lead"><span data-l="zh">戴著手錶練完，紀錄就自動整理好。每堂課都會跟課表比對，體能和恢復有清楚的圖。</span><span data-l="en">Train with your watch and everything is organized for you. Every session is compared with the plan, with clear charts for fitness and recovery.</span></p>
-  <div class="grid">
-    <div class="feat"><div class="ic">🗓️</div><h3><span data-l="zh">月曆課表</span><span data-l="en">Training calendar</span></h3><p><span data-l="zh">週曆、月曆一格一天，右邊是每週時數與 TSS 合計。貼上 LINE 課表就自動建立。</span><span data-l="en">Week and month views with weekly hours and TSS totals. Paste a plan from chat and it's created for you.</span></p></div>
-    <div class="feat"><div class="ic">✅</div><h3><span data-l="zh">完成度顏色</span><span data-l="en">Compliance colors</span></h3><p><span data-l="zh">練完自動比對課表：綠色照課表、黃色差一點、紅色沒完成。</span><span data-l="en">Workouts are matched to the plan automatically: green on target, yellow close, red missed.</span></p></div>
-    <div class="feat"><div class="ic">📈</div><h3><span data-l="zh">體能／疲勞／狀態</span><span data-l="en">Fitness, fatigue, form</span></h3><p><span data-l="zh">CTL、ATL、TSB 大圖，還能照接下來的課表往後推估，免費。</span><span data-l="en">CTL, ATL and TSB charts with a projection from your upcoming plan — free.</span></p></div>
-    <div class="feat"><div class="ic">⌚</div><h3><span data-l="zh">手錶同步</span><span data-l="en">Watch sync</span></h3><p><span data-l="zh">Garmin 自動同步；COROS、Polar、Apple Watch 可上傳 FIT 檔分析功率、配速、路線。</span><span data-l="en">Garmin sync, plus FIT upload for COROS, Polar and Apple Watch — power, pace and route analysis.</span></p></div>
-    <div class="feat"><div class="ic">🩺</div><h3><span data-l="zh">恢復與受傷風險</span><span data-l="en">Recovery & injury risk</span></h3><p><span data-l="zh">HRV、睡眠、安靜心率，加上練完打分；負荷上升太快會提醒你。</span><span data-l="en">HRV, sleep and resting HR plus post-workout ratings, with alerts when load ramps too fast.</span></p></div>
-    <div class="feat"><div class="ic">🌦️</div><h3><span data-l="zh">天氣與分享</span><span data-l="en">Weather & sharing</span></h3><p><span data-l="zh">每堂課的天氣提醒，練完一鍵做出透明背景的分享貼圖。</span><span data-l="en">Weather tips for each session and one-tap transparent share stickers.</span></p></div>
-  </div>
+  <div class="phone"><img src="img/app-home.jpg" width="780" height="1688" alt="TRI LOG 總覽畫面：比賽倒數、今日恢復、今日課表"></div>
 </div></section>
 
-<section id="coach" class="alt"><div class="wrap two">
-  <div>
-    <div class="eyebrow"><span data-l="zh">給教練</span><span data-l="en">For coaches</span></div>
-    <h2><span data-l="zh">所有學生，一頁看完</span><span data-l="en">All your athletes on one page</span></h2>
-    <p class="lead"><span data-l="zh">本週完成度、最近一次訓練、下一堂課、體能狀態，一個學生一張卡。點進去就能排課表，學生馬上看得到。</span><span data-l="en">Weekly compliance, latest session, next workout and form — one card per athlete. Tap in to plan, and they see it instantly.</span></p>
-    <div class="steps">
-      <div class="step"><b>1</b><div><strong><span data-l="zh">學生產生邀請碼</span><span data-l="en">Athlete creates an invite code</span></strong><span data-l="zh">7 天內有效，傳給教練就好。</span><span data-l="en">Valid for 7 days — just send it to the coach.</span></div></div>
-      <div class="step"><b>2</b><div><strong><span data-l="zh">教練用 Google 登入輸入</span><span data-l="en">Coach signs in with Google and enters it</span></strong><span data-l="zh">不用另外申請帳號。</span><span data-l="en">No separate account needed.</span></div></div>
-      <div class="step"><b>3</b><div><strong><span data-l="zh">開始排課表</span><span data-l="en">Start planning</span></strong><span data-l="zh">學生可以隨時移除教練。</span><span data-l="en">Athletes can remove a coach at any time.</span></div></div>
-    </div>
-  </div>
-  <div class="card" style="background:#fff;border:1px solid var(--line);padding:20px">
-    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span style="width:38px;height:38px;border-radius:50%;background:var(--soft);display:grid;place-items:center;font-weight:800">A</span><b style="font-size:17px"><span data-l="zh">示範學生</span><span data-l="en">Sample athlete</span></b><span style="margin-left:auto;font-size:12px;font-weight:700;color:#0aac23;background:var(--soft);padding:3px 9px;border-radius:999px"><span data-l="zh">狀態正常</span><span data-l="en">On track</span></span></div>
-    <div style="display:flex;align-items:center;gap:10px;font-size:13px"><span class="k" style="color:#8a909b"><span data-l="zh">本週完成</span><span data-l="en">This week</span></span><span style="flex:1;height:8px;border-radius:4px;background:var(--soft);display:flex;overflow:hidden"><i style="width:60%;background:#0aac23"></i><i style="width:20%;background:#e0b400"></i></span><b>4/5</b></div>
-  </div>
-</div></section>
+<div class="course"><div class="wrap">
+  <div class="track" aria-hidden="true"><i style="width:1.68%;background:var(--swim)"></i><i style="width:79.65%;background:var(--bike)"></i><i style="width:18.67%;background:var(--run)"></i></div>
+  <div class="legs"><span class="s"><b>3.8</b><span data-l="zh">公里游</span><span data-l="en">km swim</span></span><span class="b"><b>180</b><span data-l="zh">公里騎</span><span data-l="en">km bike</span></span><span class="r"><b>42.2</b><span data-l="zh">公里跑</span><span data-l="en">km run</span></span></div>
+  <p><span data-l="zh">一場 226 的三段距離，照實際比例畫。游泳只有那一小段藍色。</span><span data-l="en">The three legs of a full-distance race, drawn to scale. The swim is that thin blue sliver.</span></p>
+</div></div>
 
-<section id="privacy"><div class="wrap two">
-  <div>
-    <div class="eyebrow"><span data-l="zh">資料安全</span><span data-l="en">Privacy</span></div>
-    <h2><span data-l="zh">你的資料，只有你和你的教練看得到</span><span data-l="en">Only you and your coach can see your data</span></h2>
-    <p class="lead"><span data-l="zh">不賣資料、不放廣告。隨時可以刪除帳號和所有紀錄。</span><span data-l="en">No ads, no data sales. Delete your account and data any time.</span></p>
-  </div>
-  <div class="lock">
-    <b style="font-size:18px">🔒 <span data-l="zh">怎麼保護</span><span data-l="en">How it's protected</span></b>
+<section class="row" id="plan"><div class="wrap">
+  <div class="txt">
+    <h2><span data-l="zh">課表跟實際訓練，放在同一格</span><span data-l="en">Your plan and what you actually did, in the same square</span></h2>
+    <p><span data-l="zh">教練的課表直接從 LINE 複製貼上就建好。練完手錶同步，網站自己比對時間，用顏色告訴你有沒有照課表。</span><span data-l="en">Paste your coach's plan straight from chat. After your watch syncs, each session is compared with the plan and colored by how close you got.</span></p>
+    <div class="legend"><span style="--c:#0aac23"><span data-l="zh">照課表</span><span data-l="en">On plan</span></span><span style="--c:#e0b400"><span data-l="zh">差一點</span><span data-l="en">Close</span></span><span style="--c:#eb6263"><span data-l="zh">沒練到</span><span data-l="en">Missed</span></span><span style="--c:#8a9099"><span data-l="zh">還沒到</span><span data-l="en">Upcoming</span></span></div>
     <ul>
-      <li><span data-l="zh">用 Google 登入，每個人只能讀寫自己的資料</span><span data-l="en">Google sign-in; everyone can only read and write their own data</span></li>
-      <li><span data-l="zh">教練只看得到邀請他的學生，只能改課表</span><span data-l="en">Coaches see only athletes who invited them, and can only edit plans</span></li>
-      <li><span data-l="zh">Garmin 金鑰只有本人讀得到，教練也看不到</span><span data-l="en">Your Garmin key is readable by you alone — not even your coach</span></li>
-      <li><span data-l="zh">全程 HTTPS 加密</span><span data-l="en">HTTPS everywhere</span></li>
+      <li><b><span data-l="zh">週合計</span><span data-l="en">Weekly totals</span></b><span data-l="zh">時數、TSS、游騎跑距離，計畫和實際並排。</span><span data-l="en">Hours, TSS and distance per sport, planned next to actual.</span></li>
+      <li><b><span data-l="zh">天氣</span><span data-l="en">Weather</span></b><span data-l="zh">練習時段會下雨或風大，前一天就提醒。</span><span data-l="en">Rain or strong wind at your training time? You'll know the day before.</span></li>
+      <li><b><span data-l="zh">外騎路線</span><span data-l="en">Ride routes</span></b><span data-l="zh">選一條騎過的路線當參考，地圖照功率上色。</span><span data-l="en">Attach a route you've ridden before; the map is colored by power.</span></li>
     </ul>
   </div>
+  <div><div class="shot"><img src="img/app-month.jpg" width="1600" height="1159" alt="月曆課表畫面，右側是每週合計" loading="lazy"></div>
+    <p class="cap"><span data-l="zh">電腦版月曆。畫面是示範數據。</span><span data-l="en">Month view on desktop. Demo data.</span></p></div>
 </div></section>
 
-<section style="padding-top:0"><div class="wrap"><div class="band">
-  <h2><span data-l="zh">今天就開始記錄你的備賽</span><span data-l="en">Start logging your race prep today</span></h2>
-  <p style="margin:0;opacity:.92"><span data-l="zh">免費使用，用 Google 帳號 10 秒登入。</span><span data-l="en">Free. Sign in with Google in seconds.</span></p>
-  <div class="cta"><a href="/beta/"><span data-l="zh">用 Google 登入</span><span data-l="en">Sign in with Google</span></a></div>
-</div></div></section>
+<section class="row flip" id="fitness"><div class="wrap">
+  <div class="txt">
+    <h2><span data-l="zh">看得懂的體能圖</span><span data-l="en">A fitness chart you can actually read</span></h2>
+    <p><span data-l="zh">藍色是累積的底子，粉紅是最近一週的疲勞，黃色是兩者相減的狀態。虛線是照接下來的課表往後推兩週，看比賽那天會不會剛好最新鮮。</span><span data-l="en">Blue is the fitness you've built, pink is this week's fatigue, yellow is the difference. The dashed part projects two weeks ahead from your plan, so you can see if you'll be fresh on race day.</span></p>
+    <p><span data-l="zh">跑步動態、同心率下的功率和配速、游泳 SWOLF，一項一張圖，大數字直接寫出來。</span><span data-l="en">Running dynamics, power and pace at the same heart rate, swim SWOLF: one chart each, with the number written out.</span></p>
+  </div>
+  <div class="shot tall"><img src="img/app-pmc.jpg" width="780" height="1918" alt="體能、疲勞、狀態圖" loading="lazy"></div>
+</div></section>
+
+<section class="row" id="coach"><div class="wrap">
+  <div class="txt">
+    <h2><span data-l="zh">教練不用另外裝 App</span><span data-l="en">Coaches don't need another app</span></h2>
+    <p><span data-l="zh">學生在網站上產生一組邀請碼傳給教練，教練用自己的 Google 帳號登入、輸入，就看得到學生的紀錄，也能直接幫他排課表。</span><span data-l="en">The athlete creates an invite code and sends it over. The coach signs in with their own Google account, enters it, and can see the athlete's training and edit the plan.</span></p>
+    <p><span data-l="zh">有好幾個學生的教練，登入第一頁就是學生清單：誰這週練了幾堂、誰三天沒練、誰下一堂還沒排。</span><span data-l="en">Coaches with several athletes land on a list first: who's done how many sessions this week, who hasn't trained in three days, whose next session isn't planned yet.</span></p>
+    <p><span data-l="zh">邀請碼 7 天後失效，學生隨時可以把教練移除。</span><span data-l="en">Codes expire after 7 days, and athletes can remove a coach at any time.</span></p>
+  </div>
+  <div class="shot tall"><img src="img/app-plan.jpg" width="780" height="1688" alt="本週課表與完成度" loading="lazy"></div>
+</div></section>
+
+<section class="maker" id="maker"><div class="wrap">
+  <h2><span data-l="zh">做這個網站的人</span><span data-l="en">Who made this</span></h2>
+  <p><span data-l="zh">我是小劉，在台北，以前練柔道，2025 年開始玩長距離鐵人三項。現在在準備 2027 年 4 月台東的 Challenge Taiwan 226，目標 12 小時內完賽，長期目標是 2030 年拿到 Kona 世界錦標賽資格。</span><span data-l="en">I'm Liu, based in Taipei. I did judo for years and started long-distance triathlon in 2025. Right now I'm preparing for Challenge Taiwan 226 in Taitung in April 2027, aiming to finish under 12 hours. The long-term goal is a Kona slot by 2030.</span></p>
+  <p><span data-l="zh">這個網站一開始只是做給自己和教練看的。朋友看了也想用，所以加上 Google 登入，讓每個人的資料分開存。沒有廣告，也不會賣資料。有問題或想要的功能，寫信給我。</span><span data-l="en">It started as something just for me and my coach. Friends wanted to use it too, so I added Google sign-in and kept everyone's data separate. No ads, and your data is never sold. Questions or feature ideas? Email me.</span></p>
+  <p class="sign"><span data-l="zh">小劉（劉學康）</span><span data-l="en">Hsueh-Kang Liu</span></p>
+  <div class="facts">
+    <div><b>2027.04.24</b>Challenge Taiwan 226</div>
+    <div><b>Sub-12</b><span data-l="zh">這次的目標</span><span data-l="en">This year's goal</span></div>
+    <div><b>Kona 2030</b><span data-l="zh">長期目標</span><span data-l="en">The long-term one</span></div>
+  </div>
+</div></section>
+
+<section class="safe" id="privacy"><div class="wrap">
+  <h2><span data-l="zh">你的紀錄只有你和你的教練看得到</span><span data-l="en">Only you and your coach can see your training</span></h2>
+  <dl>
+    <dt><span data-l="zh">每個人的資料分開存</span><span data-l="en">Separate data for everyone</span></dt>
+    <dd><span data-l="zh">用 Google 登入，資料庫規定每個帳號只能讀寫自己的資料。</span><span data-l="en">You sign in with Google, and the database only lets each account read and write its own data.</span></dd>
+    <dt><span data-l="zh">教練只看得到邀請他的學生</span><span data-l="en">Coaches only see athletes who invited them</span></dt>
+    <dd><span data-l="zh">教練能看紀錄、能改課表，不能改你的設定。</span><span data-l="en">They can view your training and edit your plan, but not your settings.</span></dd>
+    <dt><span data-l="zh">Garmin 金鑰只有你自己讀得到</span><span data-l="en">Your Garmin key stays yours</span></dt>
+    <dd><span data-l="zh">連教練也看不到。登出時會從手機上清掉。</span><span data-l="en">Not even your coach can read it. Signing out clears it from your phone.</span></dd>
+  </dl>
+</div></section>
+
+<section class="end"><div class="wrap">
+  <h2><span data-l="zh">下一堂課，從這裡開始記</span><span data-l="en">Log your next session here</span></h2>
+  <a class="btn main" href="/beta/"><span data-l="zh">用 Google 帳號開始</span><span data-l="en">Start with Google</span></a>
+</div></section>
+</main>
 
 <footer><div class="wrap">
-  <span>© 2026 TRI LOG · <span data-l="zh">巧巧的有限公司</span><span data-l="en">Qiao Qiao Co., Ltd.</span></span>
-  <a href="/privacy.html"><span data-l="zh">隱私權政策</span><span data-l="en">Privacy Policy</span></a>
-  <span style="margin-left:auto"><span data-l="zh">畫面中的資料為示意</span><span data-l="en">Data shown is illustrative</span></span>
+  <span><span data-l="zh">巧巧的有限公司</span><span data-l="en">Qiao Qiao Co., Ltd.</span></span>
+  <span><span data-l="zh">聯絡：</span><span data-l="en">Contact: </span><a href="mailto:ken860705@gmail.com">ken860705@gmail.com</a></span>
+  <a href="/privacy.html"><span data-l="zh">隱私權政策</span><span data-l="en">Privacy policy</span></a>
 </div></footer>
 
 <script>
@@ -242,8 +236,8 @@ footer a:hover { color: var(--ink); }
   var lang = saved || (/^zh/i.test(navigator.language || '') ? 'zh-Hant' : 'en');
   function set(l) {
     document.documentElement.lang = l;
-    document.title = l === 'en' ? 'TRI LOG — Triathlon training log' : 'TRI LOG｜三鐵備賽紀錄';
-    document.querySelectorAll('[data-lang]').forEach(function (b) { b.classList.toggle('on', b.dataset.lang === l); });
+    document.title = l === 'en' ? 'TRI LOG | Triathlon training log' : 'TRI LOG｜三鐵備賽紀錄';
+    document.querySelectorAll('[data-lang]').forEach(function (b) { var on = b.dataset.lang === l; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
     try { localStorage.setItem(KEY, l); } catch (e) {}
   }
   document.querySelectorAll('[data-lang]').forEach(function (b) { b.onclick = function () { set(b.dataset.lang); }; });
