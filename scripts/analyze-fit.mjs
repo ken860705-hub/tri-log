@@ -2,7 +2,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
-export const ANALYSIS_V = 5;
+export const ANALYSIS_V = 6;
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -18,7 +18,8 @@ export function decodeZip(buf) {
 // 把紀錄整理成「每秒一筆、只留移動中的秒數」
 function perSecond(recs) {
   const rows = recs.filter(r => r.timestamp).map(r => ({ t: Math.round(ts(r.timestamp)), hr: r.heartRate ?? null, p: r.power ?? null, cad: r.cadence ?? null,
-    v: r.enhancedSpeed ?? r.speed ?? null, d: r.distance ?? null, alt: r.enhancedAltitude ?? r.altitude ?? null }));
+    v: r.enhancedSpeed ?? r.speed ?? null, d: r.distance ?? null, alt: r.enhancedAltitude ?? r.altitude ?? null,
+    lat: r.positionLat != null ? r.positionLat * 180 / 2 ** 31 : null, lon: r.positionLong != null ? r.positionLong * 180 / 2 ** 31 : null }));
   rows.sort((a, b) => a.t - b.t);
   const out = [];
   for (let i = 0; i < rows.length; i++) {
@@ -30,6 +31,24 @@ function perSecond(recs) {
   return out;
 }
 const series = (arr, n = 15) => { const o = []; for (let i = 0; i < arr.length; i += n) { const c = arr.slice(i, i + n); o.push(Math.round(c.reduce((a, b) => a + b, 0) / c.length)); } return o; }; // 每 15 秒平均，畫課表比對圖用
+// 路線：GPS 點精簡到約 400 點，用 Google polyline 編碼；每點附上功率（W）或速度（cm/s）讓地圖上色
+function encPoly(pts) {
+  let out = '', pl = 0, pn = 0;
+  const enc = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ''; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };
+  for (const [la, lo] of pts) { const a = Math.round(la * 1e5), b = Math.round(lo * 1e5); out += enc(a - pl) + enc(b - pn); pl = a; pn = b; }
+  return out;
+}
+function route(rows) {
+  const g = rows.filter((r, i) => r.lat != null && r.lon != null && Math.abs(r.lat) > 0.01 && (i === 0 || rows[i - 1] !== r));
+  if (g.length < 60) return null;
+  const step = Math.max(1, Math.ceil(g.length / 400)), pts = [], val = [], hasP = g.some(r => (r.p ?? 0) > 0);
+  for (let i = 0; i < g.length; i += step) {
+    const c = g.slice(i, i + step); pts.push([c[0].lat, c[0].lon]);
+    const xs = c.map(r => hasP ? r.p : r.v).filter(x => x != null);
+    val.push(xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * (hasP ? 1 : 100)) : 0);
+  }
+  return { e: encPoly(pts), c: val, k: hasP ? 'p' : 'v' };
+}
 function bestMean(arr, w) { // 最佳 w 秒平均
   if (arr.length < w) return null;
   let s = 0, best = -1;
@@ -89,7 +108,6 @@ function analyzeBike(m, rows, act) {
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.ps = series(pw);
-  out.hs = series(mv.map(r => r.hr ?? 0));
   out.laps = lapsOf(m, 'bike');
   return out;
 }
@@ -122,7 +140,6 @@ function analyzeRun(m, rows, act) {
   out.best = Object.fromEntries([[1000, '1k'], [5000, '5k'], [10000, '10k'], [21097, 'half'], [42195, 'full']].filter(([D]) => dist >= D).map(([D, k]) => [k, bestDist(z, D)]).filter(([, v]) => v));
   out.hrBins = bins(mv, r => r.v, 180);
   out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100)));
-  out.hs = series(mv.map(r => r.hr ?? 0));
   out.laps = lapsOf(m, 'run');
   return out;
 }
@@ -152,6 +169,11 @@ export function analyze(buf, act) {
   const base = { v: ANALYSIS_V, ...thresholds(m) };
   const hh = {}; for (const r of rows) if (r.hr > 30) hh[r.hr] = (hh[r.hr] || 0) + 1; // 每個心率值累積幾秒（拿來用儲備心率算區間）
   if (Object.keys(hh).length) base.hh = hh;
+  if (act.sport === 'bike' || act.sport === 'run') {
+    const moving = rows.filter(r => (r.v ?? 0) > 0.5 || (r.p ?? 0) > 0);
+    if (moving.some(r => r.hr)) base.hs = series(moving.map(r => r.hr ?? 0));
+    const rt = route(rows); if (rt) base.route = rt;
+  }
   const sess = (m.sessionMesgs || [])[0] || {};
   if (act.sport === 'bike') return { ...base, ...analyzeBike(m, rows, act) };
   if (act.sport === 'run') return { ...base, ...analyzeRun(m, rows, act), elev: R(sess.totalAscent) };

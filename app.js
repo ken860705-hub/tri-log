@@ -542,6 +542,38 @@ async function removePlan(p) {
   else store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id));
   renderAll(); toast('已刪除');
 }
+/* ---------- 路線地圖（OpenStreetMap + Leaflet，依功率／配速上色） ---------- */
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return leafletP ||= new Promise((ok, no) => {
+    const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+    const js = document.createElement('script'); js.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; js.onload = ok; js.onerror = no; document.head.appendChild(js);
+  });
+}
+function decPoly(str) {
+  const out = []; let i = 0, la = 0, lo = 0;
+  const nx = () => { let r = 0, sh = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20); return r & 1 ? ~(r >> 1) : r >> 1; };
+  while (i < str.length) { la += nx(); lo += nx(); out.push([la / 1e5, lo / 1e5]); }
+  return out;
+}
+async function drawRoute(a) {
+  const el = $('#routeMap'), rt = S.an[a.id].route; if (!el) return;
+  try { await loadLeaflet(); } catch { el.innerHTML = '<p class="small muted" style="padding:12px">地圖載入失敗，請檢查網路。</p>'; return; }
+  if (!document.body.contains(el)) return;
+  const pts = decPoly(rt.e), c = cfg();
+  const med = [...rt.c].filter(x => x > 0).sort((x, y) => x - y)[Math.floor(rt.c.length / 2)] || 1;
+  const pct = v => rt.k === 'p' ? v / c.ftp * 100 : a.sport === 'run' ? v / 100 / (1000 / c.runT) * 100 : v / med * 75;
+  const map = L.map(el, { zoomControl: false, attributionControl: true });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
+  for (let i = 1; i < pts.length; i++) L.polyline([pts[i - 1], pts[i]], { color: WO_ZC(pct(rt.c[i])), weight: 4, opacity: .95 }).addTo(map);
+  L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#0aac23', fillOpacity: 1 }).addTo(map).bindTooltip('起點');
+  L.circleMarker(pts.at(-1), { radius: 6, color: '#fff', weight: 2, fillColor: '#eb3b3b', fillOpacity: 1 }).addTo(map).bindTooltip('終點');
+  map.fitBounds(L.latLngBounds(pts), { padding: [16, 16] });
+  setTimeout(() => map.invalidateSize(), 300);
+  const k = rt.k === 'p' ? '依功率上色（%FTP）' : a.sport === 'run' ? '依配速上色（對照閾值配速）' : '依速度上色（沒有功率計）';
+  $('#routeLeg').innerHTML = `<span><i style="background:#7a7f88"></i>慢／恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>最強</span><span>· ${k}</span>`;
+}
 /* ---------- 課表強度圖（像 Zwift 的方塊圖），練完疊上實際功率／配速 ---------- */
 const WO_ZC = p => p < 56 ? '#7a7f88' : p < 76 ? '#338ced' : p < 91 ? '#0aac23' : p < 106 ? '#d9b300' : p < 121 ? '#e76624' : '#eb3b3b';
 const WO_ZP = [50, 68, 83, 98, 112];
@@ -763,9 +795,11 @@ function openAct(id, planId) {
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     ${badDistance(a) ? '<div class="banner" style="margin-top:12px">這筆的距離和時間對不上（速度不合理），可能是泳池長度或 GPS 設定錯誤。配速不顯示，訓練壓力改用心率估算。可以到 Garmin Connect 修正距離。</div>' : ''}
     <div class="kv">${cells.join('')}</div>
+    ${S.an?.[a.id]?.route ? '<div id="routeMap" class="route-map"></div><div class="wo-leg" id="routeLeg"></div>' : ''}
     ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${proActDetail(a)}${zones}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
+  if (S.an?.[a.id]?.route) drawRoute(a);
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
