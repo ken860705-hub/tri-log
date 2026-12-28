@@ -799,8 +799,9 @@ function openAct(id, planId) {
     ${S.an?.[a.id]?.route ? '<div id="routeMap" class="route-map"></div><div class="wo-leg" id="routeLeg"></div>' : ''}
     ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${proActDetail(a)}${zones}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
-    <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
+    <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" id="shareAct">分享貼圖</button><button class="btn ghost" data-close>關閉</button></div>`);
   if (S.an?.[a.id]?.route) drawRoute(a);
+  $('#shareAct').onclick = () => openShare(a.id);
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
