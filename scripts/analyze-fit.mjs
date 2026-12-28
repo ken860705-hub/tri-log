@@ -180,3 +180,28 @@ export function analyze(buf, act) {
   if (act.sport === 'swim') return { ...base, ...analyzeSwim(m, rows, act) };
   return base;
 }
+
+// 上傳的手錶檔案（COROS、Polar、Apple Watch 經 HealthFit 匯出、Suunto、Wahoo…）：從 FIT 的 session 做出活動摘要
+const SPORT_MAP = { running: 'run', cycling: 'bike', eBiking: 'bike', swimming: 'swim', training: 'strength', fitnessEquipment: 'strength', hiit: 'strength' };
+export function summarize(buf) {
+  const m = decodeZip(buf), S = m.sessionMesgs || [];
+  if (!S.length) throw new Error('檔案裡沒有運動紀錄');
+  const dev = (m.deviceInfoMesgs || []).find(d => d.manufacturer) || (m.fileIdMesgs || [])[0] || {};
+  const rows = S.length === 1 ? perSecond(m.recordMesgs || []) : [];
+  const avgOf = f => { const v = rows.map(f).filter(x => x != null && x > 0); return v.length ? mean(v) : null; };
+  const fb = rows.length ? { d: rows.map(r => r.d).filter(x => x != null).at(-1), hr: avgOf(r => r.hr), mhr: Math.max(0, ...rows.map(r => r.hr || 0)) || null, p: avgOf(r => r.p) } : {};
+  return S.map((s, i) => {
+    const t = s.startTime instanceof Date ? s.startTime : new Date(ts(s.startTime) * 1000);
+    const off = (m.activityMesgs?.[0]?.localTimestamp && m.activityMesgs[0].timestamp) ? (ts(m.activityMesgs[0].localTimestamp) - ts(m.activityMesgs[0].timestamp)) : 8 * 3600; // 沒有時區資訊就用台灣時間
+    const loc = new Date(t.getTime() + off * 1000).toISOString().slice(0, 19);
+    const sport = SPORT_MAP[s.sport] || 'other', sub = String(s.subSport || '');
+    const name = { run: '跑步', bike: '自行車', swim: '游泳', strength: '肌力訓練', other: '運動' }[sport] + (/indoor|virtual|treadmill|trainer/i.test(sub) ? '（室內）' : '');
+    return {
+      id: 'f' + Math.round(t.getTime() / 1000) + (S.length > 1 ? '_' + i : ''), src: 'file', name, type: String(s.sport || ''), sport,
+      date: loc.slice(0, 10), start: loc, distance: R(s.totalDistance ?? fb.d) || 0, moving: R(s.totalTimerTime ?? s.totalElapsedTime) || 0,
+      elev: R(s.totalAscent) || 0, avgHr: R(s.avgHeartRate ?? fb.hr), maxHr: R(s.maxHeartRate ?? fb.mhr), avgW: R(s.avgPower ?? fb.p), np: R(s.normalizedPower),
+      cal: R(s.totalCalories), cad: R(s.avgCadence != null ? (sport === 'run' ? s.avgCadence * (s.avgCadence < 120 ? 2 : 1) : s.avgCadence) : null),
+      trainer: /indoor|virtual|treadmill|trainer/i.test(sub), device: String(dev.manufacturer || ''), detailed: true, multi: S.length > 1,
+    };
+  });
+}

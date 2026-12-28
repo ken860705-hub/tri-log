@@ -473,3 +473,9 @@ table.phase td:first-child { white-space: nowrap; width: 70px; } table.phase td:
 .seg2 button.on { background: var(--accent); color: #fff; }
 #outWrap { grid-column: 1 / -1; } #outWrap[hidden], #routeBox[hidden] { display: none; }
 .chip.out { background: rgba(10,172,35,.16); color: #5fd172; }
+
+/* 其他手錶 */
+.wpick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.wpick button { background: var(--surface-2); border: 1px solid var(--line); color: var(--text-primary); border-radius: 12px; padding: 12px 8px; font-weight: 700; font-size: 14px; }
+.wpick button.on { border-color: var(--accent); background: rgba(231,102,36,.16); }
+#wHow ol { margin: 0; padding-left: 20px; } #wHow p { margin: 6px 0 0; }

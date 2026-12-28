@@ -23,8 +23,8 @@ const app = initializeApp({
 });
 const auth = getAuth(app), db = getFirestore(app);
 
-const K = { key: 'trilog.garminKey', plan: 'trilog.manualPlan', set: 'trilog.settings', base: 'trilog.baseHist', wx: 'trilog.wxLoc', data: 'trilog.garminData' };
-const PROFILE_KEYS = [K.set, K.base, K.wx];
+const K = { key: 'trilog.garminKey', plan: 'trilog.manualPlan', set: 'trilog.settings', base: 'trilog.baseHist', wx: 'trilog.wxLoc', data: 'trilog.garminData', src: 'trilog.source' };
+const PROFILE_KEYS = [K.set, K.base, K.wx, K.src];
 let user = null, ready = false, timers = {}, lastPlanJson = null;
 const $q = s => document.querySelector(s);
 const ref = (...p) => doc(db, ...p);
@@ -88,11 +88,22 @@ async function pull() {
     if (j != null && j !== getLS(K.plan)) { lastPlanJson = j; rawSet.call(localStorage, K.plan, j); window.renderAll?.(); }
   }, () => {});
   await loadAnCache();
+  // 換新手機：從雲端取回訓練紀錄和分析結果（上傳手錶檔案的人沒有 Garmin 可以重新同步）
+  if (!getLS(K.data)) {
+    const g = await getDoc(ref('users', user.uid, 'shared', 'garmin')).catch(() => null);
+    if (g?.exists()) { const d = g.data(); rawSet.call(localStorage, K.data, JSON.stringify({ acts: JSON.parse(d.acts || '[]'), well: JSON.parse(d.well || '[]'), syncedAt: d.syncedAt, v: 3 })); }
+  }
+  if (!Object.keys(window.ACCT_AN).length) {
+    const ans = await getDocs(collection(db, 'users', user.uid, 'an')).catch(() => null);
+    ans?.forEach(d => { try { window.ACCT_AN[d.id] = JSON.parse(d.data().j); } catch {} });
+    if (ans?.size) await saveAnCache();
+  }
 }
 
 /* ---------- 在手機上分析手錶檔案（和網站主人用的同一套程式） ---------- */
 const kv = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog-an', 1); r.onupgradeneeded = () => r.result.createObjectStore('an'); r.onsuccess = () => { const tx = r.result.transaction('an', mode), st = tx.objectStore('an'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
-async function loadAnCache() { window.ACCT_AN = await kv('readonly', st => st.get(user.uid)) || {}; }
+async function loadAnCache() { window.ACCT_UID = user.uid; window.ACCT_AN = await kv('readonly', st => st.get(user.uid)) || {}; }
+window.ACCT_PUT_AN = (id, res) => { if (user) setDoc(ref('users', user.uid, 'an', id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {}); };
 const saveAnCache = () => kv('readwrite', st => st.put(window.ACCT_AN, user.uid));
 let fitBusy = false, analyzeMod = null;
 async function runFitQueue() {

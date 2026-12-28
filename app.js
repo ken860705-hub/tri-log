@@ -160,19 +160,19 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
   document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
-  S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
+  S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (!gKey() && fileSrc() ? '手錶檔案 · 點 ↻ 上傳新的訓練' : S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
   if (!S.syncing) $('#syncInfo').textContent = S.statusText;
   renderAll();
 }
 async function load() {
   if (ghCfg()) return loadFromGitHub();
-  if (gKey()) {
+  if (gKey() || fileSrc()) {
     const bust = '?t=' + Date.now(), j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
     const [c0, ra, rp, rm, rw, an, base] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', []), j('data/analysis.json', {}), j('data/baselines.json', [])]);
     S.baseCfg = c0; S.repo = { acts: ra, plan: rp, meta: rm, well: rw, an, base };
     applyBrowserData();
     const d = store.get(LS_GDATA, null);
-    if (!d || !d.syncedAt || d.v !== BROWSER_V || Date.now() - Date.parse(d.syncedAt) > 3600e3) browserSync(!d || d.v !== BROWSER_V);
+    if (gKey() && (!d || !d.syncedAt || d.v !== BROWSER_V || Date.now() - Date.parse(d.syncedAt) > 3600e3)) browserSync(!d || d.v !== BROWSER_V);
     return;
   }
   const bust = '?t=' + Date.now();
@@ -790,7 +790,7 @@ function renderLog() {
   }
   const btns = [['all', '全部'], ...MAIN4.map(s => [s, SPORTS[s].name])].map(([k, n]) => `<button data-filter="${k}" class="${f === k ? 'on' : ''}">${n}</button>`).join('');
   const tot = list.reduce((s, a) => s + a.moving, 0);
-  $('#tab-log').innerHTML = `${sampleBanner()}<div class="filters">${btns}</div>
+  $('#tab-log').innerHTML = `${sampleBanner()}${mode() === 'garmin' && !S.meta.ownerLinked && !window.ACCT_STUDENT ? '<button class="btn ghost" id="logImport" style="width:100%;margin-bottom:10px">⌚ 上傳手錶檔案（COROS、Polar、Apple Watch…）</button>' : ''}<div class="filters">${btns}</div>
     <div class="card"><h2>訓練紀錄 <small>${list.length} 筆 · ${hrs(tot)} 小時</small></h2>${html || '<div class="empty">沒有紀錄。</div>'}</div>`;
 }
 
@@ -1156,7 +1156,7 @@ async function restoreKey() {
 }
 const LS_COACH = 'trilog.coach';
 function coachCode() { return (store.get(LS_COACH, null) || {}).code || ''; }
-function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() ? 'garmin' : 'visitor'; }
+function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() || fileSrc() ? 'garmin' : 'visitor'; }
 async function coachCall(body) {
   const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: coachCode(), ...body }) });
   let j = {}; try { j = await r.json(); } catch {}
@@ -1268,6 +1268,7 @@ async function gGet(path, query) {
   throw new Error('Garmin 金鑰無效或過期');
 }
 async function browserSync(full) {
+  if (!gKey()) { if (fileSrc() && full !== 'auto') openWatchPicker(); return true; } // 用上傳檔案的人：沒有 Garmin 可以同步
   if (!proxyUrl()) return toast('網站主人還沒設定 Garmin 轉送站');
   if (S.syncing) return;
   const old = store.get(LS_GDATA, null) || {};
@@ -1363,10 +1364,11 @@ function renderWelcome() {
       ${keyField('wl-key', '貼上金鑰')}
     </form>
     <button class="btn wl-go" id="wlGo">上傳我的 Garmin 數據</button>
+    <button class="btn ghost wl-go" id="wlOther" style="margin-top:10px">⌚ 不是 Garmin？COROS、Polar、Apple Watch</button>
     ${keyGuide()}
     <p class="wl-safe">🔒 金鑰和數據只存在你這支手機的瀏覽器裡，網站主人看不到。</p>
     ${!isStandalone() && devKind() !== 'pc' ? `<p class="wl-safe">📲 建議先${devKind() === 'ios' ? '按 Safari 的分享鈕 ⬆︎ →「加入主畫面」' : '在 Chrome 選單選「加到主畫面」'}，再從主畫面圖示打開貼金鑰，這樣金鑰才不會被清掉。</p>` : ''}
-    <button class="btn ghost wl-go" id="coachIn" style="margin-top:18px">我是教練，觀看學生數據</button>
+    <button class="btn ghost wl-go" id="coachIn" style="margin-top:10px">我是教練，觀看學生數據</button>
     <button class="wl-owner" id="ownerSetup">網站主人登入</button>
   </div>`;
   $('#wlGo').onclick = () => startGarmin($('#wl-key').value.trim(), $('#wlGo'));
@@ -1561,6 +1563,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#wxLoc')) return openWeatherLoc();
   if (e.target.id === 'a2hsX') { store.set('trilog.a2hsHide', true); return renderHome(); }
   if (e.target.id === 'coMenu') return openCoachMenu();
+  if (e.target.closest('#wlOther, #logImport')) return openWatchPicker();
   if (e.target.id === 'addPlan') return openPlanForm();
   if (e.target.id === 'upLogin') return openOwnerSetup();
   if (e.target.id === 'upLocal') return (async () => { const b = e.target; b.disabled = true; b.textContent = '上傳中…';
@@ -1577,5 +1580,5 @@ $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoa
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 try { localStorage.removeItem('trilog.chat'); } catch {}
-(window.ACCOUNT_READY || Promise.resolve()).then(restoreKey).then(load);
+(window.ACCOUNT_READY || Promise.resolve()).then(restoreKey).then(loadLocalAn).then(load);
 loadWeather().then(() => { if (S.cfg) renderAll(); });
