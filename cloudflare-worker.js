@@ -27,7 +27,8 @@ const ALLOWED_PATHS = [
 ];
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
+    if (new URL(request.url).pathname.startsWith('/garmin/push/')) return garminPush(request, env, ctx); // Garmin 主動送資料（不是從網頁來的，沒有 Origin）
     const origin = request.headers.get('Origin') || '';
     const allowed = ALLOWED_ORIGINS.includes(origin);
     const cors = {
@@ -45,6 +46,7 @@ export default {
     if (url.pathname === '/coach') return coach(request, env, cors);
     if (url.pathname.startsWith('/oauth/garmin/')) return garminOAuth(request, env, cors, url);
     if (url.pathname.startsWith('/gapi/')) return garminApi(request, cors, url);
+    if (url.pathname.startsWith('/garmin/')) return garminData(request, env, cors, url);
     if (!ALLOWED_PATHS.some(re => re.test(url.pathname))) return new Response('不允許的網址', { status: 404, headers: cors });
     const isToken = url.pathname.endsWith('/personal-api-key/token');
     if ((isToken && request.method !== 'POST') || (!isToken && request.method !== 'GET')) {
@@ -149,6 +151,7 @@ async function garminOAuth(request, env, cors, url) {
   const r = await fetch(G_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form });
   let j = {}; try { j = await r.json(); } catch {}
   if (!r.ok || !j.access_token) return json({ error: `Garmin 拒絕（${r.status}）`, detail: j.error_description || j.error || null }, r.status === 400 || r.status === 401 ? 401 : 502);
+  if (env.DB) { try { const uid = await garminUid('Bearer ' + j.access_token); if (uid) await (await gdb(env)).prepare('INSERT OR IGNORE INTO gu (uid, at) VALUES (?, ?)').bind(uid, Date.now()).run(); } catch {} } // 記下這位使用者，Garmin 送來的資料才收
   return json({ access_token: j.access_token, refresh_token: j.refresh_token, expires_in: j.expires_in, refresh_token_expires_in: j.refresh_token_expires_in, scope: j.scope });
 }
 // 用使用者自己的權杖呼叫 Garmin 官方 API（只開放這幾個網址）
@@ -172,4 +175,108 @@ async function garminApi(request, cors, url) {
   const up = await fetch(G_API + path + url.search, init);
   const headers = new Headers(cors); headers.set('Content-Type', up.headers.get('Content-Type') || 'application/json'); headers.set('Cache-Control', 'no-store');
   return new Response(up.body, { status: up.status, headers });
+}
+
+// ---------- Garmin 主動送資料（Health API／Activity API 推送）→ 存進 D1 資料庫（綁定名稱「DB」） ----------
+// 只收「在這個網站按過連結」的 Garmin 使用者的資料；網站用使用者自己的 Garmin 權杖來讀，Garmin 確認是本人才給。
+const G_KINDS = { activities: 'act', manuallyUpdatedActivities: 'act', dailies: 'day', sleeps: 'sleep', hrv: 'hrv', stressDetails: 'stress', userMetrics: 'um', activityFiles: 'file', deregistrations: 'dereg', userPermissionsChange: 'perm' };
+let gdbReady = null;
+function gdb(env) {
+  if (!env.DB) return Promise.reject(new Error('還沒綁定資料庫'));
+  gdbReady ||= env.DB.batch([
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS gu (uid TEXT PRIMARY KEY, at INTEGER, perms TEXT)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS gs (uid TEXT, kind TEXT, sid TEXT, day TEXT, data TEXT, upd INTEGER, PRIMARY KEY (uid, kind, sid))'),
+    env.DB.prepare('CREATE INDEX IF NOT EXISTS gs_upd ON gs (uid, upd)'),
+    env.DB.prepare('CREATE TABLE IF NOT EXISTS gf (uid TEXT, aid TEXT, url TEXT, data BLOB, upd INTEGER, PRIMARY KEY (uid, aid))'),
+  ]).catch(e => { gdbReady = null; throw e; });
+  return gdbReady.then(() => env.DB);
+}
+const gDayOf = x => x.calendarDate || (x.startTimeInSeconds ? new Date((x.startTimeInSeconds + (x.startTimeOffsetInSeconds || 0)) * 1000).toISOString().slice(0, 10) : '');
+function gSlim(kind, x) { // 只留需要的數字，丟掉逐秒、逐分鐘的大陣列
+  const o = {};
+  for (const [k, v] of Object.entries(x)) if (v == null || typeof v !== 'object') o[k] = v;
+  if (kind === 'sleep') o.score = x.overallSleepScore?.value ?? null;
+  if (kind === 'stress') { const v = Object.values(x.timeOffsetBodyBatteryValues || {}).filter(n => typeof n === 'number'); if (v.length) { o.bbHigh = Math.max(...v); o.bbLow = Math.min(...v); } }
+  return o;
+}
+const gHost = u => { try { const x = new URL(u); return x.protocol === 'https:' && x.hostname === 'apis.garmin.com' ? x : null; } catch { return null; } };
+async function garminPush(request, env, ctx) {
+  if (request.method !== 'POST') return new Response('method', { status: 405 });
+  let body; try { body = await request.json(); } catch { return new Response('bad json', { status: 400 }); }
+  const work = [];
+  for (const [key, list] of Object.entries(body || {})) { const kind = G_KINDS[key]; if (kind && Array.isArray(list)) for (const it of list.slice(0, 5000)) if (it && typeof it.userId === 'string') work.push([kind, it]); }
+  if (!work.length) return new Response('ok');
+  const D = await gdb(env), known = new Set();
+  for (const u of [...new Set(work.map(([, it]) => it.userId))].slice(0, 50)) if (await D.prepare('SELECT uid FROM gu WHERE uid = ?').bind(u).first()) known.add(u);
+  ctx.waitUntil(gStore(D, work.filter(([, it]) => known.has(it.userId))).catch(e => console.log('garmin push', e)));
+  return new Response('ok');
+}
+async function gStore(D, work) {
+  const now = Date.now(), st = []; let n = 0;
+  for (const [kind, it] of work) {
+    const uid = it.userId;
+    if (kind === 'dereg') { st.push(D.prepare('DELETE FROM gs WHERE uid = ?').bind(uid), D.prepare('DELETE FROM gf WHERE uid = ?').bind(uid), D.prepare('DELETE FROM gu WHERE uid = ?').bind(uid)); continue; }
+    if (kind === 'perm') { st.push(D.prepare('UPDATE gu SET perms = ? WHERE uid = ?').bind(JSON.stringify(it.permissions || []), uid)); continue; }
+    if (kind === 'file') { await gSaveFile(D, it, now + n++); continue; }
+    let items = [it];
+    if (it.callbackURL && !it.summaryId) { const u = gHost(it.callbackURL); items = []; if (u) { const r = await fetch(u); if (r.ok) items = await r.json().catch(() => []); } } // ping 模式：自己去拿
+    for (const x of Array.isArray(items) ? items : []) {
+      if (!x || x.userId !== uid) continue;
+      const day = gDayOf(x), sid = String(x.summaryId || x.activityId || day);
+      st.push(D.prepare('INSERT OR REPLACE INTO gs (uid, kind, sid, day, data, upd) VALUES (?, ?, ?, ?, ?, ?)').bind(uid, kind, sid, day, JSON.stringify(gSlim(kind, x)), now + n++));
+    }
+  }
+  for (let i = 0; i < st.length; i += 50) await D.batch(st.slice(i, i + 50));
+}
+async function gSaveFile(D, it, upd) { // 手錶原始檔（FIT）：Garmin 只用「通知」給下載網址，趁新鮮先存下來
+  const aid = String(it.activityId || ''), u = gHost(it.callbackURL);
+  if (!/^\d+$/.test(aid) || !u || (it.fileType && it.fileType !== 'FIT')) return;
+  let data = null;
+  try { const r = await fetch(u); if (r.ok) { const b = await r.arrayBuffer(); if (b.byteLength && b.byteLength < 1900000) data = b; } } catch {}
+  await D.prepare('INSERT OR REPLACE INTO gf (uid, aid, url, data, upd) VALUES (?, ?, ?, ?, ?)').bind(it.userId, aid, u.href, data, upd).run();
+}
+async function garminUid(auth) {
+  const r = await fetch(G_API + '/wellness-api/rest/user/id', { headers: { Authorization: auth, Accept: 'application/json' } });
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => ({})); return typeof j.userId === 'string' ? j.userId : null;
+}
+const G_BACKFILL = ['activities', 'dailies', 'sleeps', 'hrv', 'stressDetails'];
+async function garminData(request, env, cors, url) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  const auth = request.headers.get('Authorization');
+  if (!auth || !/^Bearer [\w.\-~+/=]+$/.test(auth)) return json({ error: '缺少權杖' }, 401);
+  const op = url.pathname.slice('/garmin/'.length);
+  const uid = await garminUid(auth); if (!uid) return json({ error: 'Garmin 授權失效，請重新連結' }, 401);
+  let D; try { D = await gdb(env); } catch { return json({ error: '資料庫還沒準備好' }, 503); }
+  await D.prepare('INSERT OR IGNORE INTO gu (uid, at) VALUES (?, ?)').bind(uid, Date.now()).run();
+  if (op === 'data' && request.method === 'GET') {
+    const since = Math.max(0, +url.searchParams.get('since') || 0);
+    const rows = (await D.prepare('SELECT kind, sid, day, data, upd FROM gs WHERE uid = ? AND upd > ? ORDER BY upd LIMIT 1000').bind(uid, since).all()).results;
+    const files = (await D.prepare('SELECT aid FROM gf WHERE uid = ? AND upd > ?').bind(uid, since).all()).results.map(r => r.aid);
+    const u = await D.prepare('SELECT perms FROM gu WHERE uid = ?').bind(uid).first();
+    return json({ rows: rows.map(r => [r.kind, r.sid, r.day, r.data, r.upd]), files, more: rows.length === 1000, perms: u?.perms ? JSON.parse(u.perms) : null });
+  }
+  const fm = op.match(/^file\/(\d+)$/);
+  if (fm && request.method === 'GET') {
+    const f = await D.prepare('SELECT url, data FROM gf WHERE uid = ? AND aid = ?').bind(uid, fm[1]).first();
+    if (!f) return new Response('沒有這個檔案', { status: 404, headers: cors });
+    let body = f.data;
+    if (!body && gHost(f.url)) { const r = await fetch(gHost(f.url)); if (!r.ok) return new Response('Garmin 下載網址已過期', { status: 410, headers: cors }); body = await r.arrayBuffer(); }
+    return new Response(body instanceof ArrayBuffer ? body : new Uint8Array(body), { headers: { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
+  }
+  if (op === 'backfill' && request.method === 'POST') { // 跟 Garmin 要過去的紀錄（每次最多 90 天，Garmin 會陸續送過來）
+    let b = {}; try { b = await request.json(); } catch {}
+    const days = Math.min(365, Math.max(7, +b.days || 180)), end = Math.floor(Date.now() / 1000), out = {};
+    for (const k of G_BACKFILL) for (let e = end; e > end - days * 86400; e -= 90 * 86400) {
+      const s = Math.max(end - days * 86400, e - 90 * 86400);
+      const r = await fetch(`${G_API}/wellness-api/rest/backfill/${k}?summaryStartTimeInSeconds=${s}&summaryEndTimeInSeconds=${e}`, { headers: { Authorization: auth } });
+      out[k] = (out[k] || []).concat(r.status);
+    }
+    return json({ ok: true, status: out });
+  }
+  if (op === 'forget' && request.method === 'POST') {
+    await D.batch([D.prepare('DELETE FROM gs WHERE uid = ?').bind(uid), D.prepare('DELETE FROM gf WHERE uid = ?').bind(uid), D.prepare('DELETE FROM gu WHERE uid = ?').bind(uid)]);
+    return json({ ok: true });
+  }
+  return json({ error: '不支援的動作' }, 404);
 }

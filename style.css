@@ -664,3 +664,18 @@ html.light .bottom button.active { color: var(--accent); font-weight: 700; }
 @media (max-width: 999px) { .cd-add { display: none; } }
 .pf .pf-plan, .pf .pf-sec, .pf .wo, .pf #outWrap { grid-column: 1 / -1; }
 .pf-dur input { width: 52px !important; flex: none; padding-left: 4px !important; padding-right: 4px !important; font-weight: 700; }
+
+/* 帳號版歡迎頁：資料同步清單 */
+.wl-sync { background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px 6px; }
+.wl-sh { font-size: 13px; color: var(--text-secondary); font-weight: 700; padding: 10px 0 2px; }
+.wl-sync .src-t b { font-size: 15px; }
+.wl-sync #wlG { padding: 8px 18px; font-size: 14px; }
+/* 連結 Garmin 前的提醒 */
+.gl-perm { background: var(--surface-2); border-radius: 12px; padding: 4px 12px; margin: 12px 0; }
+.gl-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.gl-row:first-child { border-top: 0; }
+.gl-row.hot { margin: 2px -8px; padding: 10px 8px; border: 2px solid #e5484d; border-radius: 10px; }
+.gl-tag { color: #e5484d; font-size: 12px; font-weight: 700; margin-left: 6px; }
+.gl-sw { width: 40px; height: 24px; border-radius: 12px; background: #34c759; position: relative; flex: none; }
+.gl-sw::after { content: ''; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
+.gl-h { font-size: 12px; color: var(--text-secondary); margin: 10px 0 0; }

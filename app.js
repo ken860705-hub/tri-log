@@ -195,13 +195,13 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
   document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
-  S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (!gKey() && fileSrc() ? '手錶檔案 · 點 ↻ 上傳新的訓練' : S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
+  S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (!gKey() && !gLinked() && fileSrc() ? '手錶檔案 · 點 ↻ 上傳新的訓練' : S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
   if (!S.syncing) $('#syncInfo').textContent = S.statusText;
   renderAll();
 }
 async function load() {
   if (ghCfg()) return loadFromGitHub();
-  if (gKey() || fileSrc()) {
+  if (gKey() || gLinked() || fileSrc()) {
     const bust = '?t=' + Date.now(), j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
     const [c0, ra, rp, rm, rw, an, base] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', []), j('data/analysis.json', {}), j('data/baselines.json', [])]);
     S.baseCfg = c0; S.repo = { acts: ra, plan: rp, meta: rm, well: rw, an, base };
@@ -1219,6 +1219,7 @@ function openSettings(first) {
 const LS_GKEY = 'trilog.garminKey', LS_GDATA = 'trilog.garminData', LS_GTOK = 'trilog.garminToken';
 const G_TOKEN = '/personalapitoken-service/personal-api/personal-api-key/token';
 function gKey() { try { return localStorage.getItem(LS_GKEY) || ''; } catch { return ''; } }
+function gLinked() { try { return localStorage.getItem('trilog.gLink') === '1'; } catch { return false; } } // 帳號版：已用 Garmin 官方連結（資料由 Garmin 直接送過來）
 /* 金鑰備份：localStorage 被清掉時，從 IndexedDB 還原（另外要求瀏覽器「長期保存」本站資料） */
 const kdb = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => { const tx = r.result.transaction('kv', mode), st = tx.objectStore('kv'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
 const keyBackup = v => kdb('readwrite', st => v ? st.put(v, 'garminKey') : st.delete('garminKey'));
@@ -1230,7 +1231,7 @@ async function restoreKey() {
 }
 const LS_COACH = 'trilog.coach';
 function coachCode() { return (store.get(LS_COACH, null) || {}).code || ''; }
-function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() || fileSrc() ? 'garmin' : 'visitor'; }
+function mode() { return ghCfg() ? 'owner' : coachCode() ? 'coach' : gKey() || gLinked() || fileSrc() ? 'garmin' : 'visitor'; }
 async function coachCall(body) {
   const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: coachCode(), ...body }) });
   let j = {}; try { j = await r.json(); } catch {}
@@ -1342,6 +1343,7 @@ async function gGet(path, query) {
   throw new Error('Garmin 直接同步失效或過期');
 }
 async function browserSync(full) {
+  if (!gKey() && gLinked()) return (await window.ACCT_GARMIN?.sync?.(full !== 'auto')) ?? true; // Garmin 官方連結：從轉送站拿 Garmin 送來的資料
   if (!gKey()) { if (fileSrc() && full !== 'auto') openWatchPicker(); return true; } // 用上傳檔案的人：沒有 Garmin 可以同步
   if (!proxyUrl()) return toast('網站主人還沒設定 Garmin 轉送站');
   if (S.syncing) return;
@@ -1430,6 +1432,7 @@ function renderWelcome() {
   if (!show) return;
   if (w.dataset.ready) return;
   w.dataset.ready = 1;
+  if (window.ACCT_BETA) return renderLinkWelcome(w);
   w.innerHTML = `<div class="wl">
     <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
     ${window.ACCT_BETA ? '<button class="btn ghost" id="wlCoachAcct" style="float:right;margin-top:-6px">我是教練 →</button>' : ''}<h1>上傳我的 Garmin</h1>
@@ -1484,6 +1487,24 @@ function bindKeyGuide(root, input) {
     try { const t = (await navigator.clipboard.readText()).trim(); if (!t) return toast('剪貼簿是空的，先到 Garmin 按 Copy'); input.value = t; toast('已貼上'); }
     catch { input.focus(); toast('請長按輸入框，選「貼上」'); }
   };
+}
+function renderLinkWelcome(w) { // 帳號版：像 RestOrTrain 一樣，按「連結」就好
+  w.innerHTML = `<div class="wl">
+    <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
+    <h1>連結你的手錶</h1>
+    <p class="wl-lead">連結 Garmin 之後，訓練、睡眠、HRV 和 Body Battery 會自動同步過來，不用再手動上傳。</p>
+    <div class="wl-sync">
+      <div class="wl-sh">資料同步</div>
+      <div class="src-row"><span class="src-ic" style="background:#0a7ac4">G</span><div class="src-t"><b>Garmin</b><small>活動 · 睡眠 · HRV · Body Battery</small></div><button class="btn" id="wlG">連結</button></div>
+      <div class="src-row"><span class="src-ic" style="background:#111;border:1px solid #444">C</span><div class="src-t"><b>COROS</b><small>上傳手錶檔案</small></div><button class="btn ghost" data-wl-up>上傳</button></div>
+      <div class="src-row"><span class="src-ic" style="background:#d40f2a">P</span><div class="src-t"><b>Polar</b><small>上傳手錶檔案</small></div><button class="btn ghost" data-wl-up>上傳</button></div>
+      <div class="src-row"><span class="src-ic" style="background:#fff;color:#e33">♥</span><div class="src-t"><b>Apple Watch · 其他</b><small>匯出 .fit 上傳</small></div><button class="btn ghost" data-wl-up>上傳</button></div>
+    </div>
+    <p class="wl-safe">🔒 資料存在你自己的帳號，只有你和你邀請的教練看得到。可以隨時在設定裡中斷連結。</p>
+    <button class="btn ghost wl-go" id="wlCoachAcct" style="margin-top:16px">我是教練，看學生的數據</button>
+  </div>`;
+  $('#wlG').onclick = () => window.ACCT_GARMIN?.link?.();
+  w.querySelectorAll('[data-wl-up]').forEach(b => b.onclick = () => openWatchPicker());
 }
 function keyField(id, ph) {
   return `<label class="full">Garmin 直接同步<div class="kg-field"><input id="${id}" type="password" placeholder="${ph}" autocomplete="off"><button type="button" class="kg-paste">貼上</button></div></label>`;

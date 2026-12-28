@@ -72,6 +72,7 @@ async function pull() {
   // 舊版把金鑰和課表放在 users/{uid} 裡：搬到新的位置（金鑰只有本人讀得到），並從原處刪掉
   const oldKey = data.garminKey, cloudKey = k.exists() ? k.data().garminKey : null;
   gOAuth = k.exists() ? k.data().garminOAuth || null : null;
+  setLinked(!!gOAuth?.refresh);
   if (cloudKey) rawSet.call(localStorage, K.key, cloudKey);
   else if (oldKey) { rawSet.call(localStorage, K.key, oldKey); needKey = true; }
   else if (getLS(K.key)) needKey = true;
@@ -138,7 +139,82 @@ async function gApi(method, path, body) {
   if (!r.ok) throw new Error(`Garmin 回覆 ${r.status}${typeof j === 'string' && j ? '：' + j.slice(0, 120) : j?.message ? '：' + j.message : ''}`);
   return j;
 }
-window.ACCT_GARMIN = { connected: () => !!gOAuth?.refresh, api: gApi, connect: () => garminConnect().catch(e => say(e.message)) };
+window.ACCT_GARMIN = { connected: () => !!gOAuth?.refresh, api: gApi, connect: () => garminConnect().catch(e => say(e.message)), link: () => garminLinkSheet(), sync: full => garminSync({ full }) };
+const LS_GLINK = 'trilog.gLink', LS_GCUR = 'trilog.gCursor', LS_GFILES = 'trilog.gFiles';
+function setLinked(on) { try { on ? rawSet.call(localStorage, LS_GLINK, '1') : rawDel.call(localStorage, LS_GLINK); } catch {} }
+/* 連結前先提醒：Garmin 那一頁要打開「歷史資料」，過去的紀錄才會一起過來 */
+function garminLinkSheet() {
+  if (!user) return say('請先登入');
+  const row = (t, hot) => `<div class="gl-row${hot ? ' hot' : ''}"><span>${t}${hot ? '<span class="gl-tag">記得打開</span>' : ''}</span><span class="gl-sw"></span></div>`;
+  window.openSheet(`<h3>連結 Garmin</h3>
+    <p class="small muted" style="line-height:1.7;margin:0">下一頁會打開 Garmin Connect。請確認這幾項都是<b>開啟</b>的，再按「同意」：</p>
+    <div class="gl-h">從 Garmin 分享到 TRI LOG</div>
+    <div class="gl-perm">${row('活動')}${row('每日健康數據')}${row('歷史資料', 1)}</div>
+    <div class="gl-h">從 TRI LOG 分享到 Garmin</div>
+    <div class="gl-perm">${row('訓練（課表傳到手錶）')}</div>
+    <p class="small muted" style="line-height:1.7">打開「歷史資料」，過去 6 個月的訓練、睡眠和 HRV 才會一起帶過來。</p>
+    <div class="row-btns"><button class="btn" id="glGo">繼續</button><button class="btn ghost" data-close>取消</button></div>`);
+  $q('#glGo').onclick = e => { e.target.disabled = true; e.target.textContent = '前往 Garmin…'; garminConnect().catch(err => { e.target.disabled = false; e.target.textContent = '繼續'; say(err.message); }); };
+}
+/* Garmin 送來的資料（存在轉送站）→ 轉成網站原本的格式 */
+const gPick = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== '' && !(typeof v === 'number' && !Number.isFinite(v))));
+const gLocal = (sec, off) => new Date((sec + (off || 0)) * 1000).toISOString().slice(0, 19);
+function gHAct(x) {
+  const type = String(x.activityType || '').toLowerCase(), start = gLocal(x.startTimeInSeconds || 0, x.startTimeOffsetInSeconds), r = v => v == null ? null : Math.round(v);
+  const sport = typeof window.gSport === 'function' ? window.gSport(type) : 'other';
+  return gPick({ id: 'g' + x.activityId, src: 'garmin', name: x.activityName || type, type, sport, date: start.slice(0, 10), start, distance: r(x.distanceInMeters) ?? 0, moving: r(x.durationInSeconds) ?? 0, elapsed: r(x.durationInSeconds),
+    elev: r(x.totalElevationGainInMeters) ?? 0, avgHr: r(x.averageHeartRateInBeatsPerMinute), maxHr: r(x.maxHeartRateInBeatsPerMinute), cal: r(x.activeKilocalories),
+    cad: r(x.averageRunCadenceInStepsPerMinute ?? x.averageBikeCadenceInRoundsPerMinute ?? x.averageSwimCadenceInStrokesPerMinute), lengths: x.numberOfActiveLengths,
+    trainer: /indoor|virtual|treadmill/.test(type), ow: /open_water/.test(type) || null, detailed: true });
+}
+const gHm2 = (sec, off) => sec ? gLocal(sec, off).slice(11, 16) : null;
+let gSyncing = false, gSyncAt = 0;
+async function garminSync({ full = false, quiet = false } = {}) {
+  if (gSyncing || !user || !gOAuth?.refresh || window.ACCT_STUDENT) return true;
+  gSyncing = true; gSyncAt = Date.now();
+  try {
+    if (!quiet) window.setSync?.('同步 Garmin 中…');
+    const tok = await gAccess();
+    let old = null; try { old = JSON.parse(getLS(K.data) || 'null'); } catch {}
+    old ||= { acts: [], well: [] };
+    const A = new Map((old.acts || []).map(a => [a.id, a])), W = new Map((old.well || []).map(w => [w.date, w]));
+    const put = (d, patch) => { if (!d) return; W.set(d, { ...(W.get(d) || { date: d }), ...gPick(patch) }); };
+    let cur = full ? 0 : +(getLS(LS_GCUR) || 0), n = 0, files = new Set(JSON.parse(getLS(LS_GFILES) || '[]'));
+    for (let i = 0; i < 30; i++) {
+      const r = await fetch(GW() + '/garmin/data?since=' + cur, { headers: { Authorization: 'Bearer ' + tok } });
+      if (r.status === 401) throw new Error('Garmin 授權過期，請到設定重新連結');
+      if (!r.ok) throw new Error(`Garmin 同步失敗（${r.status}）`);
+      const j = await r.json();
+      if (j.perms && gOAuth) gOAuth.perms = j.perms;
+      for (const id of j.files || []) files.add('g' + id);
+      for (const [k, , day, raw, u] of j.rows || []) {
+        cur = Math.max(cur, u); n++;
+        let x; try { x = JSON.parse(raw); } catch { continue; }
+        if (k === 'act') { if (x.isParent || !x.activityId) continue; const a = gHAct(x); A.set(a.id, { ...A.get(a.id), ...a }); }
+        else if (k === 'day') put(day, { rhr: x.restingHeartRateInBeatsPerMinute, stress: x.averageStressLevel, steps: x.steps });
+        else if (k === 'stress') put(day, { bbHigh: x.bbHigh, bbLow: x.bbLow });
+        else if (k === 'sleep') put(day, { sleepS: x.durationInSeconds, deepS: x.deepSleepDurationInSeconds, remS: x.remSleepInSeconds, sleepScore: x.score,
+          bed: gHm2(x.startTimeInSeconds, x.startTimeOffsetInSeconds), wake: gHm2(x.startTimeInSeconds && x.startTimeInSeconds + (x.durationInSeconds || 0) + (x.awakeDurationInSeconds || 0), x.startTimeOffsetInSeconds) });
+        else if (k === 'hrv') put(day, { hrv: x.lastNightAvg });
+      }
+      if (!j.more) break;
+    }
+    rawSet.call(localStorage, LS_GCUR, String(cur));
+    rawSet.call(localStorage, LS_GFILES, JSON.stringify([...files].slice(-400)));
+    const data = { ...old, acts: [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), well: [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), syncedTo: new Date().toISOString().slice(0, 10), syncedAt: new Date().toISOString(), v: 3, via: 'garmin-link' };
+    localStorage.setItem(K.data, JSON.stringify(data)); // 會自動存上雲端（教練看得到）並排隊分析手錶檔案
+    window.setSync?.(null);
+    window.applyBrowserData?.(data);
+    if (!quiet) say(n ? `已同步 Garmin ✓（${n} 筆更新）` : 'Garmin 已是最新 ✓');
+    return true;
+  } catch (e) { window.setSync?.(null); if (!quiet) say(e.message); return false; }
+  finally { gSyncing = false; }
+}
+/* 剛連結好：跟 Garmin 要過去 6 個月的紀錄，Garmin 會在幾分鐘內陸續送來，這段時間每隔一陣子拉一次 */
+async function garminBackfill() {
+  try { const tok = await gAccess(); await fetch(GW() + '/garmin/backfill', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 180 }) }); } catch (e) { console.warn('backfill', e); }
+  [20, 60, 120, 240, 480, 900].forEach(s => setTimeout(() => garminSync({ quiet: true }), s * 1000));
+}
 async function garminCallback() {
   const q = new URLSearchParams(location.search); if (!q.has('code') && !q.has('error')) return;
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem('trilog.gpkce') || 'null'); } catch { return null; } })();
@@ -153,11 +229,18 @@ async function garminCallback() {
     if (!r.ok) throw new Error(j.error || `連接失敗（${r.status}）`);
     await saveGOAuth(j);
     try { const u = await gApi('GET', '/wellness-api/rest/user/id'); gOAuth.userId = u?.userId || null; const p = await gApi('GET', '/wellness-api/rest/user/permissions'); gOAuth.perms = Array.isArray(p) ? p : []; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }); } catch (e) { console.warn(e); }
-    say('已連接 Garmin ✓');
-  } catch (e) { say('Garmin 連接失敗：' + e.message); }
+    setLinked(true);
+    say('已連結 Garmin ✓ 正在取回過去 6 個月的紀錄，幾分鐘內會陸續出現');
+    $q('#welcome') && ($q('#welcome').dataset.ready = '');
+    await window.load?.();
+    garminSync({ quiet: true });
+    garminBackfill();
+  } catch (e) { say('Garmin 連結失敗：' + e.message); }
 }
 async function garminDisconnect() {
+  try { const tok = await gAccess(); if (tok) await fetch(GW() + '/garmin/forget', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { console.warn(e); }
   try { await gApi('DELETE', '/wellness-api/rest/user/registration'); } catch (e) { console.warn(e); }
+  setLinked(false); rawDel.call(localStorage, LS_GCUR); rawDel.call(localStorage, LS_GFILES);
   gOAuth = null; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: deleteField() }, { merge: true }).catch(() => {});
   say('已中斷 Garmin 連接');
 }
@@ -165,12 +248,12 @@ function garminBlock() {
   const sh = $q('#sheet'); if (!sh || $q('#gOfficial')) return;
   const P = { ACTIVITY_EXPORT: '活動', HEALTH_EXPORT: '健康', WORKOUT_IMPORT: '課表傳到手錶', COURSE_IMPORT: '路線', MCT_EXPORT: '生理期' };
   const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
-  el.innerHTML = gOAuth?.refresh
-    ? `<h2 style="font-size:15px;margin:0 0 6px">Garmin 官方連接 <small style="color:var(--good)">已連接 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">${(gOAuth.perms || []).map(x => P[x] || x).join('、') || '權限讀取中'}</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="gOff">中斷連接</button></div>`
-    : `<h2 style="font-size:15px;margin:0 0 6px">Garmin 官方連接 <small class="muted">新功能</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">用 Garmin 帳號授權，不用再貼金鑰。授權後可以把課表直接傳到手錶。</p><div class="row-btns" style="margin:0"><button class="btn" id="gOn">用 Garmin 連接</button></div>`;
+  if (!gOAuth?.refresh) return; // 還沒連結：用「資料同步」裡 Garmin 的「連結」按鈕
+  const last = (() => { try { return JSON.parse(getLS(K.data) || 'null')?.syncedAt; } catch { return null; } })();
+  el.innerHTML = `<h2 style="font-size:15px;margin:0 0 6px">Garmin <small style="color:var(--good)">已連結 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">分享：${(gOAuth.perms || []).map(x => P[x] || x).join('、') || '讀取中'}${last ? `<br>上次同步：${new Date(last).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</p><div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
   (sh.querySelector('h3') || sh.firstChild)?.after(el);
-  $q('#gOn')?.addEventListener('click', () => garminConnect().catch(e => say(e.message)));
-  $q('#gOff')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '確定中斷？'; return; } await garminDisconnect(); el.remove(); garminBlock(); });
+  $q('#gSyncNow')?.addEventListener('click', () => { window.closeSheet?.(); garminSync(); });
+  $q('#gOff')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '確定中斷？'; return; } await garminDisconnect(); el.remove(); window.closeSheet?.(); window.load?.(); });
 }
 function hookSettings() { const o = window.openAppSettings; if (typeof o !== 'function' || o.__g) return; const w = (...a) => { const r = o(...a); setTimeout(garminBlock, 0); return r; }; w.__g = 1; window.openAppSettings = w; }
 
@@ -288,16 +371,19 @@ window.ACCT_PUT_AN = (id, res) => { if (user) setDoc(ref('users', user.uid, 'an'
 const saveAnCache = () => kv('readwrite', st => st.put(window.ACCT_AN, user.uid));
 let fitBusy = false, analyzeMod = null;
 async function runFitQueue() {
-  if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || typeof gKey !== 'function' || !gKey() || !proxyUrl()) return;
+  const viaLink = !!gOAuth?.refresh && !(typeof gKey === 'function' && gKey());
+  if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || !(viaLink || (typeof gKey === 'function' && gKey())) || !proxyUrl()) return;
   fitBusy = true;
   try {
     analyzeMod ||= await import('./scripts/analyze-fit.mjs');
     const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {});
-    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && !(an[a.id]?.v === V || an[a.id]?.err >= 2)).slice(0, 25);
+    const have = viaLink ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
+    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && !(an[a.id]?.v === V || an[a.id]?.err >= 2)).slice(0, 25);
     let n = 0;
     for (const a of todo) {
       try {
-        const r = await fetch(proxyUrl() + '/download-service/files/activity/' + a.id.slice(1), { headers: { Authorization: 'Bearer ' + await gToken(), Accept: 'application/octet-stream' } });
+        const r = viaLink ? await fetch(GW() + '/garmin/file/' + a.id.slice(1), { headers: { Authorization: 'Bearer ' + await gAccess() } })
+          : await fetch(proxyUrl() + '/download-service/files/activity/' + a.id.slice(1), { headers: { Authorization: 'Bearer ' + await gToken(), Accept: 'application/octet-stream' } });
         if (r.status === 429) break;
         if (r.status === 404 && /不允許/.test(await r.clone().text())) break; // 轉送站還沒開放下載，先不算失敗
         if (!r.ok) throw new Error(r.status);
@@ -465,7 +551,7 @@ async function openAccount() {
   $q('#acOut').onclick = async () => {
     ready = false;
     gOAuth = null;
-    for (const k of [...Object.values(K), 'trilog.garminToken', 'trilog.migrated', 'trilog.gpush']) rawDel.call(localStorage, k);
+    for (const k of [...Object.values(K), 'trilog.garminToken', 'trilog.migrated', 'trilog.gpush', 'trilog.gLink', 'trilog.gCursor', 'trilog.gFiles']) rawDel.call(localStorage, k);
     try { indexedDB.deleteDatabase('trilog'); indexedDB.deleteDatabase('trilog-an'); } catch {}
     await signOut(auth); location.reload();
   };
@@ -578,6 +664,8 @@ onAuthStateChanged(auth, async u => {
   hookCoachWrites();
   window.__acctResolve();
   hookSettings(); hookPlanDetail(); hookHomeCoach(); garminCallback().catch(e => console.warn(e));
+  if (gOAuth?.refresh && !location.search.includes('code=')) setTimeout(() => garminSync({ quiet: true }), 1500);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && gOAuth?.refresh && Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); });
   setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
 });

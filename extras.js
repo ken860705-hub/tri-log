@@ -147,11 +147,11 @@ function exportCalendar() {
 /* ---------- App 設定與資料同步 ---------- */
 function openAppSettings() {
   let th = 'dark'; try { th = localStorage.getItem(LS_THEME) || 'dark'; } catch {}
-  const src = gKey() ? 'garmin' : fileSrc() ? 'file' : mode();
+  const src = gKey() || gLinked() ? 'garmin' : fileSrc() ? 'file' : mode();
   openSheet(`<div class="grab"></div><h3>設定</h3>
     <div class="set-group"><div class="set-h">外觀</div><div class="seg3" id="thSeg">${[['light', '☀️ 淺色'], ['dark', '🌙 深色'], ['system', '📱 跟系統']].map(([k, n]) => `<button data-th="${k}" class="${th === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div class="set-group"><div class="set-h">資料同步</div>
-      <div class="src-row"><span class="src-ic" style="background:#0a7ac4">G</span><div class="src-t"><b>Garmin</b><small>活動 · 睡眠 · HRV · Body Battery</small></div>${gKey() || mode() === 'owner' ? '<span class="src-on">● 已連結</span>' : '<button class="btn ghost" id="srcGarmin">連結</button>'}</div>
+      <div class="src-row"><span class="src-ic" style="background:#0a7ac4">G</span><div class="src-t"><b>Garmin</b><small>活動 · 睡眠 · HRV · Body Battery</small></div>${gKey() || gLinked() || mode() === 'owner' ? '<span class="src-on">● 已連結</span>' : '<button class="btn ghost" id="srcGarmin">連結</button>'}</div>
       <div class="src-row"><span class="src-ic" style="background:#111;border:1px solid #444">C</span><div class="src-t"><b>COROS</b><small>上傳手錶檔案（一鍵連結申請中）</small></div><button class="btn ghost" data-src-up>上傳</button></div>
       <div class="src-row"><span class="src-ic" style="background:#d40f2a">P</span><div class="src-t"><b>Polar</b><small>上傳手錶檔案（一鍵連結準備中）</small></div><button class="btn ghost" data-src-up>上傳</button></div>
       <div class="src-row"><span class="src-ic" style="background:#fff;color:#e33">♥</span><div class="src-t"><b>Apple Watch</b><small>用 HealthFit 匯出 FIT 再上傳</small></div><button class="btn ghost" data-src-up>上傳</button></div>
@@ -162,7 +162,7 @@ function openAppSettings() {
     <div class="row-btns"><button class="btn ghost" data-close>關閉</button></div>`);
   $('#thSeg').onclick = e => { const b = e.target.closest('[data-th]'); if (!b) return; try { localStorage.setItem(LS_THEME, b.dataset.th); } catch {} applyTheme(); $('#thSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   document.querySelectorAll('[data-src-up]').forEach(b => b.onclick = () => openWatchPicker());
-  $('#srcGarmin') && ($('#srcGarmin').onclick = () => openSetup());
+  $('#srcGarmin') && ($('#srcGarmin').onclick = () => window.ACCT_BETA && window.ACCT_GARMIN?.link ? (closeSheet(), window.ACCT_GARMIN.link()) : openSetup());
   $('#calDl').onclick = exportCalendar;
   $('#setBase').onclick = () => openSettings();
 }
