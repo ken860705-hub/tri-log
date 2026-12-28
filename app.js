@@ -523,7 +523,7 @@ function renderPlan() {
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
   const localN = store.get(LS_PLAN, []).length;
-  const upBanner = !localN || mode() === 'coach' ? '' : ghCfg()
+  const upBanner = !localN || mode() === 'coach' || window.ACCT_BETA ? '' : ghCfg() // 帳號版：課表存在帳號裡，教練本來就看得到
     ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，教練看不到。<div style="margin-top:8px"><button class="btn" id="upLocal">上傳到 GitHub，讓教練也看得到</button></div></div>`
     : S.meta.ownerLinked ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>還沒上傳，<b>教練看不到</b>。轉送站更新後會自動上傳；等不及的話，也可以用 GitHub 登入一次（網站主人登入）上傳。<div style="margin-top:8px"><button class="btn" id="upLogin">網站主人登入</button></div></div>` : '';
   $('#tab-plan').innerHTML = `${upBanner}${sampleBanner()}

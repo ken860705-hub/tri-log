@@ -520,7 +520,7 @@ async function openAccount() {
     <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>`);
   const renderLinks = async () => {
     const [coaches, studs] = await Promise.all([myLinks('student'), myLinks('coach')]);
-    setCoaches(coaches);
+    setCoaches(coaches); setStudents(studs);
     $q('#acCoaches').innerHTML = coaches.length ? coaches.map(l => `<div class="ac-row"><span>${escH(l.coachName)}</span><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '目前尚未有教練。產生邀請碼傳給教練，他用自己的 Google 帳號登入後輸入，就能看你的數據、幫你排課表。';
     $q('#acStudents').innerHTML = studs.length ? studs.map(l => `<div class="ac-row"><button class="ac-stu" data-stu="${escH(l.id)}">🏃 ${escH(l.studentName || '學生')}</button><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '還沒有學生。';
     document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => {
@@ -599,6 +599,7 @@ body.ch-open { overflow: hidden; }
 .coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
 .coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--accent);font-weight:700}
 #stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:#0a8f1e;color:#fff;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+body:has(#sheet.open) #stuBar{display:none}
 #stuBar button{background:rgba(0,0,0,.25);color:#fff;border:0;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
@@ -634,20 +635,26 @@ function accountButton() {
 }
 
 /* ---------- 首頁上方顯示「我的教練」 ---------- */
-let myCoaches = null;
+let myCoaches = null, myStudents = [];
 function setCoaches(list) { myCoaches = list.map(l => l.coachName || '教練'); coachLine(); }
+function setStudents(list) { myStudents = list.map(l => l.studentName || '學生'); coachLine(); }
 function coachLine() {
   const home = $q('#tab-home'); if (!home || myCoaches === null) return;
-  $q('#coachLine')?.remove();
+  $q('#coachLine')?.remove(); $q('#stuLine')?.remove();
   if (window.ACCT_STUDENT || $q('#stuBar')) return; // 教練正在看學生時不顯示
   const has = myCoaches.length;
   home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line${has ? '' : ' none'}"><span class="cl-ic" aria-hidden="true">${has ? '🧑‍🏫' : '＋'}</span><span class="cl-t">${has ? `我的教練：<b>${myCoaches.map(escH).join('、')}</b>` : '目前尚未有教練'}</span><span class="cl-go">${has ? '管理' : '邀請教練'}</span></button>`);
   $q('#coachLine').onclick = () => openAccount();
+  if (myStudents.length) { // 教練自己也是選手：首頁就看得到學生入口
+    $q('#coachLine').insertAdjacentHTML('afterend', `<button id="stuLine" class="coach-line"><span class="cl-ic" aria-hidden="true">🏃</span><span class="cl-t">我的學生：<b>${myStudents.slice(0, 3).map(escH).join('、')}${myStudents.length > 3 ? ` 等 ${myStudents.length} 位` : ''}</b></span><span class="cl-go">看學生</span></button>`);
+    $q('#stuLine').onclick = () => openCoachHome();
+  }
 }
 function hookHomeCoach() {
   const o = window.renderHome; if (typeof o !== 'function' || o.__c) return;
   const w = function (...a) { const r = o.apply(this, a); coachLine(); return r; }; w.__c = 1; window.renderHome = w;
   myLinks('student').then(setCoaches).catch(e => console.warn('讀取教練失敗', e));
+  myLinks('coach').then(setStudents).catch(() => {});
 }
 
 /* ---------- 啟動：登入完成並取回雲端資料後，網站才開始載入 ---------- */
