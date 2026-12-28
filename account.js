@@ -1,7 +1,7 @@
-// TRI LOG 帳號版（測試中）：Google / Apple 登入，金鑰、課表、設定存在自己的雲端帳號
+// TRI LOG 帳號版（測試中）：Google 登入，金鑰、課表、設定存在自己的雲端帳號
 // 只在 beta/ 頁面載入；原本的網站完全不受影響。
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, OAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
@@ -13,7 +13,6 @@ const app = initializeApp({
   appId: '1:979190328453:web:44536509cf478016da4dec',
 });
 const auth = getAuth(app), db = getFirestore(app);
-const APPLE_READY = false; // 有 Apple 開發者帳號並在 Firebase 開啟 Apple 登入後改成 true
 
 // 跟著帳號走的資料（存在 localStorage 的這幾項）
 const KEYS = ['trilog.garminKey', 'trilog.manualPlan', 'trilog.settings', 'trilog.baseHist', 'trilog.wxLoc'];
@@ -50,15 +49,13 @@ const css = `
 #acct h1{font-family:'Barlow Condensed',sans-serif;font-size:44px;letter-spacing:1px;margin:10px 0 2px}
 #acct p{color:var(--text-secondary);line-height:1.7;font-size:14px}
 #acct .sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;margin-top:12px;cursor:pointer}
-#acct .g{background:#fff;color:#1f1f1f}#acct .a{background:#000;color:#fff;border:1px solid #333}
-#acct .a[disabled]{opacity:.45}
+#acct .g{background:#fff;color:#1f1f1f}
 #acct .err{color:#f08a8b;font-size:13px;min-height:18px;margin-top:12px}
 #acctBtn{width:34px;height:34px;border-radius:50%;border:1px solid var(--surface-2);background:var(--surface-2) center/cover;color:var(--text-primary);font-weight:700;margin-left:8px}
 .top{gap:4px}.top>div:first-child{flex:1}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 
 const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-const A_ICON = '<svg width="18" height="20" viewBox="0 0 17 20" fill="#fff"><path d="M14.1 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM11.6 3c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5z"/></svg>';
 
 function showLogin(msg = '') {
   let el = document.getElementById('acct');
@@ -67,11 +64,9 @@ function showLogin(msg = '') {
     <span class="logo" aria-hidden="true" style="transform:scale(1.6);display:inline-flex"><i></i><i></i><i></i></span>
     <h1>TRI LOG</h1><p>三鐵備賽紀錄<br>登入後，Garmin 金鑰、課表和設定都存在你的帳號裡，<br>換手機、清掉資料也不用重新輸入。</p>
     <button class="sso g" id="inG">${G_ICON}用 Google 登入</button>
-    <button class="sso a" id="inA" ${APPLE_READY ? '' : 'disabled'}>${A_ICON}用 Apple 登入${APPLE_READY ? '' : '（準備中）'}</button>
     <div class="err" id="inErr">${msg}</div></div>`;
   el.hidden = false;
   document.getElementById('inG').onclick = () => go(new GoogleAuthProvider());
-  if (APPLE_READY) document.getElementById('inA').onclick = () => { const p = new OAuthProvider('apple.com'); p.addScope('email'); p.addScope('name'); go(p); };
 }
 async function go(provider) {
   const err = document.getElementById('inErr'); err.textContent = '';
