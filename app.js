@@ -456,16 +456,34 @@ function renderHome() {
 /* ---------- 課表 ---------- */
 function renderPlan() {
   const t = todayStr(), ws = addDays(weekStart(t), S.week * 7);
-  let html = '', planned = 0, done = 0;
+  let html = '', hero = '', planned = 0, done = 0;
   const weekPlans = [...Array(7)].some((_, i) => dayView(addDays(ws, i)).rows.length);
+  const sess = ({ p, a, st }) => {
+    const s = SPORTS[p.sport] || SPORTS.other, [cls, txt] = CHIP[st];
+    const meta = [p.time, p.mins ? `${p.mins} 分` : '', a ? summary(a) : ''].filter(Boolean).join(' · ');
+    return `<div class="item ps" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}"><div class="t">${p.sport === 'rest' ? '' : s.short + ' · '}${esc(p.title)}</div>
+      <div class="m">${esc(meta) || s.name}${st === 'done' || st === 'miss' ? ` <span class="chip ${cls}">${txt}</span>` : ''}</div></div>`;
+  };
+  const extraRow = a => `<div class="item ps" data-act="${a.id}"><div class="t">${(SPORTS[a.sport] || SPORTS.other).short} · ${esc(a.name)} <span class="chip extra">課表外</span></div><div class="m">${esc(summary(a))}</div></div>`;
   for (let i = 0; i < 7; i++) {
-    const d = addDays(ws, i), v = dayView(d);
-    planned += v.rows.filter(x => x.st !== 'rest').length; done += v.rows.filter(x => x.a).length;
-    const inner = v.rows.map(planRow).join('') + v.extra.map(a => actRow(a, v.rows.length ? '<span class="chip extra">課表外</span>' : '<span class="chip">已練</span>')).join('');
+    const d = addDays(ws, i), v = dayView(d), real = v.rows.filter(x => x.st !== 'rest');
+    planned += real.length; done += v.rows.filter(x => x.a).length;
     const wt = wxTips(S.wx?.days?.[d], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]), v.rows.map(x => x.p));
-    html += `<div class="dayhead ${d === t ? 'is-today' : ''}"><span>${md(d)}（${wday(d)}）${d === t ? '· 今天' : ''}</span>${wxMini(d)}</div>
-      ${v.rows.length && wt.length ? `<div class="wx-warn">${wt.slice(0, 2).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : ''}
-      ${inner || (weekPlans ? '<div class="rest-day"><span>休</span>休息日<small>好好恢復，睡飽吃好</small></div>' : '<div class="empty">—</div>')}`;
+    const tips = real.length && wt.length ? `<div class="wx-warn">${wt.slice(0, d === t ? 2 : 1).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : '';
+    const body = v.rows.map(sess).join('') + v.extra.map(extraRow).join('');
+    if (d === t) {
+      const nx = [...Array(6)].map((_, k) => addDays(t, k + 1)).map(x => [x, dayView(x).rows.filter(r => r.st !== 'rest')]).find(([, r]) => r.length);
+      const nxw = nx ? wxTips(S.wx?.days?.[nx[0]], nx[1].map(r => r.p.sport), nx[1].map(r => r.p))[0] : null;
+      hero = `<div class="card ptoday"><div class="pt-h"><span>今天 ${md(d)}（${wday(d)}）</span>${wxMini(d)}</div>
+        ${real.length || v.extra.length ? body : `<div class="pt-rest">休息日 😴<small>好好恢復，睡飽吃好</small></div>${v.extra.length ? '' : ''}`}
+        ${tips}
+        ${nx ? `<div class="pt-next">${nx[0] === addDays(t, 1) ? '明天' : `${md(nx[0])}（${wday(nx[0])}）`} ${esc([nx[1][0].p.time, (SPORTS[nx[1][0].p.sport] || SPORTS.other).short + ' · ' + nx[1][0].p.title].filter(Boolean).join(' '))}${nxw ? `<br>${nxw[1]}` : ''}</div>` : ''}</div>`;
+      continue;
+    }
+    const sp = [...new Set([...real.map(x => x.p.sport), ...v.extra.map(a => a.sport)])].map(k => (SPORTS[k] || SPORTS.other).hex || '#7a7f88');
+    const stripe = sp.length ? (sp.length === 1 ? sp[0] : `linear-gradient(${sp.map((c, j) => `${c} ${j / sp.length * 100}% ${(j + 1) / sp.length * 100}%`).join(',')})`) : '#3a3e45';
+    html += `<div class="prow ${d < t ? 'past' : ''}"><div class="pd">${wday(d)}<b>${+d.slice(8)}</b></div><div class="pstripe" style="background:${stripe}"></div>
+      <div class="pbody">${body || `<div class="prest">${weekPlans ? '休息' : '沒有課表'}</div>`}${tips}</div><div class="pwx">${wxMini(d)}</div></div>`;
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
   const localN = store.get(LS_PLAN, []).length;
@@ -476,7 +494,7 @@ function renderPlan() {
     <div class="weeknav"><button data-wk="-1" aria-label="上一週">‹</button>
       <div class="wk">${label}<small>${md(ws)} – ${md(addDays(ws, 6))} · 完成 ${done}/${planned}</small></div>
       <button data-wk="1" aria-label="下一週">›</button></div>
-    <div class="card">${html}</div>
+    ${hero}<div class="card plist">${html}</div>
     <div class="card"><h2>${mode() === 'coach' ? '幫學生排課表' : '新增教練課表'}</h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'coach' ? '新增的課表學生馬上看得到。' : '把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。'}練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'coach' ? '<br>教練模式：新增的課表會直接存進學生的課表。' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
       <button class="btn" id="pastePlan">📋 貼上 LINE 課表</button><button class="btn ghost" id="addPlan">＋ 手動新增</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
