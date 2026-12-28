@@ -2,7 +2,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
-export const ANALYSIS_V = 3;
+export const ANALYSIS_V = 4;
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -29,6 +29,7 @@ function perSecond(recs) {
   }
   return out;
 }
+const series = (arr, n = 15) => { const o = []; for (let i = 0; i < arr.length; i += n) { const c = arr.slice(i, i + n); o.push(Math.round(c.reduce((a, b) => a + b, 0) / c.length)); } return o; }; // 每 15 秒平均，畫課表比對圖用
 function bestMean(arr, w) { // 最佳 w 秒平均
   if (arr.length < w) return null;
   let s = 0, best = -1;
@@ -87,6 +88,7 @@ function analyzeBike(m, rows, act) {
   const ph = {}; for (const p of pw) { const b = Math.floor(p / 5) * 5; ph[b] = (ph[b] || 0) + 1; } out.ph = ph; // 每 5 瓦累積秒數（用網站的 FTP 算區間）
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
+  out.ps = series(pw);
   out.laps = lapsOf(m, 'bike');
   return out;
 }
@@ -118,6 +120,7 @@ function analyzeRun(m, rows, act) {
   if (dist >= 12000) { const i = z.findIndex(r => r.d != null && r.d >= dist - 5000); const L = z.slice(i); out.last5k = { t: L.length, hr: R(mean(L.map(r => r.hr).filter(x => x != null))), v: R(5000 / L.length, 3) }; }
   out.best = Object.fromEntries([[1000, '1k'], [5000, '5k'], [10000, '10k'], [21097, 'half'], [42195, 'full']].filter(([D]) => dist >= D).map(([D, k]) => [k, bestDist(z, D)]).filter(([, v]) => v));
   out.hrBins = bins(mv, r => r.v, 180);
+  out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100)));
   out.laps = lapsOf(m, 'run');
   return out;
 }

@@ -542,6 +542,67 @@ async function removePlan(p) {
   else store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id));
   renderAll(); toast('已刪除');
 }
+/* ---------- 課表強度圖（像 Zwift 的方塊圖），練完疊上實際功率／配速 ---------- */
+const WO_ZC = p => p < 56 ? '#7a7f88' : p < 76 ? '#338ced' : p < 91 ? '#0aac23' : p < 106 ? '#d9b300' : p < 121 ? '#e76624' : '#eb3b3b';
+const WO_ZP = [50, 68, 83, 98, 112];
+function woSegs(sport, w) {
+  const c = cfg(), sets = Math.max(1, +w.sets || 1), mid = w.z ? WO_ZP[w.z - 1] : ((+w.lo || 70) + (+w.hi || +w.lo || 70)) / 2;
+  const work = sport === 'swim' ? (+w.work || 0) / 100 * c.css / 60 : +w.work || 0, s = [];
+  if (+w.wu) s.push({ d: +w.wu, a: 45, b: 72 });
+  for (let i = 0; i < sets; i++) { if (work) s.push({ d: work, a: mid, b: mid, on: 1 }); if (+w.rest && i < sets - 1) s.push({ d: +w.rest, a: 48, b: 48 }); }
+  if (+w.cd) s.push({ d: +w.cd, a: 65, b: 42 });
+  return s;
+}
+function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、跑步 %閾值速度）
+  const an = a && S.an?.[a.id], c = cfg();
+  if (sport === 'bike' && an?.ps?.length) return an.ps.map(x => x / c.ftp * 100);
+  if (sport === 'run' && an?.vs?.length) return an.vs.map(x => x / 100 / (1000 / c.runT) * 100);
+  return null;
+}
+function woSvg(sport, w, opt = {}) {
+  const s = woSegs(sport, w); if (!s.length) return '';
+  const act = opt.act, W = 340, H = opt.h || 120, T = Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
+  const X = m => m / T * W, Y = p => H - Math.min(p, M) / M * H;
+  let o = '', x = 0;
+  o += `<line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(100) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">${sport === 'bike' ? `FTP ${cfg().ftp}W` : sport === 'run' ? `閾值 ${cfg().runThresholdPace}` : sport === 'swim' ? `CSS ${cfg().cssPer100m}` : '閾值'}</text>`;
+  for (const g of s) {
+    const gw = X(g.d);
+    if (g.a !== g.b) { const n = 6; for (let k = 0; k < n; k++) { const p = g.a + (g.b - g.a) * (k + .5) / n; o += `<rect x="${(x + gw * k / n).toFixed(1)}" y="${Y(p).toFixed(1)}" width="${(gw / n + .4).toFixed(1)}" height="${(H - Y(p)).toFixed(1)}" fill="${WO_ZC(p)}"/>`; } }
+    else o += `<rect x="${(x + .6).toFixed(1)}" y="${Y(g.a).toFixed(1)}" width="${Math.max(1, gw - 1.2).toFixed(1)}" height="${(H - Y(g.a)).toFixed(1)}" rx="2" fill="${WO_ZC(g.a)}"/>`;
+    x += gw;
+  }
+  if (act) { const sm = act.map((v, i) => { const q = act.slice(Math.max(0, i - 1), i + 2); return q.reduce((a, b) => a + b, 0) / q.length; }); const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v).toFixed(1)}`).join(' '); o += `<polyline points="${pts}" fill="none" stroke="#111418" stroke-width="4" stroke-linejoin="round" opacity=".8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`; }
+  o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
+  return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
+}
+const WO_LEG = `<div class="wo-leg"><span><i style="background:#7a7f88"></i>恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>無氧</span>`;
+function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len 格（每格 15 秒），回傳每段平均
+  if (!len || arr.length < len) return [];
+  const pre = [0]; for (const v of arr) pre.push(pre.at(-1) + v);
+  const avg = i => (pre[i + len] - pre[i]) / len, used = new Uint8Array(arr.length), out = [];
+  const cand = [...Array(arr.length - len + 1).keys()].sort((x, y) => avg(y) - avg(x));
+  for (const i of cand) { if (out.length >= k) break; let free = true; for (let j = i; j < i + len; j++) if (used[j]) { free = false; break; } if (!free) continue; for (let j = i; j < i + len; j++) used[j] = 1; out.push(avg(i)); }
+  return out;
+}
+function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實際線與達標組數
+  if (!p?.wo) return '';
+  const act = woActual(p.sport, a), c = cfg(), w = p.wo, cells = [];
+  const { note } = woCalc(p.sport, w), tgt = (note.split('\n').find(l => l.includes('@')) || '').split('@')[1]?.split('（')[0]?.trim();
+  if (tgt) cells.push(['主課目標', tgt]);
+  if (a) {
+    const vs = act ? woBest(act, Math.round((p.sport === 'swim' ? 0 : w.work) * 4), +w.sets || 1) : [];
+    if (!w.z && vs.length && (+w.sets || 1) > 1) {
+      const ok = vs.filter(v => v >= w.lo * .97 && v <= (w.hi || w.lo) * 1.05).length;
+      const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
+      cells.push(['主課實際平均', p.sport === 'bike' ? `${Math.round(avg * c.ftp / 100)}W` : `${mmss(c.runT * 100 / avg)}/km`]);
+      cells.push(['達標組數', `${ok}/${+w.sets}`]);
+    } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率', `${a.np}W`]);
+  }
+  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140 })}${WO_LEG}${act ? '<span>— 實際</span>' : ''}</div>
+    ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+    ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際曲線要等下一次自動同步分析完才會出現。</p>' : ''}
+    ${a && act && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
+}
 /* ---------- 常用課表：組數 × 時間 × 強度，自動算瓦數／配速／心率 ---------- */
 const WO_TPL = [
   { sport: 'bike', title: '挪威4*4', sets: 4, work: 4, rest: 3, wu: 15, cd: 10, lo: 105, hi: 115 },
@@ -582,12 +643,13 @@ function woWire(p) {
   const box = $('#woBox'), sp = $('#f-sport');
   const fill = w => { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = w[k] ?? ''; if (w.z) box.dataset.z = w.z; else delete box.dataset.z; box.hidden = false; upd(); };
   const upd = (writeNote = true) => {
-    const s = sp.value, w = woRead(); if (!w) { $('#woOut').textContent = ''; return; }
+    const s = sp.value, w = woRead(); if (!w) { $('#woOut').textContent = ''; $('#woChart').innerHTML = ''; return; }
     $('#w-wl').textContent = s === 'swim' ? '每組（公尺）' : '每組（分）';
     $('#w-il').textContent = box.dataset.z ? `心率區間 Z${box.dataset.z}` : s === 'bike' ? '強度 %FTP' : s === 'run' ? '強度 %閾值速度' : s === 'swim' ? '強度 %CSS 速度' : '強度 %';
     $('#w-lo').closest('label').style.display = box.dataset.z ? 'none' : '';
     const { total, note } = woCalc(s, w);
     $('#woOut').innerHTML = `總共約 <b>${total} 分</b><br>${esc(note).replace(/\n/g, '<br>')}`;
+    $('#woChart').innerHTML = woSvg(s, w);
     if (writeNote) $('#f-note').value = note;
     const st = $('#f-time').value; if (st) { const [h, m] = st.split(':').map(Number), e = h * 60 + m + total; $('#f-end').value = `${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; }
   };
@@ -621,7 +683,7 @@ function openPlanForm(p) {
         <label>熱身（分）<input type="number" inputmode="decimal" id="w-wu" min="0" step="any"></label>
         <label>緩和（分）<input type="number" inputmode="decimal" id="w-cd" min="0" step="any"></label>
         <label><span id="w-il">強度 %FTP</span><span class="wo-r"><input type="number" inputmode="numeric" id="w-lo">–<input type="number" inputmode="numeric" id="w-hi"></span></label></div>
-        <div class="wo-out" id="woOut"></div></div>
+        <div class="wo-out" id="woOut"></div><div id="woChart"></div></div>
       <label>開始<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
       <label>結束<input type="time" id="f-end" name="end" value="${p?.end || ''}"></label>
       <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：長閾值間歇"></label>
@@ -687,18 +749,19 @@ function openAct(id, planId) {
       <div class="zbar">${zo.z.map((s, i) => s ? `<i style="width:${s / tot * 100}%;background:${ZONE_HEX[i] || ZONE_HEX[4]}" title="Z${i + 1}"></i>` : '').join('')}</div>
       <table>${zo.z.map((s, i) => `<tr><td><span class="zone-name">Z${i + 1}</span>${zo.hrr ? `<span class="muted">${i ? b[i] : '<' + b[1]}${i ? '–' + (i === 4 ? c.maxHr : b[i + 1] - 1) : ''}</span>` : ''}</td><td>${dur(s)}</td><td>${Math.round(s / tot * 100)}%</td></tr>`).join('')}</table>`;
   }
-  const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
+  const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${woCard(p, a)}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     ${badDistance(a) ? '<div class="banner" style="margin-top:12px">這筆的距離和時間對不上（速度不合理），可能是泳池長度或 GPS 設定錯誤。配速不顯示，訓練壓力改用心率估算。可以到 Garmin Connect 修正距離。</div>' : ''}
     <div class="kv">${cells.join('')}</div>
-    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${proActDetail(a)}${zones}${planNote}
+    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${proActDetail(a)}${zones}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" data-close>關閉</button></div>`);
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
     <div class="small muted">${p.date.replace(/-/g, '/')}（${wday(p.date)}）${p.time || ''}${p.end ? '–' + p.end : ''} · ${[p.sport, ...(p.alt || [])].map(x => SPORTS[x]?.name).filter(Boolean).join(' 或 ')}</div>
+    ${woCard(p)}
     ${p.note ? `<div class="note" style="margin-top:12px">${esc(p.note)}</div>` : '<p class="small muted">沒有詳細內容。</p>'}
     <p class="small muted">練完、手錶同步後，會自動標成完成。</p>
     <div class="row-btns"><button class="btn" id="editPlan">編輯</button><button class="btn danger" id="delPlan">刪除</button><button class="btn ghost" data-close>關閉</button></div>`);
