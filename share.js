@@ -11,6 +11,8 @@ function shareStats(a) {
   if (a.sport === 'bike' && a.elev > 50 && out.length < 4) out.push(['爬升', `${a.elev} m`]);
   return out;
 }
+let SHARE_LOGO = null;
+function shareLogo() { if (SHARE_LOGO) return Promise.resolve(); SHARE_LOGO = new Image(); SHARE_LOGO.src = 'brand/trilog-logo-white.svg'; return SHARE_LOGO.decode().catch(() => {}); }
 function drawShare(cv, a, style) {
   const W = 1080, H = 1350, x = cv.getContext('2d'); cv.width = W; cv.height = H; x.clearRect(0, 0, W, H);
   const rt = S.an?.[a.id]?.route, pts = rt ? decPoly(rt.e) : null, st = shareStats(a);
@@ -21,12 +23,16 @@ function drawShare(cv, a, style) {
     const k = Math.cos(pts[0][0] * Math.PI / 180), xs = pts.map(q => q[1] * k), ys = pts.map(q => -q[0]);
     const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), sc = Math.min(bw / (x1 - x0 || 1), bh / (y1 - y0 || 1));
     const ox = cx - (x0 + x1) / 2 * sc, oy = cy - (y0 + y1) / 2 * sc;
-    x.save(); x.lineWidth = lw; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#e76624';
+    x.save(); x.lineWidth = lw; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#C5F800';
     x.beginPath(); xs.forEach((v, i) => i ? x.lineTo(ox + v * sc, oy + ys[i] * sc) : x.moveTo(ox + v * sc, oy + ys[i] * sc)); x.stroke(); x.restore();
     return true;
   };
   const fit = (t, size, max) => { let z = size; x.font = `700 ${z}px ${F}`; while (x.measureText(t).width > max && z > 30) { z -= 4; x.font = `700 ${z}px ${F}`; } };
-  const brand = y => { x.save(); x.shadowBlur = 8; const s = 18, gx = W / 2 - 92; ['#338ced', '#e76624', '#00a888'].forEach((c, i) => { x.fillStyle = c; x.beginPath(); x.roundRect(gx + i * 26, y - 30, s, 40, 6); x.fill(); }); x.fillStyle = '#fff'; x.font = `700 44px ${F}`; x.textAlign = 'left'; x.fillText('TRI LOG', gx + 84, y + 6); x.restore(); };
+  const brand = y => { // 品牌 Logo（白字版，保留螢光綠圓點）；圖還沒載入時退回文字
+    x.save(); x.shadowBlur = 8; const L = SHARE_LOGO;
+    if (L && L.complete && L.naturalWidth) { const w = 260, h = w * L.naturalHeight / L.naturalWidth; x.drawImage(L, W / 2 - w / 2, y - h / 2 - 6, w, h); }
+    else { x.fillStyle = '#fff'; x.font = `700 44px ${F}`; x.textAlign = 'center'; x.fillText('trilog', W / 2, y + 6); }
+    x.restore(); };
   if (style === 'stats') {
     let y = (H - st.length * 230 - 80) / 2 + 60;
     for (const [k, v] of st) { x.font = `500 40px ${F}`; x.fillText(k, W / 2, y); fit(v, 118, W - 120); x.fillText(v, W / 2, y + 112); y += 230; }
@@ -45,6 +51,7 @@ function drawShare(cv, a, style) {
 async function openShare(id) {
   const a = S.acts.find(x => String(x.id) === String(id)); if (!a) return;
   try { await document.fonts?.load("700 80px 'Barlow Condensed'"); } catch {}
+  await shareLogo();
   const hasRoute = !!S.an?.[a.id]?.route;
   let style = hasRoute ? 'route' : 'stats';
   openSheet(`<div class="grab"></div><h3>分享貼圖</h3><p class="small muted" style="line-height:1.6">透明背景，可以直接貼在 IG 限動或照片上。</p>

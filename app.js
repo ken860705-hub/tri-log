@@ -198,6 +198,7 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
   S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (!gKey() && !gLinked() && fileSrc() ? '手錶檔案 · 點 ↻ 上傳新的訓練' : S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
   if (!S.syncing) $('#syncInfo').textContent = S.statusText;
   renderAll();
+  document.body.classList.add('booted');
 }
 async function load() {
   if (ghCfg()) return loadFromGitHub();
@@ -418,10 +419,10 @@ function inAppBrowser() { return /FBAN|FBAV|Instagram|Messenger|MicroMessenger| 
 function installBanner() {
   if (isStandalone() || store.get('trilog.a2hsHide', false)) return '';
   const k = devKind();
-  if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，Garmin 直接同步的設定會一直不見。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
+  if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，登入狀態和資料常常不保存。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
   if (k === 'pc') return '';
   const how = k === 'ios' ? '點 Safari 下方的分享鈕 <b>⬆︎</b> →「<b>加入主畫面</b>」' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
-  return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>📲 加到主畫面，就不用一直重新輸入金鑰</b><br>${how}。之後從主畫面的「三鐵紀錄」圖示打開，像 App 一樣，資料會一直保存。<br><span class="muted">加到主畫面後要在那裡再貼一次金鑰（只要一次）。</span></div>`;
+  return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>加到主畫面，像 App 一樣打開</b><br>${how}。之後從主畫面的 TRI LOG 圖示打開就好。</div>`;
 }
 function renderHome() {
   const t = todayStr(), r = mainRace();
@@ -1321,7 +1322,7 @@ async function gToken(force) {
   const c = store.get(LS_GTOK, null);
   if (!force && c && c.exp > Date.now()) return c.t;
   const r = await fetch(proxyUrl() + G_TOKEN, { method: 'POST', headers: { Authorization: 'ApiKey ' + gKey(), Accept: 'application/json, text/plain' } });
-  if (r.status === 401 || r.status === 400 || r.status === 403) throw new Error('Garmin 直接同步失效或過期，請重新設定');
+  if (r.status === 401 || r.status === 400 || r.status === 403) throw new Error('Garmin 授權過期，請到設定按 Garmin 的「連結」重新連結');
   if (!r.ok) throw new Error(`連不上 Garmin（${r.status}）`);
   let t = (await r.text()).trim();
   if (t.startsWith('{')) { const j = JSON.parse(t); t = j.access_token || j.accessToken || j.token || ''; }
@@ -1340,7 +1341,7 @@ async function gGet(path, query) {
     const txt = await r.text();
     return txt.trim() ? JSON.parse(txt) : null;
   }
-  throw new Error('Garmin 直接同步失效或過期');
+  throw new Error('Garmin 授權過期，請到設定按 Garmin 的「連結」重新連結');
 }
 async function browserSync(full) {
   if (!gKey() && gLinked()) return (await window.ACCT_GARMIN?.sync?.(full !== 'auto')) ?? true; // Garmin 官方連結：從轉送站拿 Garmin 送來的資料
@@ -1428,13 +1429,14 @@ async function startGarmin(v, btn) {
 function renderWelcome() {
   const w = $('#welcome'), show = mode() === 'visitor' && !window.ACCT_STUDENT;
   document.body.classList.toggle('welcoming', show);
+  if (show) document.body.classList.add('booted');
   w.hidden = !show;
   if (!show) return;
   if (w.dataset.ready) return;
   w.dataset.ready = 1;
-  if (window.ACCT_BETA) return renderLinkWelcome(w);
+  return renderLinkWelcome(w); // Garmin 一律用官方連結（不再請人建立金鑰）
   w.innerHTML = `<div class="wl">
-    <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
+    <img class="wl-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="125" height="33" alt="trilog"><img class="wl-logo logo-on-light" src="brand/trilog-logo.svg" width="125" height="33" alt="trilog">
     ${window.ACCT_BETA ? '<button class="btn ghost" id="wlCoachAcct" style="float:right;margin-top:-6px">我是教練 →</button>' : ''}<h1>上傳我的 Garmin</h1>
     <p class="wl-lead">開啟 Garmin 直接同步，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
     <form id="wlForm" class="form" style="grid-template-columns:1fr">
@@ -1490,7 +1492,7 @@ function bindKeyGuide(root, input) {
 }
 function renderLinkWelcome(w) { // 帳號版：像 RestOrTrain 一樣，按「連結」就好
   w.innerHTML = `<div class="wl">
-    <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
+    <img class="wl-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="125" height="33" alt="trilog"><img class="wl-logo logo-on-light" src="brand/trilog-logo.svg" width="125" height="33" alt="trilog">
     <h1>連結你的手錶</h1>
     <p class="wl-lead">連結 Garmin 之後，訓練、睡眠、HRV 和 Body Battery 會自動同步過來，不用再手動上傳。</p>
     <div class="wl-sync">
@@ -1500,10 +1502,12 @@ function renderLinkWelcome(w) { // 帳號版：像 RestOrTrain 一樣，按「�
       <div class="src-row"><span class="src-ic" style="background:#d40f2a">P</span><div class="src-t"><b>Polar</b><small>上傳手錶檔案</small></div><button class="btn ghost" data-wl-up>上傳</button></div>
       <div class="src-row"><span class="src-ic" style="background:#fff;color:#e33">♥</span><div class="src-t"><b>Apple Watch · 其他</b><small>匯出 .fit 上傳</small></div><button class="btn ghost" data-wl-up>上傳</button></div>
     </div>
-    <p class="wl-safe">🔒 資料存在你自己的帳號，只有你和你邀請的教練看得到。可以隨時在設定裡中斷連結。</p>
+    <p class="wl-safe">資料存在你自己的帳號，只有你和你邀請的教練看得到。可以隨時在設定裡中斷連結。</p>
     <button class="btn ghost wl-go" id="wlCoachAcct" style="margin-top:16px">我是教練，看學生的數據</button>
   </div>`;
-  $('#wlG').onclick = () => window.ACCT_GARMIN?.link?.();
+  const toAcct = () => { location.href = 'https://tri.kangyuzt.com/beta'; }; // 舊網址：連結 Garmin 要在帳號版做
+  $('#wlG').onclick = () => window.ACCT_GARMIN?.link ? window.ACCT_GARMIN.link() : toAcct();
+  if (!window.ACCT_BETA) $('#wlCoachAcct').onclick = toAcct;
   w.querySelectorAll('[data-wl-up]').forEach(b => b.onclick = () => openWatchPicker());
 }
 function keyField(id, ph) {
@@ -1515,6 +1519,8 @@ function openCoachMenu() {
   $('#coOut').onclick = () => { localStorage.removeItem(LS_COACH); closeSheet(); toast('已登出'); load(); };
 }
 function openSetup() {
+  if (window.ACCT_BETA && window.ACCT_GARMIN?.link) return window.ACCT_GARMIN.link(); // Garmin 直接同步：按「連結」授權，不用金鑰
+  if (!ghCfg()) { location.href = 'https://tri.kangyuzt.com/beta'; return; }
   const has = !!gKey();
   openSheet(`<h3>看你自己的 Garmin 數據</h3>
     <p class="small muted" style="line-height:1.6">只要貼上 Garmin 直接同步的金鑰，就會同步你的訓練、睡眠、HRV 和 Body Battery。</p>

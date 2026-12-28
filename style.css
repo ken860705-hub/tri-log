@@ -26,7 +26,6 @@ button { font: inherit; color: inherit; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
   padding: calc(12px + env(safe-area-inset-top)) 18px 12px; background: rgba(17,20,24,.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .brand { font-weight: 800; letter-spacing: .14em; font-size: 15px; }
-.brand::after { content: " · 三鐵紀錄"; letter-spacing: 0; font-weight: 600; color: var(--text-secondary); }
 .sub { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 .icon-btn { background: var(--surface-2); border: 0; border-radius: 50%; width: 36px; height: 36px; font-size: 18px; cursor: pointer; }
 
@@ -199,11 +198,7 @@ body.on-ai .quick, body.on-ai .composer { display: flex; }
 body { letter-spacing: .01em; }
 .top { background: rgba(14,16,20,.88); border-bottom-color: transparent; box-shadow: 0 1px 0 var(--line); }
 .brand-row { display: flex; align-items: center; gap: 10px; }
-.logo { display: inline-flex; gap: 3px; transform: skewX(-18deg); }
-.logo i { width: 5px; height: 18px; border-radius: 2px; }
-.logo i:nth-child(1) { background: var(--swim); } .logo i:nth-child(2) { background: var(--bike); } .logo i:nth-child(3) { background: var(--run); }
 .brand { font-family: var(--num); font-size: 20px; letter-spacing: .12em; }
-.brand::after { font-family: -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; font-size: 13px; }
 .sub { margin-top: 3px; }
 .icon-btn { background: var(--surface-2); border: 1px solid var(--line); }
 
@@ -679,3 +674,157 @@ html.light .bottom button.active { color: var(--accent); font-weight: 700; }
 .gl-sw { width: 40px; height: 24px; border-radius: 12px; background: #34c759; position: relative; flex: none; }
 .gl-sw::after { content: ''; position: absolute; right: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; }
 .gl-h { font-size: 12px; color: var(--text-secondary); margin: 10px 0 0; }
+
+/* ==========================================================================
+   TRI LOG 品牌識別（2026-12）
+   品牌色只放在這裡；游泳／自行車／跑步等運動數據色另外管理（--swim/--bike/--run…），不受品牌色影響。
+   螢光綠只當重點訊號（選中、今天、目標、進度），不做大面積底色；綠底一律配黑字。
+   ========================================================================== */
+:root {
+  /* 品牌標準色 */
+  --brand-black: #090A0C;
+  --brand-white: #FFFFFF;
+  --brand-lime: #C5F800;
+  --brand-bg-light: #F5F5F2;
+  --brand-bg-dark: #090A0C;
+  /* 深色模式（預設） */
+  --bg: var(--brand-bg-dark);
+  --surface-1: #111316;
+  --surface-2: #1A1C20;
+  --line: #26292E;
+  --text-primary: #FFFFFF;
+  --text-secondary: #9A9DA3;
+  --ink: var(--brand-white);          /* 主要按鈕、選中狀態的底色 */
+  --on-ink: var(--brand-black);       /* 放在 --ink 上的文字 */
+  --signal: var(--brand-lime);        /* 小面積重點：進度條、今天、選中指示 */
+  --on-lime: var(--brand-black);
+  --accent: var(--ink);               /* 舊程式用的 --accent 一律改指向品牌黑白 */
+  /* 圓角、間距 */
+  --radius: 12px;
+  --r-sm: 8px;
+  --r-btn: 10px;
+}
+html.light {
+  --bg: var(--brand-bg-light);
+  --surface-1: #FFFFFF;
+  --surface-2: #EDEDE8;
+  --line: #E0E0D9;
+  --text-primary: #090A0C;
+  --text-secondary: #5D6066;
+  --ink: var(--brand-black);
+  --on-ink: var(--brand-white);
+  --signal: var(--brand-black);       /* 淺色底上螢光綠細線看不清楚，改用品牌黑 */
+}
+
+/* Logo：深色背景用白字版、淺色背景用黑字版（都保留螢光綠圓點） */
+.logo-on-light { display: none !important; }
+html.light .logo-on-dark { display: none !important; }
+html.light .logo-on-light { display: block !important; }
+.brand-logo { display: block; width: 115px; height: auto; }
+.brand-row { display: flex; align-items: center; gap: 10px; }
+.brand-row .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.brand::after { content: none; }
+@media (min-width: 1000px) {
+  .brand-logo { width: 140px; }
+  .top .brand-row { position: fixed; left: 32px; top: calc(28px + env(safe-area-inset-top)); z-index: 8; }
+}
+
+/* 頁首與底部選單 */
+.top { background: rgba(9,10,12,.92); box-shadow: none; border-bottom: 1px solid var(--line); }
+html.light .top { background: rgba(245,245,242,.92); }
+.top .sub { margin-top: 6px; }
+.icon-btn { background: transparent; border: 1px solid var(--line); color: var(--text-primary); display: inline-grid; place-items: center; }
+.icon-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bottom { background: rgba(9,10,12,.96); }
+html.light .bottom { background: rgba(255,255,255,.96); }
+.bottom button { position: relative; border-radius: var(--r-sm); }
+.bottom button.active, html.light .bottom button.active { color: var(--text-primary); background: none; font-weight: 700; }
+.bottom button.active svg { stroke: var(--text-primary); }
+.bottom button.active::before { content: ""; position: absolute; top: 0; left: 50%; width: 20px; height: 3px; margin-left: -10px; border-radius: 0 0 2px 2px; background: var(--brand-lime); }
+@media (min-width: 1000px) {
+  .bottom { background: var(--surface-1); padding-top: 96px; }
+  html.light .bottom { background: var(--surface-1); }
+  .bottom button.active { background: var(--surface-2); }
+  .bottom button.active::before { top: 50%; left: 0; width: 3px; height: 18px; margin: -9px 0 0; border-radius: 0 2px 2px 0; }
+}
+
+/* 卡片：平面、細線，不用漸層和陰影 */
+.card, html.light .card { background: var(--surface-1); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: none; }
+.tile, .state, .wx-day { border-color: var(--line); border-radius: var(--r-sm); }
+.sheet, html.light #sheet { background: var(--surface-1); box-shadow: none; border-top: 1px solid var(--line); }
+@media (min-width: 1000px) { .sheet { border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; } }
+
+/* 按鈕：主要按鈕用品牌黑白，次要按鈕用細框 */
+.btn { background: var(--ink); color: var(--on-ink); border-radius: var(--r-btn); box-shadow: none; font-weight: 700; }
+.btn:hover { filter: none; opacity: .9; }
+.btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--line); }
+.btn.danger { background: transparent; color: var(--bad); border: 1px solid var(--line); }
+.seg3 button.on, .seg2 button.on, .pro-nav button.on, .tpl.on, .msg.user,
+html.light .seg3 button.on, html.light .seg2 button.on, html.light .tpl.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.filters button.on, .kg-tab.on, .chip-btn.on { background: var(--ink); color: var(--on-ink); border-color: var(--ink); }
+.wpick button.on, .feels button.on { border-color: var(--ink); background: color-mix(in srgb, var(--brand-lime) 18%, var(--surface-2)); }
+.pv-seg button.on { box-shadow: none; border: 1px solid var(--line); }
+.btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pv-chk input { accent-color: var(--ink); }
+
+/* 連結與強調文字：不用彩色小字 */
+.banner a, .sheet a:not(.btn), .wl-steps a { color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; }
+.explain summary, .wo-out b, .pf-tss b { color: var(--text-primary); }
+.cd-add:hover { color: var(--text-primary); }
+
+/* 比賽倒數：平面卡片，目標用螢光綠底黑字，進度條用品牌訊號色 */
+.hero, html.light .hero { background: var(--surface-1) !important; border-color: var(--line); }
+.hero::after { content: none; }
+.hero .race, html.light .hero .race { color: var(--text-secondary); font-weight: 600; }
+.hero .days, html.light .hero .days { color: var(--text-primary); }
+.hero .goal { background: var(--brand-lime); color: var(--on-lime); font-weight: 700; border-radius: 6px; }
+.hero .bar { background: var(--surface-2); height: 4px; border-radius: 2px; }
+.hero .bar i { background: var(--signal); border-radius: 2px; }
+.leg { background: var(--surface-2); border-radius: 6px; }
+
+/* 今天：小面積螢光綠 */
+.ptoday, html.light .ptoday { background: var(--surface-1); border-color: var(--line); box-shadow: inset 3px 0 0 var(--brand-lime); }
+html.light .ptoday { box-shadow: inset 3px 0 0 var(--brand-black); }
+.chip.today, .dayhead.is-today span { background: var(--brand-lime); color: var(--on-lime); font-weight: 700; }
+.dayhead.is-today { color: var(--text-primary); }
+.cal-d.today { border-color: var(--ink); }
+.cal-d.today .cd-n { color: var(--text-primary); }
+.cal-d.today .cd-n::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-lime); margin-right: 4px; }
+html.light .cal-d.today .cd-n::before { background: var(--brand-black); }
+.wk-sum .bar i { background: var(--signal); }
+.kg-steps li::before { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--line); }
+
+/* 提醒卡：拿掉漸層，用左邊線表示狀態 */
+.risk-card, html.light .risk-card { background: var(--surface-1); border-color: var(--line); box-shadow: inset 3px 0 0 var(--bad); }
+.bedtime { background: var(--surface-2); border-color: var(--line); }
+.bt-g b { color: var(--text-primary); }
+.rest-day span { background: var(--surface-2); color: var(--text-secondary); }
+.banner { border-radius: var(--r-sm); }
+.dot { box-shadow: none; border-radius: var(--r-sm); }
+
+/* 提示訊息 */
+.toast { background: var(--brand-black); color: var(--brand-white); border: 1px solid #2A2D33; box-shadow: none; }
+
+/* 載入畫面 */
+#boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); transition: opacity .25s; }
+#boot img { width: 56px; height: auto; }
+body.booted #boot { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #boot { transition: none; } }
+
+/* 歡迎頁 Logo */
+.wl-logo { display: block; width: 125px; height: auto; margin-bottom: 4px; }
+.wl-sync { border-radius: var(--radius); }
+
+.pt-h { color: var(--text-primary); }
+.pt-h > span:first-child::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-lime); margin-right: 6px; vertical-align: 2px; }
+html.light .pt-h > span:first-child::before { background: var(--brand-black); }
+.wx-day.on { border-color: var(--ink); background: color-mix(in srgb, var(--brand-lime) 14%, var(--surface-2)); }
+.wx-hours div.am { background: color-mix(in srgb, var(--brand-lime) 16%, transparent); }
+tr.me td { background: color-mix(in srgb, var(--brand-lime) 12%, transparent); }
+.coach-line { border-radius: var(--radius) !important; margin-bottom: 8px !important; }
+@media (min-width: 1000px) {
+  /* 頁首有 backdrop-filter 時，fixed 的 Logo 會跟著頁首定位；電腦版拿掉，讓 Logo 放進左側選單頂端 */
+  .top, html.light .top { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); z-index: 7; }
+}
+#welcome { background: var(--bg); }
+@media (min-width: 1000px) { html.light .bottom button.active { background: var(--surface-2); } }

@@ -1,28 +1,37 @@
 {
- "name": "TRI LOG 三鐵紀錄",
- "short_name": "三鐵紀錄",
+ "name": "TRI LOG",
+ "short_name": "TRI LOG",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#0e1014",
- "theme_color": "#0e1014",
+ "background_color": "#090A0C",
+ "theme_color": "#090A0C",
  "lang": "zh-Hant",
  "icons": [
   {
-   "src": "icon-192.png",
+   "src": "brand/icon-192.png",
    "sizes": "192x192",
-   "type": "image/png"
+   "type": "image/png",
+   "purpose": "any"
   },
   {
-   "src": "icon-512.png",
+   "src": "brand/icon-512.png",
    "sizes": "512x512",
-   "type": "image/png"
+   "type": "image/png",
+   "purpose": "any"
   },
   {
-   "src": "icon-512.png",
+   "src": "brand/icon-maskable-512.png",
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "maskable"
+  },
+  {
+   "src": "brand/trilog-icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
   }
- ]
+ ],
+ "description": "Every Session Counts. 每一次訓練，都算數。"
 }

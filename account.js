@@ -487,7 +487,7 @@ async function openCoachHome(auto) {
   const studs = await myLinks('coach').catch(() => []);
   if (!studs.length) { if (!auto) say('還沒有學生。請學生產生邀請碼給你。'); return; }
   let el = $q('#coachHome'); if (!el) { el = document.createElement('div'); el.id = 'coachHome'; document.body.appendChild(el); }
-  el.innerHTML = `<div class="ch-in"><div class="ch-top"><h1>我的學生 <small>${studs.length} 位</small></h1><button class="btn ghost" id="chMe">看我自己 →</button></div><div class="ch-list">${studs.map(l => `<button class="ch-card" data-chs="${escH(l.id)}"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></button>`).join('')}</div>
+  el.innerHTML = `<div class="ch-in"><div class="ch-logo"><img class="logo-on-dark" src="brand/trilog-logo-white.svg" width="115" height="30" alt="trilog"><img class="logo-on-light" src="brand/trilog-logo.svg" width="115" height="30" alt="trilog"></div><div class="ch-top"><h1>我的學生 <small>${studs.length} 位</small></h1><button class="btn ghost" id="chMe">看我自己 →</button></div><div class="ch-list">${studs.map(l => `<button class="ch-card" data-chs="${escH(l.id)}"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></button>`).join('')}</div>
     <p class="small muted" style="margin-top:14px;line-height:1.6">點學生進去看他的紀錄、幫他排課表。完成度：綠＝照課表、黃＝差一點、紅＝沒完成。</p></div>`;
   document.body.classList.add('ch-open');
   $q('#chMe').onclick = () => { el.remove(); document.body.classList.remove('ch-open'); };
@@ -562,6 +562,7 @@ const css = `
 #coachHome { position: fixed; inset: 0; z-index: 15; background: var(--bg); overflow-y: auto; padding: calc(16px + env(safe-area-inset-top)) 14px 40px; }
 body.ch-open { overflow: hidden; }
 .ch-in { max-width: 980px; margin: 0 auto; }
+.ch-logo img { width: 115px; height: auto; margin-bottom: 18px; }
 .ch-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
 .ch-top h1 { font-size: 22px; margin: 0; } .ch-top h1 small { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
 .ch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -582,7 +583,7 @@ body.ch-open { overflow: hidden; }
 
 #acct{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px 22px calc(32px + env(safe-area-inset-bottom));overflow:auto}
 #acct .box{width:100%;max-width:360px;text-align:center}
-#acct h1{font-family:'Barlow Condensed',sans-serif;font-size:44px;letter-spacing:1px;margin:10px 0 2px}
+#acct h1{margin:0 0 18px;display:flex;justify-content:center}#acct h1 img{width:150px;height:auto}
 #acct p{color:var(--text-secondary);line-height:1.7;font-size:14px}
 #acct .sso{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:600;margin-top:12px;cursor:pointer;background:#fff;color:#1f1f1f}
 #acct .err{color:#f08a8b;font-size:13px;min-height:18px;margin-top:12px}
@@ -595,26 +596,27 @@ body.ch-open { overflow: hidden; }
 .ac-stu{background:none;border:0;color:var(--text-primary);font-size:15px;font-weight:700;padding:6px 0;text-align:left;flex:1}
 .ac-code{font-family:'Barlow Condensed',monospace;font-size:44px;letter-spacing:6px;text-align:center;font-weight:700;background:var(--surface-2);border-radius:14px;padding:12px;margin:10px 0;user-select:all}
 .coach-line{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;color:var(--text-primary);font-size:14px;cursor:pointer}
-.coach-line .cl-ic{font-size:16px;line-height:1}.coach-line .cl-t{flex:1}.coach-line .cl-t b{font-weight:700}
+.coach-line .cl-ic{display:grid;place-items:center;width:20px;height:20px;flex:none}.coach-line .cl-ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.coach-line .cl-t{flex:1}.coach-line .cl-t b{font-weight:700}
 .coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
-.coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--accent);font-weight:700}
-#stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:#0a8f1e;color:#fff;border-radius:12px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--text-secondary)}
+#stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:var(--ink);color:var(--on-ink);border-radius:10px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;}
+#stuBar>span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#C5F800;margin-right:8px;vertical-align:1px}
 body:has(#sheet.open) #stuBar{display:none}
-#stuBar button{background:rgba(0,0,0,.25);color:#fff;border:0;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}`;
+#stuBar button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function showLogin(msg = '') {
   let el = $q('#acct'); if (!el) { el = document.createElement('div'); el.id = 'acct'; document.body.appendChild(el); }
   el.innerHTML = `<div class="box">
-    <span class="logo" aria-hidden="true" style="transform:scale(1.6);display:inline-flex"><i></i><i></i><i></i></span>
-    <h1>TRI LOG</h1><p>三鐵備賽紀錄<br>戴著 Garmin 練完，數據、分析、課表自動整理好。</p>
+    <h1 class="acct-logo"><img class="logo-on-dark" src="brand/trilog-logo-white.svg" width="150" height="39" alt="trilog"><img class="logo-on-light" src="brand/trilog-logo.svg" width="150" height="39" alt="trilog"></h1>
+    <p>耐力運動訓練管理<br>登入後就能看到你的課表、訓練紀錄和恢復數據。</p>
     <button class="sso" id="inG">${G_ICON}用 Google 登入</button>
     <div class="err" id="inErr">${msg}</div>
     <div class="priv"><b>你的資料怎麼保存</b><br>
       · Garmin 連動、訓練數據、課表存在你自己的帳號，別人看不到。<br>
       · 你產生邀請碼給教練，教練才看得到你的訓練數據和課表；Garmin 連動的授權連教練都看不到。<br>
       · 可以隨時移除教練，或登出清掉這支手機上的資料。</div></div>`;
-  el.hidden = false;
+  el.hidden = false; document.body.classList.add('booted');
   $q('#inG').onclick = () => go(new GoogleAuthProvider());
 }
 async function go(provider) {
@@ -643,10 +645,10 @@ function coachLine() {
   $q('#coachLine')?.remove(); $q('#stuLine')?.remove();
   if (window.ACCT_STUDENT || $q('#stuBar')) return; // 教練正在看學生時不顯示
   const has = myCoaches.length;
-  home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line${has ? '' : ' none'}"><span class="cl-ic" aria-hidden="true">${has ? '🧑‍🏫' : '＋'}</span><span class="cl-t">${has ? `我的教練：<b>${myCoaches.map(escH).join('、')}</b>` : '目前尚未有教練'}</span><span class="cl-go">${has ? '管理' : '邀請教練'}</span></button>`);
+  home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line${has ? '' : ' none'}"><span class="cl-ic" aria-hidden="true">${has ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}</span><span class="cl-t">${has ? `我的教練：<b>${myCoaches.map(escH).join('、')}</b>` : '目前尚未有教練'}</span><span class="cl-go">${has ? '管理' : '邀請教練'}</span></button>`);
   $q('#coachLine').onclick = () => openAccount();
   if (myStudents.length) { // 教練自己也是選手：首頁就看得到學生入口
-    $q('#coachLine').insertAdjacentHTML('afterend', `<button id="stuLine" class="coach-line"><span class="cl-ic" aria-hidden="true">🏃</span><span class="cl-t">我的學生：<b>${myStudents.slice(0, 3).map(escH).join('、')}${myStudents.length > 3 ? ` 等 ${myStudents.length} 位` : ''}</b></span><span class="cl-go">看學生</span></button>`);
+    $q('#coachLine').insertAdjacentHTML('afterend', `<button id="stuLine" class="coach-line"><span class="cl-ic" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.9-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.2 4 1.6 4.5 4.4"/></svg></span><span class="cl-t">我的學生：<b>${myStudents.slice(0, 3).map(escH).join('、')}${myStudents.length > 3 ? ` 等 ${myStudents.length} 位` : ''}</b></span><span class="cl-go">看學生</span></button>`);
     $q('#stuLine').onclick = () => openCoachHome();
   }
 }

@@ -4,35 +4,45 @@
 <base href="../">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#111418">
+<meta name="theme-color" content="#090A0C">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="三鐵紀錄">
+<meta name="apple-mobile-web-app-title" content="TRI LOG">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="manifest" href="beta/manifest.json">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="brand/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="brand/trilog-icon.svg">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <script>
 // 從 LINE 打開時改用手機的瀏覽器開（LINE 內建瀏覽器常常不保存資料，金鑰會不見）
 (function(){var u=navigator.userAgent;if(/ Line\//i.test(u)&&!/openExternalBrowser=1/.test(location.search)){var s=location.search?location.search+"&":"?";location.replace(location.pathname+s+"openExternalBrowser=1"+location.hash);}})();
 </script>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="TRI LOG">
+<meta property="og:title" content="TRI LOG｜Every Session Counts.">
+<meta property="og:description" content="每一次訓練，都算數。整合課表、訓練紀錄與恢復數據的耐力運動訓練平台。">
+<meta property="og:image" content="https://tri.kangyuzt.com/brand/og-image.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="robots" content="noindex">
 <title>TRI LOG｜三鐵紀錄（帳號版）</title>
 <meta name="claude:search" content="個人三鐵備賽紀錄網站，深色手機介面，有底部分頁：總覽、課表、紀錄、分析、目標。顯示賽事倒數、教練課表與完成狀態、Garmin 睡眠與 HRV 恢復狀態、游騎跑訓練數據、體能疲勞圖表和各項訓練區間。類似 TrainingPeaks 或 Strava 的個人訓練儀表板。">
 
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1229d">
+<link rel="stylesheet" href="style.css?v=1229e">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
 <body>
+<div id="boot" aria-hidden="true"><img src="brand/trilog-mark-white.svg" class="logo-on-dark" alt=""><img src="brand/trilog-mark.svg" class="logo-on-light" alt=""></div>
+<script>setTimeout(function(){document.body.classList.add("booted")},9000)</script>
 <div id="welcome" hidden></div>
 <header class="top">
   <div>
-    <div class="brand-row"><span class="logo" aria-hidden="true"><i></i><i></i><i></i></span><div class="brand">TRI LOG</div></div>
+    <div class="brand-row"><img class="brand-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="140" height="37" alt="trilog"><img class="brand-logo logo-on-light" src="brand/trilog-logo.svg" width="140" height="37" alt="trilog"><div class="brand">TRI LOG</div></div>
     <div class="sub" id="syncInfo">載入中…</div>
   </div>
-  <button class="icon-btn" id="refreshBtn" aria-label="重新整理">↻</button>
+  <button class="icon-btn" id="refreshBtn" aria-label="重新整理"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg></button>
 </header>
 
 <main>
@@ -57,13 +67,13 @@
 
 <script type="importmap">{"imports":{"@garmin/fitsdk":"https://cdn.jsdelivr.net/npm/@garmin/fitsdk@21.223.0/+esm","fflate":"https://cdn.jsdelivr.net/npm/fflate@0.8.4/+esm"}}</script>
 <script>window.ACCT_BETA=true;window.ACCOUNT_READY=new Promise(function(r){window.__acctResolve=r;});</script>
-<script type="module" src="account.js?v=13"></script>
-<script src="pro.js?v=1229d"></script>
-<script src="plan-import.js?v=1229d"></script>
-<script src="share.js?v=1229d"></script>
-<script src="import.js?v=1229d"></script>
-<script src="extras.js?v=1229d"></script>
-<script src="app.js?v=1229d"></script>
-<script src="tp.js?v=1229d"></script>
+<script type="module" src="account.js?v=14"></script>
+<script src="pro.js?v=1229e"></script>
+<script src="plan-import.js?v=1229e"></script>
+<script src="share.js?v=1229e"></script>
+<script src="import.js?v=1229e"></script>
+<script src="extras.js?v=1229e"></script>
+<script src="app.js?v=1229e"></script>
+<script src="tp.js?v=1229e"></script>
 </body>
 </html>

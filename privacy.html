@@ -3,17 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>隱私權政策 Privacy Policy｜TRI LOG 三鐵紀錄</title>
+<title>隱私權政策 Privacy Policy｜TRI LOG</title>
+<link rel="icon" href="brand/favicon.ico" sizes="any">
+<link rel="icon" type="image/svg+xml" href="brand/trilog-icon.svg">
+<link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
 <style>
-  body { font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif; max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; line-height: 1.75; color: #1d1f23; background: #fff; }
+  :root { --brand-black: #090A0C; --brand-lime: #C5F800; --brand-bg-light: #F5F5F2; }
+  body { font-family: -apple-system, "PingFang TC", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif; max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; line-height: 1.75; color: var(--brand-black); background: var(--brand-bg-light); }
+  .ph { display: flex; align-items: center; justify-content: space-between; padding-bottom: 20px; margin-bottom: 28px; border-bottom: 1px solid #E0E0D9; }
+  .ph img { width: 120px; height: auto; display: block; } .ph a { font-size: 14px; color: var(--brand-black); }
   h1 { font-size: 26px; margin: 0 0 4px; } h2 { font-size: 19px; margin: 32px 0 8px; } h3 { font-size: 16px; margin: 20px 0 4px; }
   .muted { color: #666; font-size: 14px; } hr { border: 0; border-top: 1px solid #e3e3e3; margin: 40px 0; }
-  ul { padding-left: 22px; } a { color: #c4531c; }
+  ul { padding-left: 22px; } a { color: var(--brand-black); text-underline-offset: 3px; }
 </style>
 </head>
 <body>
+<header class="ph"><a href="/" aria-label="TRI LOG 首頁"><img src="brand/trilog-logo.svg" width="120" height="31" alt="trilog"></a><a href="/">回首頁 Home</a></header>
 <h1>TRI LOG 三鐵紀錄 隱私權政策</h1>
-<p class="muted">最後更新：2026 年 12 月 28 日｜服務提供者：巧巧的有限公司（以下稱「我們」）｜地址：臺北市南港區忠孝東路六段 6 號 9 樓之 8</p>
+<p class="muted">最後更新：2026 年 12 月 29 日｜服務提供者：巧巧的有限公司（以下稱「我們」）｜地址：臺北市南港區忠孝東路六段 6 號 9 樓之 8</p>
 
 <p>TRI LOG 三鐵紀錄（以下稱「本服務」）是給耐力運動員和教練使用的訓練紀錄與分析工具，包含網站與手機 App。本政策說明我們收集哪些資料、如何使用與保護，以及你的權利。</p>
 
@@ -39,8 +46,8 @@
   <li>為了提供服務，資料會由下列服務供應商代為處理或儲存（只用於提供本服務）：
     <ul>
       <li><b>Google Firebase（Google Cloud）</b>：帳號登入與資料庫儲存。</li>
-      <li><b>Cloudflare</b>：轉送你與運動手錶平台之間的連線，不保存你的訓練數據。</li>
-      <li><b>GitHub Pages</b>：存放網站程式（不存放使用者數據）。</li>
+      <li><b>Cloudflare</b>：轉送你與運動手錶平台之間的連線。你用「連結 Garmin」授權後，Garmin 主動送來的活動摘要、每日健康摘要（睡眠、HRV、靜止心率、壓力、Body Battery）和手錶原始檔，會先存在 Cloudflare 的資料庫，只有帶著你本人 Garmin 授權的請求才能讀取；你中斷連結或在 Garmin 取消授權時會一併刪除。</li>
+      <li><b>Vercel</b>：存放與提供網站程式（不存放使用者數據）。</li>
       <li><b>OpenStreetMap</b>：提供地圖底圖；只會送出要顯示的地圖範圍，不含你的訓練數據。</li>
       <li><b>Open-Meteo</b>：提供天氣預報；只會送出你選擇的地點，不含個人資料。</li>
     </ul>
@@ -72,7 +79,7 @@
 <hr>
 
 <h1>TRI LOG Privacy Policy</h1>
-<p class="muted">Last updated: December 28, 2026 · Service provider: 巧巧的有限公司 (Qiao Qiao Co., Ltd.) ("we", "us") · 9F-8, No. 6, Sec. 6, Zhongxiao E. Rd., Nangang Dist., Taipei City 115, Taiwan</p>
+<p class="muted">Last updated: December 29, 2026 · Service provider: 巧巧的有限公司 (Qiao Qiao Co., Ltd.) ("we", "us") · 9F-8, No. 6, Sec. 6, Zhongxiao E. Rd., Nangang Dist., Taipei City 115, Taiwan</p>
 
 <p>TRI LOG is a training log and analysis service (website and mobile app) for endurance athletes and their coaches. This policy explains what data we collect, how we use and protect it, and your rights.</p>
 
@@ -98,8 +105,8 @@
   <li>The following service providers process or store data on our behalf, solely to provide the service:
     <ul>
       <li><b>Google Firebase (Google Cloud)</b>: sign-in and database storage.</li>
-      <li><b>Cloudflare</b>: relays connections between you and wearable platforms; does not store your training data.</li>
-      <li><b>GitHub Pages</b>: hosts the website code (no user data).</li>
+      <li><b>Cloudflare</b>: relays connections between you and wearable platforms. After you connect Garmin, the activity summaries, daily health summaries (sleep, HRV, resting heart rate, stress, Body Battery) and activity files that Garmin sends us are kept in a Cloudflare database. They can only be read with your own Garmin authorization, and they are deleted when you disconnect in TRI LOG or revoke access in Garmin.</li>
+      <li><b>Vercel</b>: hosts and serves the website code (no user data).</li>
       <li><b>OpenStreetMap</b>: map tiles; receives only the map area being displayed, no training data.</li>
       <li><b>Open-Meteo</b>: weather forecasts; receives only the location you choose, no personal data.</li>
     </ul>
