@@ -1,19 +1,26 @@
 {
-  "siteTitle": "TRI LOG",
-  "proxyUrl": "https://tri-log-garmin.ken860705.workers.dev",
-  "athlete": "",
-  "weightKg": 62,
-  "ftp": 184,
-  "cssPer100m": "1:55",
-  "runThresholdPace": "4:44",
-  "maxHr": 200,
-  "lthr": 180,
-  "races": [
-    {
-      "name": "Challenge Taiwan 226",
-      "date": "2027-04-24",
-      "goal": "Sub-12",
-      "main": true
-    }
-  ]
+ "siteTitle": "TRI LOG",
+ "proxyUrl": "https://tri-log-garmin.ken860705.workers.dev",
+ "athlete": "",
+ "weightKg": 62,
+ "ftp": 184,
+ "cssPer100m": "1:55",
+ "runThresholdPace": "4:44",
+ "maxHr": 200,
+ "lthr": 180,
+ "races": [
+  {
+   "name": "渣打馬",
+   "type": "42",
+   "date": "2027-01-10",
+   "goal": "",
+   "main": false
+  },
+  {
+   "name": "Challenge Taiwan 226",
+   "date": "2027-04-24",
+   "goal": "Sub-12",
+   "main": true
+  }
+ ]
 }
