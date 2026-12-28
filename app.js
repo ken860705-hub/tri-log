@@ -542,20 +542,88 @@ async function removePlan(p) {
   else store.set(LS_PLAN, store.get(LS_PLAN, []).filter(x => x.id !== p.id));
   renderAll(); toast('已刪除');
 }
+/* ---------- 常用課表：組數 × 時間 × 強度，自動算瓦數／配速／心率 ---------- */
+const WO_TPL = [
+  { sport: 'bike', title: '挪威4*4', sets: 4, work: 4, rest: 3, wu: 15, cd: 10, lo: 105, hi: 115 },
+  { sport: 'bike', title: '長間歇4*16', sets: 4, work: 16, rest: 4, wu: 15, cd: 10, lo: 88, hi: 94 },
+  { sport: 'bike', title: '甜蜜點3*15', sets: 3, work: 15, rest: 5, wu: 15, cd: 10, lo: 88, hi: 93 },
+  { sport: 'bike', title: '閾值2*20', sets: 2, work: 20, rest: 5, wu: 15, cd: 10, lo: 95, hi: 100 },
+  { sport: 'bike', title: 'VO2max 5*5', sets: 5, work: 5, rest: 5, wu: 15, cd: 10, lo: 106, hi: 120 },
+  { sport: 'bike', title: 'Z2 耐力騎', sets: 1, work: 120, rest: 0, wu: 0, cd: 0, lo: 56, hi: 75 },
+  { sport: 'run', title: '輕鬆跑 Z2', sets: 1, work: 50, rest: 0, wu: 0, cd: 0, z: 2 },
+  { sport: 'run', title: '節奏跑3*10', sets: 3, work: 10, rest: 2, wu: 15, cd: 10, lo: 95, hi: 100 },
+  { sport: 'run', title: '間歇6*3', sets: 6, work: 3, rest: 2, wu: 15, cd: 10, lo: 105, hi: 110 },
+  { sport: 'run', title: '閾值跑2*15', sets: 2, work: 15, rest: 3, wu: 15, cd: 10, lo: 98, hi: 102 },
+  { sport: 'run', title: '長距離跑 Z2', sets: 1, work: 100, rest: 0, wu: 0, cd: 0, z: 2 },
+  { sport: 'swim', title: 'CSS 10*100', sets: 10, work: 100, rest: 0.33, wu: 10, cd: 5, lo: 98, hi: 102 },
+];
+function woCalc(sport, w) {
+  const c = cfg(), r = x => Math.round(x), n = v => +v || 0;
+  const sets = Math.max(1, n(w.sets)), work = n(w.work), rest = n(w.rest), wu = n(w.wu), cd = n(w.cd);
+  let target = '', workMin = work;
+  if (w.z) { const b = hrBounds(); target = `心率 ${b[w.z - 1]}–${b[w.z]}（Z${w.z} 儲備心率）`; }
+  else if (sport === 'bike' && w.lo) target = `${r(c.ftp * w.lo / 100)}–${r(c.ftp * (w.hi || w.lo) / 100)}W（${w.lo}–${w.hi || w.lo}% FTP ${c.ftp}）`;
+  else if (sport === 'run' && w.lo) target = `配速 ${mmss(c.runT * 100 / (w.hi || w.lo))}–${mmss(c.runT * 100 / w.lo)}/km（閾值 ${c.runThresholdPace}）`;
+  else if (sport === 'swim' && w.lo) target = `每 100m ${mmss(c.css * 100 / (w.hi || w.lo))}–${mmss(c.css * 100 / w.lo)}（CSS ${c.cssPer100m}）`;
+  if (sport === 'swim') workMin = work / 100 * c.css / 60;
+  const total = r(wu + sets * workMin + Math.max(0, sets - 1) * rest + cd);
+  const restTxt = rest ? (rest < 1 ? `${r(rest * 60)} 秒` : `${rest} 分`) : '';
+  const main = sets > 1 ? `${sets} 組 × ${work}${sport === 'swim' ? 'm' : ' 分'}${target ? ' @ ' + target : ''}${restTxt ? `，組間休息 ${restTxt}` : ''}` : `${work}${sport === 'swim' ? 'm' : ' 分'}${target ? ' @ ' + target : ''}`;
+  const note = [wu ? `熱身 ${wu} 分` : '', main, cd ? `緩和 ${cd} 分` : ''].filter(Boolean).join('\n');
+  return { total, note };
+}
+function woRead() {
+  if ($('#woBox')?.hidden) return null;
+  const v = id => $('#' + id).value, o = { sets: +v('w-sets') || 1, work: +v('w-work') || 0, rest: +v('w-rest') || 0, wu: +v('w-wu') || 0, cd: +v('w-cd') || 0 };
+  if ($('#woBox').dataset.z) o.z = +$('#woBox').dataset.z; else { o.lo = +v('w-lo') || 0; o.hi = +v('w-hi') || o.lo; }
+  return o.work ? o : null;
+}
+function woWire(p) {
+  const box = $('#woBox'), sp = $('#f-sport');
+  const fill = w => { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = w[k] ?? ''; if (w.z) box.dataset.z = w.z; else delete box.dataset.z; box.hidden = false; upd(); };
+  const upd = (writeNote = true) => {
+    const s = sp.value, w = woRead(); if (!w) { $('#woOut').textContent = ''; return; }
+    $('#w-wl').textContent = s === 'swim' ? '每組（公尺）' : '每組（分）';
+    $('#w-il').textContent = box.dataset.z ? `心率區間 Z${box.dataset.z}` : s === 'bike' ? '強度 %FTP' : s === 'run' ? '強度 %閾值速度' : s === 'swim' ? '強度 %CSS 速度' : '強度 %';
+    $('#w-lo').closest('label').style.display = box.dataset.z ? 'none' : '';
+    const { total, note } = woCalc(s, w);
+    $('#woOut').innerHTML = `總共約 <b>${total} 分</b><br>${esc(note).replace(/\n/g, '<br>')}`;
+    if (writeNote) $('#f-note').value = note;
+    const st = $('#f-time').value; if (st) { const [h, m] = st.split(':').map(Number), e = h * 60 + m + total; $('#f-end').value = `${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; }
+  };
+  document.querySelectorAll('.tpl').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tpl').forEach(x => x.classList.toggle('on', x === b));
+    if (b.dataset.tpl === 'custom') { if (!$('#f-title').value) $('#f-title').value = ''; return fill({ sets: 4, work: 5, rest: 3, wu: 15, cd: 10, lo: 90, hi: 100 }); }
+    const t = WO_TPL[+b.dataset.tpl]; sp.value = t.sport; $('#f-title').value = t.title; fill(t);
+  });
+  box.querySelectorAll('input').forEach(i => i.addEventListener('input', () => upd()));
+  sp.addEventListener('change', () => upd()); $('#f-time').addEventListener('change', () => upd());
+  if (p?.wo) { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = p.wo[k] ?? ''; if (p.wo.z) box.dataset.z = p.wo.z; upd(false); }
+}
 function openPlanForm(p) {
   const opts = sel => Object.entries(SPORTS).map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${s.name}</option>`).join('');
   const alts = MAIN4.map(k => `<label class="chk"><input type="checkbox" name="alt" value="${k}" ${(p?.alt || []).includes(k) ? 'checked' : ''}>${SPORTS[k].name}</label>`).join('');
-  const where = mode() === 'coach' ? '會存進學生的課表，學生馬上看得到。' : ghCfg() ? '會存到 GitHub，所有裝置都看得到。' : '會存在這支手機。';
-  openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3><p class="small muted">${where}</p>
+  const tpls = WO_TPL.map((t, i) => `<button type="button" class="tpl tpl-${t.sport}" data-tpl="${i}">${esc(t.title)}</button>`).join('');
+  openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3>${mode() === 'coach' ? '<p class="small muted">會存進學生的課表，學生馬上看得到。</p>' : ''}
+    <div class="small muted" style="margin:6px 0 6px">常用課表（點一下自動帶入，組數、時間、強度都能改）</div><div class="tpls">${tpls}<button type="button" class="tpl" data-tpl="custom">＋ 自訂組數</button></div>
     <form class="form" id="planForm">
       <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
       <label>項目<select id="f-sport" name="sport">${opts(p?.sport || 'bike')}</select></label>
       <label>開始<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
       <label>結束<input type="time" id="f-end" name="end" value="${p?.end || ''}"></label>
       <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：長閾值間歇"></label>
+      <div class="full wo" id="woBox" ${p?.wo ? '' : 'hidden'}>
+        <div class="wo-g"><label>組數<input type="number" inputmode="numeric" id="w-sets" min="1" max="50"></label>
+        <label><span id="w-wl">每組（分）</span><input type="number" inputmode="decimal" id="w-work" min="0" step="any"></label>
+        <label>組間休息（分）<input type="number" inputmode="decimal" id="w-rest" min="0" step="any"></label>
+        <label>熱身（分）<input type="number" inputmode="decimal" id="w-wu" min="0" step="any"></label>
+        <label>緩和（分）<input type="number" inputmode="decimal" id="w-cd" min="0" step="any"></label>
+        <label><span id="w-il">強度 %FTP</span><span class="wo-r"><input type="number" inputmode="numeric" id="w-lo">–<input type="number" inputmode="numeric" id="w-hi"></span></label></div>
+        <div class="wo-out" id="woOut"></div></div>
       <label class="full">教練說明（可直接從 LINE 複製貼上）<textarea id="f-note" name="note">${esc(p?.note || '')}</textarea></label>
       <div class="full small muted">也算完成的項目（例如「輕鬆跑或輕鬆游」就再勾游泳）<div class="chks">${alts}</div></div>
     </form><div class="row-btns"><button class="btn" id="savePlan">儲存</button><button class="btn ghost" data-close>取消</button></div>`);
+  woWire(p);
   $('#savePlan').onclick = async () => {
     const fd = new FormData($('#planForm')), f = Object.fromEntries(fd);
     if (!f.title || !f.date) return toast('請填日期和標題');
@@ -565,6 +633,7 @@ function openPlanForm(p) {
     const mins = st && en ? Math.max(0, hm2m(en) - hm2m(st)) || null : p?.mins || null;
     const item = { id: p?.id || ('m' + Date.now().toString(36)), date: f.date, time: st, end: en, mins, sport: f.sport,
       alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: mode() === 'coach' ? 'coach' : ghCfg() ? 'manual' : 'local' };
+    const wo = woRead(); if (wo) item.wo = wo;
     try { await upsertPlan(item); closeSheet(); } catch (e) { btn.disabled = false; btn.textContent = '儲存'; toast(e.message); }
   };
 }

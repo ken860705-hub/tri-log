@@ -427,3 +427,22 @@ table.phase td:first-child { white-space: nowrap; width: 70px; } table.phase td:
 .pwx .wx-mini { text-align: right; line-height: 1.5; }
 .pbody .wx-warn { margin: 0; }
 .pbody .wx-warn span { font-size: 11px; padding: 4px 8px; }
+
+/* 常用課表 */
+.tpls { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tpl { border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tpl-bike { border-color: rgba(231,102,36,.45); } .tpl-run { border-color: rgba(0,168,136,.45); } .tpl-swim { border-color: rgba(51,140,237,.45); }
+.tpl.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.wo { background: var(--surface-2); border-radius: 12px; padding: 12px; }
+.wo[hidden] { display: none; }
+.wo-g { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wo-g label { font-size: 12px; }
+.wo-g input { width: 100%; }
+.wo-r { display: flex; align-items: center; gap: 4px; } .wo-r input { min-width: 0; }
+.wo-out { margin-top: 10px; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
+.wo-out b { color: var(--accent); }
+.form .wo { grid-column: 1 / -1; }
+.wo-g input { padding: 8px 6px !important; font-size: 16px; text-align: center; }
+.wo-g label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
+.wo-g label:last-child { grid-column: 1 / -1; }
+.wo-r input { flex: 1; }
