@@ -32,7 +32,7 @@ export default {
     const allowed = ALLOWED_ORIGINS.includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': allowed ? origin : 'null',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Accept, Content-Type',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
@@ -43,6 +43,8 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '') return new Response('ok', { headers: cors });
     if (url.pathname === '/coach') return coach(request, env, cors);
+    if (url.pathname.startsWith('/oauth/garmin/')) return garminOAuth(request, env, cors, url);
+    if (url.pathname.startsWith('/gapi/')) return garminApi(request, cors, url);
     if (!ALLOWED_PATHS.some(re => re.test(url.pathname))) return new Response('不允許的網址', { status: 404, headers: cors });
     const isToken = url.pathname.endsWith('/personal-api-key/token');
     if ((isToken && request.method !== 'POST') || (!isToken && request.method !== 'GET')) {
@@ -123,4 +125,51 @@ async function coach(request, env, cors) {
     if (put.status !== 409) return json({ error: `儲存失敗（${put.status}）` }, 502);
   }
   return json({ error: '儲存衝突，請再試一次' }, 409);
+}
+
+// ---------- Garmin 官方連接（Garmin Connect Developer Program，OAuth 2.0 + PKCE） ----------
+// Client Secret 只存在這裡（Secret「GARMIN_CLIENT_SECRET」），網站拿不到。使用者的權杖存在他自己的帳號（Firestore 只有本人讀得到）。
+const G_TOKEN = 'https://connectapi.garmin.com/di-oauth2-service/oauth/token';
+const G_REDIRECTS = ['https://tri.kangyuzt.com/beta/'];
+async function garminOAuth(request, env, cors, url) {
+  const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+  if (!env.GARMIN_CLIENT_ID || !env.GARMIN_CLIENT_SECRET) return json({ error: 'Garmin 官方連接還沒設定好' }, 503);
+  const op = url.pathname.slice('/oauth/garmin/'.length);
+  if (op === 'client' && request.method === 'GET') return json({ client_id: env.GARMIN_CLIENT_ID, redirect_uris: G_REDIRECTS });
+  if (request.method !== 'POST') return json({ error: '不允許的方法' }, 405);
+  let b; try { b = await request.json(); } catch { return json({ error: '格式錯誤' }, 400); }
+  const form = new URLSearchParams({ client_id: env.GARMIN_CLIENT_ID, client_secret: env.GARMIN_CLIENT_SECRET });
+  if (op === 'token') {
+    if (!/^[\w.\-~]{8,512}$/.test(b.code || '') || !/^[\w.\-~]{43,128}$/.test(b.verifier || '') || !G_REDIRECTS.includes(b.redirect_uri)) return json({ error: '參數不對' }, 400);
+    form.set('grant_type', 'authorization_code'); form.set('code', b.code); form.set('code_verifier', b.verifier); form.set('redirect_uri', b.redirect_uri);
+  } else if (op === 'refresh') {
+    if (!/^[\w.\-~+/=]{8,4096}$/.test(b.refresh_token || '')) return json({ error: '參數不對' }, 400);
+    form.set('grant_type', 'refresh_token'); form.set('refresh_token', b.refresh_token);
+  } else return json({ error: '不支援的動作' }, 404);
+  const r = await fetch(G_TOKEN, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: form });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok || !j.access_token) return json({ error: `Garmin 拒絕（${r.status}）`, detail: j.error_description || j.error || null }, r.status === 400 || r.status === 401 ? 401 : 502);
+  return json({ access_token: j.access_token, refresh_token: j.refresh_token, expires_in: j.expires_in, refresh_token_expires_in: j.refresh_token_expires_in, scope: j.scope });
+}
+// 用使用者自己的權杖呼叫 Garmin 官方 API（只開放這幾個網址）
+const G_API = 'https://apis.garmin.com';
+const G_API_PATHS = [
+  ['GET', /^\/wellness-api\/rest\/user\/id$/],
+  ['GET', /^\/wellness-api\/rest\/user\/permissions$/],
+  ['DELETE', /^\/wellness-api\/rest\/user\/registration$/],
+  ['POST', /^\/training-api\/workout\/?$/], ['PUT', /^\/training-api\/workout\/\d+$/], ['DELETE', /^\/training-api\/workout\/\d+$/],
+  ['POST', /^\/training-api\/workout\/v2\/?$/], ['GET', /^\/training-api\/workout\/v2\/\d+$/], ['PUT', /^\/training-api\/workout\/v2\/\d+$/], ['DELETE', /^\/training-api\/workout\/v2\/\d+$/],
+  ['GET', /^\/training-api\/schedule\/?$/], ['PUT', /^\/training-api\/schedule\/\d+$/],
+  ['POST', /^\/training-api\/schedule\/?$/], ['DELETE', /^\/training-api\/schedule\/\d+$/],
+];
+async function garminApi(request, cors, url) {
+  const path = url.pathname.slice(5);
+  if (!G_API_PATHS.some(([m, re]) => m === request.method && re.test(path))) return new Response('不允許的網址', { status: 404, headers: cors });
+  const auth = request.headers.get('Authorization');
+  if (!auth || !/^Bearer [\w.\-~+/=]+$/.test(auth)) return new Response('缺少權杖', { status: 401, headers: cors });
+  const init = { method: request.method, headers: { Authorization: auth, Accept: 'application/json' } };
+  if (request.method === 'POST' || request.method === 'PUT') { init.headers['Content-Type'] = 'application/json'; init.body = await request.text(); if (init.body.length > 200000) return new Response('太大', { status: 413, headers: cors }); }
+  const up = await fetch(G_API + path + url.search, init);
+  const headers = new Headers(cors); headers.set('Content-Type', up.headers.get('Content-Type') || 'application/json'); headers.set('Cache-Control', 'no-store');
+  return new Response(up.body, { status: up.status, headers });
 }

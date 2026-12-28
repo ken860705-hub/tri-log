@@ -49,7 +49,7 @@ async function pushProfile() {
   const data = {}; for (const k of PROFILE_KEYS) data[k.replace('trilog.', '')] = getLS(k);
   await setDoc(ref('users', user.uid), { name: user.displayName || '', photo: user.photoURL || '', data, updatedAt: serverTimestamp() }, { merge: true });
 }
-async function pushKey() { const v = getLS(K.key); await setDoc(ref('users', user.uid, 'private', 'keys'), { garminKey: v || null, updatedAt: serverTimestamp() }); }
+async function pushKey() { const v = getLS(K.key); await setDoc(ref('users', user.uid, 'private', 'keys'), { garminKey: v || null, updatedAt: serverTimestamp() }, { merge: true }); }
 async function pushPlan() {
   const j = getLS(K.plan) || '[]'; if (j === lastPlanJson) return;
   lastPlanJson = j; await setDoc(ref('users', user.uid, 'shared', 'plan'), { items: j, by: user.uid, updatedAt: serverTimestamp() });
@@ -71,6 +71,7 @@ async function pull() {
   for (const key of PROFILE_KEYS) { const c = data[key.replace('trilog.', '')]; if (c != null) rawSet.call(localStorage, key, c); else if (getLS(key) != null) needProfile = true; }
   // 舊版把金鑰和課表放在 users/{uid} 裡：搬到新的位置（金鑰只有本人讀得到），並從原處刪掉
   const oldKey = data.garminKey, cloudKey = k.exists() ? k.data().garminKey : null;
+  gOAuth = k.exists() ? k.data().garminOAuth || null : null;
   if (cloudKey) rawSet.call(localStorage, K.key, cloudKey);
   else if (oldKey) { rawSet.call(localStorage, K.key, oldKey); needKey = true; }
   else if (getLS(K.key)) needKey = true;
@@ -100,6 +101,133 @@ async function pull() {
   }
 }
 
+
+
+/* ---------- Garmin 官方連接（OAuth 2.0 + PKCE）：Client Secret 只在轉送站，權杖只存在本人的 private/keys ---------- */
+let gOAuth = null;
+const GW = () => (window.S?.cfg?.proxyUrl || window.S?.baseCfg?.proxyUrl || 'https://tri-log-garmin.ken860705.workers.dev').replace(/\/$/, '');
+const G_REDIRECT = 'https://tri.kangyuzt.com/beta/';
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function garminConnect() {
+  if (location.origin !== 'https://tri.kangyuzt.com') return say('請到 tri.kangyuzt.com 連接 Garmin');
+  const r = await fetch(GW() + '/oauth/garmin/client'); const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.client_id) return say(j.error || 'Garmin 官方連接還沒設定好');
+  const verifier = b64u(crypto.getRandomValues(new Uint8Array(48))), state = b64u(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  sessionStorage.setItem('trilog.gpkce', JSON.stringify({ verifier, state, uid: user.uid, at: Date.now() }));
+  const q = new URLSearchParams({ response_type: 'code', client_id: j.client_id, code_challenge: challenge, code_challenge_method: 'S256', redirect_uri: G_REDIRECT, state });
+  location.href = 'https://connect.garmin.com/oauth2Confirm?' + q;
+}
+async function saveGOAuth(t) {
+  const now = Date.now();
+  gOAuth = { access: t.access_token, refresh: t.refresh_token, exp: now + ((+t.expires_in || 86400) - 600) * 1000, rexp: now + ((+t.refresh_token_expires_in || 7776000) - 86400) * 1000, scope: t.scope || '', userId: gOAuth?.userId || null, at: now };
+  await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth, updatedAt: serverTimestamp() }, { merge: true });
+}
+async function gAccess() {
+  if (!gOAuth?.refresh) return null;
+  if (gOAuth.access && Date.now() < gOAuth.exp) return gOAuth.access;
+  const r = await fetch(GW() + '/oauth/garmin/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: gOAuth.refresh }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(r.status === 401 ? 'Garmin 授權過期，請重新連接' : (j.error || 'Garmin 連線失敗'));
+  await saveGOAuth(j); return gOAuth.access;
+}
+async function gApi(method, path, body) {
+  const tok = await gAccess(); if (!tok) throw new Error('還沒連接 Garmin');
+  const r = await fetch(GW() + '/gapi' + path, { method, headers: { Authorization: 'Bearer ' + tok, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text(); let j = null; try { j = t ? JSON.parse(t) : null; } catch { j = t; }
+  if (!r.ok) throw new Error(`Garmin 回覆 ${r.status}${typeof j === 'string' && j ? '：' + j.slice(0, 120) : j?.message ? '：' + j.message : ''}`);
+  return j;
+}
+window.ACCT_GARMIN = { connected: () => !!gOAuth?.refresh, api: gApi, connect: () => garminConnect().catch(e => say(e.message)) };
+async function garminCallback() {
+  const q = new URLSearchParams(location.search); if (!q.has('code') && !q.has('error')) return;
+  const saved = (() => { try { return JSON.parse(sessionStorage.getItem('trilog.gpkce') || 'null'); } catch { return null; } })();
+  sessionStorage.removeItem('trilog.gpkce');
+  history.replaceState(null, '', location.pathname);
+  if (q.has('error')) return say('Garmin 沒有授權：' + q.get('error'));
+  if (!saved || saved.state !== q.get('state') || saved.uid !== user.uid || Date.now() - saved.at > 15 * 60e3) return say('Garmin 連接逾時或不是從這裡開始的，請再按一次「用 Garmin 連接」');
+  say('正在連接 Garmin…');
+  try {
+    const r = await fetch(GW() + '/oauth/garmin/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: q.get('code'), verifier: saved.verifier, redirect_uri: G_REDIRECT }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `連接失敗（${r.status}）`);
+    await saveGOAuth(j);
+    try { const u = await gApi('GET', '/wellness-api/rest/user/id'); gOAuth.userId = u?.userId || null; const p = await gApi('GET', '/wellness-api/rest/user/permissions'); gOAuth.perms = Array.isArray(p) ? p : []; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }); } catch (e) { console.warn(e); }
+    say('已連接 Garmin ✓');
+  } catch (e) { say('Garmin 連接失敗：' + e.message); }
+}
+async function garminDisconnect() {
+  try { await gApi('DELETE', '/wellness-api/rest/user/registration'); } catch (e) { console.warn(e); }
+  gOAuth = null; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: deleteField() }, { merge: true }).catch(() => {});
+  say('已中斷 Garmin 連接');
+}
+function garminBlock() {
+  const sh = $q('#sheet'); if (!sh || $q('#gOfficial')) return;
+  const P = { ACTIVITY_EXPORT: '活動', HEALTH_EXPORT: '健康', WORKOUT_IMPORT: '課表傳到手錶', COURSE_IMPORT: '路線', MCT_EXPORT: '生理期' };
+  const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
+  el.innerHTML = gOAuth?.refresh
+    ? `<h2 style="font-size:15px;margin:0 0 6px">Garmin 官方連接 <small style="color:var(--good)">已連接 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">${(gOAuth.perms || []).map(x => P[x] || x).join('、') || '權限讀取中'}</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="gOff">中斷連接</button></div>`
+    : `<h2 style="font-size:15px;margin:0 0 6px">Garmin 官方連接 <small class="muted">新功能</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">用 Garmin 帳號授權，不用再貼金鑰。授權後可以把課表直接傳到手錶。</p><div class="row-btns" style="margin:0"><button class="btn" id="gOn">用 Garmin 連接</button></div>`;
+  (sh.querySelector('h3') || sh.firstChild)?.after(el);
+  $q('#gOn')?.addEventListener('click', () => garminConnect().catch(e => say(e.message)));
+  $q('#gOff')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '確定中斷？'; return; } await garminDisconnect(); el.remove(); garminBlock(); });
+}
+function hookSettings() { const o = window.openAppSettings; if (typeof o !== 'function' || o.__g) return; const w = (...a) => { const r = o(...a); setTimeout(garminBlock, 0); return r; }; w.__g = 1; window.openAppSettings = w; }
+
+
+/* ---------- 課表傳到 Garmin 手錶（Training API） ---------- */
+const G_SPORT = { bike: 'CYCLING', run: 'RUNNING', swim: 'LAP_SWIMMING', strength: 'STRENGTH_TRAINING', other: 'GENERIC' };
+function garminWorkout(p) {
+  const c = cfg(), sport = G_SPORT[p.sport] || 'GENERIC', w = p.wo; let n = 0;
+  const step = (intensity, durType, durVal, tgt = {}, desc = '') => ({ type: 'WorkoutStep', stepOrder: ++n, intensity, description: desc.slice(0, 100), durationType: durType, durationValue: Math.round(durVal), targetType: 'OPEN', ...tgt });
+  const target = (lo, hi) => {
+    if (w?.z) { const b = hrBounds(p.date); return { targetType: 'HEART_RATE', targetValueLow: b[w.z - 1], targetValueHigh: b[w.z] }; }
+    if (!lo) return {};
+    hi = hi || lo;
+    if (p.sport === 'bike') return { targetType: 'POWER', targetValueLow: Math.round(c.ftp * lo / 100), targetValueHigh: Math.round(c.ftp * hi / 100) };
+    if (p.sport === 'run') return { targetType: 'SPEED', targetValueLow: +((1000 / c.runT) * lo / 100).toFixed(3), targetValueHigh: +((1000 / c.runT) * hi / 100).toFixed(3) };
+    return {};
+  };
+  const steps = [];
+  if (w && +w.work) {
+    if (+w.wu) steps.push(step('WARMUP', 'TIME', w.wu * 60));
+    const sets = Math.max(1, +w.sets || 1), work = p.sport === 'swim' ? step('INTERVAL', 'DISTANCE', +w.work, {}, `${w.work}m`) : step('INTERVAL', 'TIME', w.work * 60, target(+w.lo, +w.hi));
+    if (sets > 1) {
+      const rep = { type: 'WorkoutRepeatStep', stepOrder: ++n, repeatType: 'REPEAT_UNTIL_STEPS_CMPLT', repeatValue: sets, skipLastRestStep: true, steps: [] };
+      work.stepOrder = ++n; rep.steps.push(work);
+      if (+w.rest) rep.steps.push(step('RECOVERY', 'TIME', w.rest * 60));
+      steps.push(rep);
+    } else { work.stepOrder = ++n; steps.push(work); }
+    if (+w.cd) steps.push(step('COOLDOWN', 'TIME', w.cd * 60));
+  } else steps.push(step('ACTIVE', (+p.mins ? 'TIME' : 'OPEN'), (+p.mins || 0) * 60, {}, p.note || ''));
+  let k = 0; const num = l => l.forEach(x => { x.stepOrder = ++k; if (x.steps) num(x.steps); }); num(steps);
+  const o = { workoutName: String(p.title || '課表').slice(0, 50), description: String(p.note || '').slice(0, 500), sport, workoutProvider: 'TRI LOG', workoutSourceId: 'TRI LOG', steps };
+  if (sport === 'LAP_SWIMMING') { o.poolLength = 25; o.poolLengthUnit = 'METER'; }
+  return o;
+}
+const GPUSH = 'trilog.gpush', gpGet = () => { try { return JSON.parse(localStorage.getItem(GPUSH) || '{}'); } catch { return {}; } };
+async function pushToGarmin(p, btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '傳送中…';
+  try {
+    const map = gpGet(), prev = map[p.id];
+    if (prev?.w) await gApi('DELETE', `/training-api/workout/${prev.w}`).catch(() => {});
+    const w = await gApi('POST', '/training-api/workout', garminWorkout(p));
+    const wid = w?.workoutId; if (!wid) throw new Error('Garmin 沒有回傳課表編號');
+    const sc = await gApi('POST', '/training-api/schedule', { workoutId: wid, date: p.date });
+    map[p.id] = { w: wid, s: typeof sc === 'number' ? sc : sc?.workoutScheduleId || null, at: Date.now() }; rawSet.call(localStorage, GPUSH, JSON.stringify(map));
+    btn.textContent = '✓ 已傳到 Garmin'; say(`已傳到 Garmin Connect 的 ${p.date.slice(5).replace('-', '/')}，手錶同步後就會出現`);
+  } catch (e) { btn.disabled = false; btn.textContent = old; say('傳送失敗：' + e.message); }
+}
+function planPushBtn(p) {
+  if (!p || p.sport === 'rest' || !gOAuth?.refresh || window.ACCT_STUDENT || p.date < todayStr()) return;
+  const sh = $q('#sheet'); if (!sh || $q('#gPush')) return;
+  const sent = gpGet()[p.id];
+  const b = document.createElement('button'); b.id = 'gPush'; b.className = 'btn'; b.style.cssText = 'width:100%;margin-top:12px';
+  b.textContent = sent ? '重新傳到 Garmin 手錶' : '⌚ 傳到 Garmin 手錶';
+  b.onclick = () => pushToGarmin(p, b);
+  (sh.querySelector('.row-btns') || sh.lastElementChild)?.before(b);
+}
+function hookPlanDetail() { const o = window.openPlanDetail; if (typeof o !== 'function' || o.__g) return; const w = (p, ...a) => { const r = o(p, ...a); setTimeout(() => planPushBtn(p), 0); return r; }; w.__g = 1; window.openPlanDetail = w; }
 
 /* ---------- 網站主人：把公開 GitHub 上的紀錄搬進自己的帳號（只做一次） ---------- */
 let migBusy = false;
@@ -335,7 +463,8 @@ async function openAccount() {
   };
   $q('#acOut').onclick = async () => {
     ready = false;
-    for (const k of [...Object.values(K), 'trilog.garminToken', 'trilog.migrated']) rawDel.call(localStorage, k);
+    gOAuth = null;
+    for (const k of [...Object.values(K), 'trilog.garminToken', 'trilog.migrated', 'trilog.gpush']) rawDel.call(localStorage, k);
     try { indexedDB.deleteDatabase('trilog'); indexedDB.deleteDatabase('trilog-an'); } catch {}
     await signOut(auth); location.reload();
   };
@@ -426,6 +555,7 @@ onAuthStateChanged(auth, async u => {
   accountButton();
   hookCoachWrites();
   window.__acctResolve();
+  hookSettings(); hookPlanDetail(); garminCallback().catch(e => console.warn(e));
   setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
 });
