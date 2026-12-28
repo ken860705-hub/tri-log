@@ -2,7 +2,7 @@
 import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
-export const ANALYSIS_V = 4;
+export const ANALYSIS_V = 5;
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -89,6 +89,7 @@ function analyzeBike(m, rows, act) {
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.ps = series(pw);
+  out.hs = series(mv.map(r => r.hr ?? 0));
   out.laps = lapsOf(m, 'bike');
   return out;
 }
@@ -121,6 +122,7 @@ function analyzeRun(m, rows, act) {
   out.best = Object.fromEntries([[1000, '1k'], [5000, '5k'], [10000, '10k'], [21097, 'half'], [42195, 'full']].filter(([D]) => dist >= D).map(([D, k]) => [k, bestDist(z, D)]).filter(([, v]) => v));
   out.hrBins = bins(mv, r => r.v, 180);
   out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100)));
+  out.hs = series(mv.map(r => r.hr ?? 0));
   out.laps = lapsOf(m, 'run');
   return out;
 }

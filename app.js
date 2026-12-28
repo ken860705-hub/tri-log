@@ -553,15 +553,20 @@ function woSegs(sport, w) {
   if (+w.cd) s.push({ d: +w.cd, a: 65, b: 42 });
   return s;
 }
-function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、跑步 %閾值速度）
+function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、跑步 %閾值速度）；沒有功率計時改用心率
   const an = a && S.an?.[a.id], c = cfg();
-  if (sport === 'bike' && an?.ps?.length) return an.ps.map(x => x / c.ftp * 100);
-  if (sport === 'run' && an?.vs?.length) return an.vs.map(x => x / 100 / (1000 / c.runT) * 100);
+  if (sport === 'bike' && an?.ps?.length && an.hasPower !== false && an.ps.some(x => x > 0)) return { v: an.ps.map(x => x / c.ftp * 100), k: '實際功率' };
+  if (sport === 'run' && an?.vs?.length) return { v: an.vs.map(x => x / 100 / (1000 / c.runT) * 100), k: '實際配速' };
+  if (an?.hs?.some(x => x > 0)) { // 心率換算到同樣的顏色區間（Z1–Z5 對應恢復、Z2、Z3、閾值、VO2max）
+    const b = hrBounds(a.date), P = [45, 56, 76, 91, 106, 135];
+    const f = h => { if (!h) return null; if (h <= b[0]) return 45 * h / b[0]; for (let i = 1; i < b.length; i++) if (h <= b[i]) return P[i - 1] + (P[i] - P[i - 1]) * (h - b[i - 1]) / (b[i] - b[i - 1]); return 135; };
+    return { v: an.hs.map(f), k: '實際心率', hr: true };
+  }
   return null;
 }
 function woSvg(sport, w, opt = {}) {
   const s = woSegs(sport, w); if (!s.length) return '';
-  const act = opt.act, W = 340, H = opt.h || 120, T = Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
+  const act = opt.act?.v || opt.act, W = 340, H = opt.h || 120, T = Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
   const X = m => m / T * W, Y = p => H - Math.min(p, M) / M * H;
   let o = '', x = 0;
   o += `<line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(100) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">${sport === 'bike' ? `FTP ${cfg().ftp}W` : sport === 'run' ? `閾值 ${cfg().runThresholdPace}` : sport === 'swim' ? `CSS ${cfg().cssPer100m}` : '閾值'}</text>`;
@@ -571,7 +576,7 @@ function woSvg(sport, w, opt = {}) {
     else o += `<rect x="${(x + .6).toFixed(1)}" y="${Y(g.a).toFixed(1)}" width="${Math.max(1, gw - 1.2).toFixed(1)}" height="${(H - Y(g.a)).toFixed(1)}" rx="2" fill="${WO_ZC(g.a)}"/>`;
     x += gw;
   }
-  if (act) { const sm = act.map((v, i) => { const q = act.slice(Math.max(0, i - 1), i + 2); return q.reduce((a, b) => a + b, 0) / q.length; }); const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v).toFixed(1)}`).join(' '); o += `<polyline points="${pts}" fill="none" stroke="#111418" stroke-width="4" stroke-linejoin="round" opacity=".8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`; }
+  if (act) { const r = Math.max(1, Math.round(act.length / 140)), sm = act.map((v, i) => { const q = act.slice(Math.max(0, i - r), i + r + 1).filter(x => x != null); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; }); const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v).toFixed(1)}`).join(' '); o += `<polyline points="${pts}" fill="none" stroke="#111418" stroke-width="4" stroke-linejoin="round" opacity=".8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`; }
   o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
   return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
 }
@@ -590,7 +595,7 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
   const { note } = woCalc(p.sport, w), tgt = (note.split('\n').find(l => l.includes('@')) || '').split('@')[1]?.split('（')[0]?.trim();
   if (tgt) cells.push(['主課目標', tgt]);
   if (a) {
-    const vs = act ? woBest(act, Math.round((p.sport === 'swim' ? 0 : w.work) * 4), +w.sets || 1) : [];
+    const vs = act && !act.hr ? woBest(act.v, Math.round((p.sport === 'swim' ? 0 : w.work) * 4), +w.sets || 1) : [];
     if (!w.z && vs.length && (+w.sets || 1) > 1) {
       const ok = vs.filter(v => v >= w.lo * .97 && v <= (w.hi || w.lo) * 1.05).length;
       const avg = vs.reduce((x, y) => x + y, 0) / vs.length;
@@ -598,10 +603,10 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
       cells.push(['達標組數', `${ok}/${+w.sets}`]);
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率', `${a.np}W`]);
   }
-  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140 })}${WO_LEG}${act ? '<span>— 實際</span>' : ''}</div>
+  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140 })}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
     ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際曲線要等下一次自動同步分析完才會出現。</p>' : ''}
-    ${a && act && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
+    ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
 }
 /* ---------- 常用課表：組數 × 時間 × 強度，自動算瓦數／配速／心率 ---------- */
 const WO_TPL = [
@@ -611,6 +616,10 @@ const WO_TPL = [
   { sport: 'bike', title: '閾值2*20', sets: 2, work: 20, rest: 5, wu: 15, cd: 10, lo: 95, hi: 100 },
   { sport: 'bike', title: 'VO2max 5*5', sets: 5, work: 5, rest: 5, wu: 15, cd: 10, lo: 106, hi: 120 },
   { sport: 'bike', title: 'Z2 耐力騎', sets: 1, work: 120, rest: 0, wu: 0, cd: 0, lo: 56, hi: 75 },
+  { sport: 'bike', title: '外騎長騎 Z2', sets: 1, work: 240, rest: 0, wu: 0, cd: 0, lo: 56, hi: 75 },
+  { sport: 'bike', title: '外騎節奏騎2*30', sets: 2, work: 30, rest: 10, wu: 20, cd: 15, lo: 76, hi: 90 },
+  { sport: 'bike', title: '外騎爬坡5*6', sets: 5, work: 6, rest: 5, wu: 20, cd: 15, lo: 95, hi: 105 },
+  { sport: 'bike', title: '比賽配速 3*40', sets: 3, work: 40, rest: 10, wu: 20, cd: 15, lo: 68, hi: 75 },
   { sport: 'run', title: '輕鬆跑 Z2', sets: 1, work: 50, rest: 0, wu: 0, cd: 0, z: 2 },
   { sport: 'run', title: '節奏跑3*10', sets: 3, work: 10, rest: 2, wu: 15, cd: 10, lo: 95, hi: 100 },
   { sport: 'run', title: '間歇6*3', sets: 6, work: 3, rest: 2, wu: 15, cd: 10, lo: 105, hi: 110 },
