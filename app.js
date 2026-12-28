@@ -564,7 +564,7 @@ async function drawRoute(a) {
   const pts = decPoly(rt.e), c = cfg();
   const med = [...rt.c].filter(x => x > 0).sort((x, y) => x - y)[Math.floor(rt.c.length / 2)] || 1;
   const pct = v => rt.k === 'p' ? v / c.ftp * 100 : a.sport === 'run' ? v / 100 / (1000 / c.runT) * 100 : v / med * 75;
-  const map = L.map(el, { zoomControl: false, attributionControl: true });
+  const map = L.map(el, { zoomControl: false, attributionControl: true, zoomSnap: 0.25 });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
   for (let i = 1; i < pts.length; i++) L.polyline([pts[i - 1], pts[i]], { color: WO_ZC(pct(rt.c[i])), weight: 5, opacity: .95 }).addTo(map);
   L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#0aac23', fillOpacity: 1 }).addTo(map).bindTooltip('起點');
