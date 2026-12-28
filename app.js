@@ -1337,5 +1337,5 @@ $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoa
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 try { localStorage.removeItem('trilog.chat'); } catch {}
-restoreKey().then(load);
+(window.ACCOUNT_READY || Promise.resolve()).then(restoreKey).then(load);
 loadWeather().then(() => { if (S.cfg) renderAll(); });
