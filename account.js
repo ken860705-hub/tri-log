@@ -426,7 +426,7 @@ async function openCoachHome(auto) {
 
 async function openAccount() {
   window.openSheet(`<h3>我的帳號</h3><p class="small muted" style="line-height:1.7">${escH(user.displayName || '')}<br>${escH(user.email || '')}</p>
-    <p class="small muted" style="line-height:1.7">Garmin 金鑰、課表、能力設定會自動存到這個帳號，換手機登入就會回來。金鑰只有你自己讀得到，教練也看不到。</p>
+    <p class="small muted" style="line-height:1.7">Garmin 連動、課表、能力設定會自動存到這個帳號，換手機登入就會回來。Garmin 連動的授權只有你自己讀得到，教練也看不到。</p>
     <h2 style="font-size:15px;margin:16px 0 6px">我的教練</h2><div id="acCoaches" class="small muted">讀取中…</div>
     <div class="row-btns"><button class="btn" id="acInvite">產生邀請碼給教練</button></div>
     <h2 style="font-size:15px;margin:18px 0 6px">我是教練 <button class="btn ghost" id="acHome" style="float:right;margin-top:-6px;padding:4px 10px;font-size:13px">學生總覽</button></h2><div id="acStudents" class="small muted">讀取中…</div>
@@ -519,8 +519,8 @@ function showLogin(msg = '') {
     <button class="sso" id="inG">${G_ICON}用 Google 登入</button>
     <div class="err" id="inErr">${msg}</div>
     <div class="priv"><b>你的資料怎麼保存</b><br>
-      · Garmin 金鑰、訓練數據、課表存在你自己的帳號，別人看不到。<br>
-      · 你產生邀請碼給教練，教練才看得到你的訓練數據和課表；金鑰連教練都看不到。<br>
+      · Garmin 連動、訓練數據、課表存在你自己的帳號，別人看不到。<br>
+      · 你產生邀請碼給教練，教練才看得到你的訓練數據和課表；Garmin 連動的授權連教練都看不到。<br>
       · 可以隨時移除教練，或登出清掉這支手機上的資料。</div></div>`;
   el.hidden = false;
   $q('#inG').onclick = () => go(new GoogleAuthProvider());
