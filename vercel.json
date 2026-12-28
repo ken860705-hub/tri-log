@@ -3,13 +3,8 @@
   "trailingSlash": false,
   "redirects": [
     {
-      "source": "/",
-      "destination": "/beta/",
-      "permanent": false
-    },
-    {
       "source": "/index.html",
-      "destination": "/beta/",
+      "destination": "/",
       "permanent": false
     }
   ],
@@ -50,6 +45,12 @@
           "value": "noindex, nofollow"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/landing.html"
     }
   ]
 }
