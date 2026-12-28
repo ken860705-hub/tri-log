@@ -12,6 +12,7 @@ const GARMIN = 'https://personal.connectapi.garmin.com';
 // 允許使用這個轉送站的網站（換網址時改這裡）
 const ALLOWED_ORIGINS = [
   'https://ken860705-hub.github.io',
+  'https://tri.kangyuzt.com',
 ];
 
 // 只允許這些 Garmin 網址（全部都是讀取，不能修改 Garmin 帳號）
