@@ -37,7 +37,7 @@ const km = m => (m / 1000).toFixed(m >= 10000 ? 0 : 1);
 
 function cfg() {
   const ok = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v != null && !(typeof v === 'number' && (!Number.isFinite(v) || v <= 0))));
-  const c = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170, races: [], ...ok(S.cfg), ...ok(store.get(LS_SET, {})) };
+  const c = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170, races: [], ...ok(S.cfg), ...ok(window.ACCT_STUDENT ? window.ACCT_SET || {} : store.get(LS_SET, {})) };
   if (!/^\d{1,2}:\d{2}$/.test(c.cssPer100m)) c.cssPer100m = '2:00';
   if (!/^\d{1,2}:\d{2}$/.test(c.runThresholdPace)) c.runThresholdPace = '5:00';
   c.css = toSec(c.cssPer100m); c.runT = toSec(c.runThresholdPace);
@@ -127,7 +127,7 @@ function fitness() {
 }
 
 /* 課表與實際訓練配對 */
-function allPlan() { return mode() === 'coach' ? [...S.plan] : [...S.plan, ...store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' }))]; }
+function allPlan() { return mode() === 'coach' || window.ACCT_STUDENT ? [...S.plan] : [...S.plan, ...store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' }))]; }
 function dayView(d) {
   const plans = allPlan().filter(p => p.date === d).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const acts = S.acts.filter(a => a.date === d).sort((a, b) => a.start.localeCompare(b.start));
@@ -150,7 +150,7 @@ const CHIP = { done: ['done', '✓ 完成'], miss: ['miss', '✕ 未完成'], to
 /* ---------- 載入 ---------- */
 function applyData(cfg, acts, plan, meta, well, ext = {}) {
   S.cfg = cfg || {}; S.plan = plan || []; S.meta = meta || {}; S.well = well || [];
-  S.an = ext.an || {}; S.base = [...(ext.base || []), ...store.get(LS_BASE, [])];
+  S.an = ext.an || {}; S.base = [...(ext.base || []), ...(window.ACCT_STUDENT ? [] : store.get(LS_BASE, []))];
   // 別人複製這份網站、還沒第一次同步前，不顯示原主人的數據
   const owner = location.hostname.endsWith('github.io') ? location.hostname.split('.')[0].toLowerCase() : null;
   S.copied = !S.meta.browser && !!(owner && S.meta.repo && S.meta.repo.split('/')[0].toLowerCase() !== owner);
@@ -177,6 +177,7 @@ async function load() {
   }
   const bust = '?t=' + Date.now();
   const j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
+  if (window.ACCT_BETA) { const c = await j('config.json', {}); S.baseCfg = c; return applyData({ siteTitle: c.siteTitle, proxyUrl: c.proxyUrl, races: [] }, [], [], { browser: true }, [], {}); } // 帳號版：還沒貼金鑰前不顯示網站主人的數據
   const [cfg, acts, plan, meta, well, an, base] = await Promise.all([j('config.json', {}), j('data/activities.json', []), j('data/plan.json', []), j('data/meta.json', {}), j('data/wellness.json', []), j('data/analysis.json', {}), j('data/baselines.json', [])]);
   applyData(cfg, acts, plan, meta, well, { an, base });
 }
@@ -1113,12 +1114,15 @@ function openSettings(first) {
       ${f('runThresholdPace', '跑步閾值配速（分:秒/km）', c.runThresholdPace)}${f('maxHr', '最大心率', c.maxHr, 'number')}
       ${f('lthr', '閾值心率', c.lthr, 'number')}${f('weightKg', '體重（kg）', c.weightKg, 'number')}
       <label class="full">安靜心率（留空＝自動用 Garmin 7 天平均，目前 ${restHrAt(todayStr()).v}）<input name="restHr" value="${c.restHr || ''}" type="number" inputmode="decimal" placeholder="自動"></label>
+      <label class="full">主要賽事名稱<input name="raceName" value="${esc(r.name || '')}" placeholder="例：Challenge Taiwan 226"></label>
       <label>主要賽事日期<input type="date" name="raceDate" value="${r.date || ''}"></label>${f('raceGoal', '主要賽事目標', r.goal || '')}
     </form>
     <div class="row-btns"><button class="btn" id="saveSet">儲存</button><button class="btn ghost" id="resetSet">恢復預設</button><button class="btn ghost" data-close>取消</button></div>`);
   $('#saveSet').onclick = async () => {
     const d = Object.fromEntries(new FormData($('#setForm')));
-    const races = (S.cfg.races || []).map(x => x.main ? { ...x, date: d.raceDate || x.date, goal: d.raceGoal || x.goal } : x);
+    const cur = cfg().races || [];
+    let races = cur.some(x => x.main) ? cur.map(x => x.main ? { ...x, name: d.raceName?.trim() || x.name, date: d.raceDate || x.date, goal: d.raceGoal || x.goal } : x) : cur;
+    if (!races.some(x => x.main) && d.raceDate) races = [...races, { name: d.raceName?.trim() || '主要賽事', date: d.raceDate, goal: d.raceGoal || '', main: true }];
     const num = v => (v === '' || !Number.isFinite(+v) || +v <= 0) ? undefined : +v;
     const pace = v => /^\d{1,2}:\d{2}$/.test(String(v).trim()) ? String(v).trim() : undefined;
     const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), restHr: num(d.restHr) ?? 0, races };
@@ -1313,11 +1317,14 @@ async function browserSync(full) {
 const BROWSER_V = 3;
 const gHm = ms => ms ? new Date(ms).toISOString().slice(11, 16) : null; // 讀取欄位改版時加一，會重新抓一次 180 天
 function applyBrowserData(data) {
+  if (window.ACCT_STUDENT) return; // 教練正在看學生的數據時，不要被自己的同步蓋掉
   data = data || store.get(LS_GDATA, null) || { acts: [], well: [] };
   const R = S.repo || {}, ids = new Set((R.acts || []).map(a => a.id));
   // 同一個 Garmin 帳號（活動編號對得上）＝網站主人本人：一起顯示 GitHub 上的完整分析和教練課表
   const mine = (data.acts || []).filter(a => ids.has(a.id)).length >= 3;
-  if (!mine) return applyData(S.baseCfg || S.cfg, data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || []);
+  // 不是網站主人：只用網站共用設定，不帶網站主人的 FTP、配速、賽事；分析結果用自己手機算的
+  const pub = c => ({ siteTitle: c?.siteTitle, proxyUrl: c?.proxyUrl, races: [] });
+  if (!mine) return applyData(pub(S.baseCfg || S.cfg), data.acts || [], [], { garminSyncedAt: data.syncedAt, browser: true }, data.well || [], { an: window.ACCT_AN || {} });
   const A = new Map(R.acts.map(a => [a.id, a])); for (const a of data.acts) A.set(a.id, { ...A.get(a.id), ...a });
   const W = new Map((R.well || []).map(w => [w.date, w])); for (const w of data.well || []) W.set(w.date, { ...W.get(w.date), ...w });
   applyData(S.baseCfg || S.cfg, [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), R.plan || [], { ...R.meta, garminSyncedAt: data.syncedAt, browser: true, ownerLinked: true },
@@ -1342,7 +1349,7 @@ async function startGarmin(v, btn) {
   if (ok && first) openSettings(true);
 }
 function renderWelcome() {
-  const w = $('#welcome'), show = mode() === 'visitor';
+  const w = $('#welcome'), show = mode() === 'visitor' && !window.ACCT_STUDENT;
   document.body.classList.toggle('welcoming', show);
   w.hidden = !show;
   if (!show) return;
@@ -1350,7 +1357,7 @@ function renderWelcome() {
   w.dataset.ready = 1;
   w.innerHTML = `<div class="wl">
     <div class="wl-brand">${esc(S.cfg?.siteTitle || 'TRI LOG')}<span> · 三鐵紀錄</span></div>
-    <h1>上傳我的 Garmin</h1>
+    ${window.ACCT_BETA ? '<button class="btn ghost" id="wlCoachAcct" style="float:right;margin-top:-6px">我是教練 →</button>' : ''}<h1>上傳我的 Garmin</h1>
     <p class="wl-lead">貼上你的 Garmin 金鑰，馬上看到自己的訓練、睡眠、HRV 和恢復狀態，還能記錄教練課表、倒數比賽。</p>
     <form id="wlForm" class="form" style="grid-template-columns:1fr">
       ${keyField('wl-key', '貼上金鑰')}

@@ -1,0 +1,54 @@
+rules_version = '2';
+// TRI LOG 帳號版的資料權限：每個人只能讀寫自己的資料；被邀請的教練只能看、只能改課表；金鑰只有本人。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function isCoachOf(uid) { return signedIn() && exists(/databases/$(database)/documents/links/$(uid + '_' + request.auth.uid)); }
+    function inv(code) { return get(/databases/$(database)/documents/invites/$(code)).data; }
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isCoachOf(uid);
+      allow write: if isMe(uid);
+      match /private/{d} {
+        allow read, write: if isMe(uid);
+      }
+      match /shared/{d} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid) || (d == 'plan' && isCoachOf(uid));
+      }
+      match /an/{a} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid);
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list, update: if false;
+      allow create: if signedIn() && code.size() == 8
+        && request.resource.data.student == request.auth.uid
+        && request.resource.data.exp < request.time + duration.value(8, 'd');
+      allow delete: if signedIn() && resource.data.student == request.auth.uid;
+    }
+
+    match /links/{id} {
+      function okLink() {
+        let d = request.resource.data;
+        return signedIn() && d.coach == request.auth.uid && d.student != request.auth.uid
+          && id == d.student + '_' + request.auth.uid
+          && exists(/databases/$(database)/documents/invites/$(d.code))
+          && inv(d.code).student == d.student
+          && inv(d.code).exp > request.time
+          && d.studentName == inv(d.code).name;
+      }
+      allow read: if signedIn() && (resource.data.student == request.auth.uid || resource.data.coach == request.auth.uid);
+      allow create, update: if okLink();
+      allow delete: if signedIn() && (resource.data.student == request.auth.uid || resource.data.coach == request.auth.uid);
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

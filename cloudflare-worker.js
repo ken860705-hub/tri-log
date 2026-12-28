@@ -22,6 +22,7 @@ const ALLOWED_PATHS = [
   /^\/hrv-service\/hrv\/daily\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}$/,
   /^\/wellness-service\/wellness\/bodyBattery\/reports\/daily$/,
   /^\/usersummary-service\/v2\/dailysummaries$/,
+  /^\/download-service\/files\/activity\/\d+$/, // 下載單筆活動的手錶檔案（帳號版在手機上分析用，只能讀）
 ];
 
 export default {
