@@ -53,7 +53,7 @@ export default {
     const upstream = await fetch(GARMIN + url.pathname + url.search, {
       method: request.method,
       headers: { Authorization: auth, Accept: request.headers.get('Accept') || 'application/json' },
-      redirect: 'manual',
+      redirect: url.pathname.startsWith('/download-service/') ? 'follow' : 'manual', // 手錶檔案下載可能轉到 Garmin 的檔案主機
     });
     const headers = new Headers(cors);
     headers.set('Content-Type', upstream.headers.get('Content-Type') || 'text/plain; charset=utf-8');
