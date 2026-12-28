@@ -11,7 +11,7 @@
 //   links/{學生}_{教練}          教練用邀請碼加入後建立；學生或教練都可以刪掉（解除）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField, collection, getDocs, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField, collection, getDocs, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyDeNqigdkMaZOEEYdrpjVPpbNGPcIsw2Yc',
@@ -100,6 +100,50 @@ async function pull() {
   }
 }
 
+
+/* ---------- 網站主人：把公開 GitHub 上的紀錄搬進自己的帳號（只做一次） ---------- */
+let migBusy = false;
+window.ACCT_COACH_HOME = (...a) => openCoachHome(...a);
+window.ACCT_MIGRATE = async (R, c) => {
+  if (!user || !ready || migBusy || window.ACCT_STUDENT || localStorage.getItem('trilog.migrated') === 'true') return;
+  migBusy = true;
+  try {
+    const u = await getDoc(ref('users', user.uid));
+    if (u.exists() && u.data().migratedAt) { rawSet.call(localStorage, 'trilog.migrated', 'true'); return; }
+    say('正在把主站的紀錄搬進你的帳號…');
+    const J = (k, d) => { try { return JSON.parse(getLS(k) || 'null') ?? d; } catch { return d; } };
+    // 1. 能力設定、賽事（原本放在公開的 config.json）
+    const set = J(K.set, {});
+    for (const k of ['weightKg', 'ftp', 'cssPer100m', 'runThresholdPace', 'maxHr', 'lthr', 'races', 'athlete']) if (set[k] == null && c[k] != null && c[k] !== '') set[k] = c[k];
+    rawSet.call(localStorage, K.set, JSON.stringify(set));
+    if (!getLS(K.base) && R.base?.length) rawSet.call(localStorage, K.base, JSON.stringify(R.base));
+    try { const r = await fetch('data/feel.json?t=' + Date.now()); if (r.ok) { const f = await r.json(); rawSet.call(localStorage, K.feel, JSON.stringify({ ...f, ...J(K.feel, {}) })); } } catch {}
+    // 2. 課表（含教練排的）
+    const lp = J(K.plan, []), ids = new Set(lp.map(x => x.id));
+    const plan = [...lp, ...(R.plan || []).filter(x => !ids.has(x.id)).map(({ src, ...x }) => ({ ...x, src: 'manual' }))];
+    rawSet.call(localStorage, K.plan, JSON.stringify(plan));
+    // 3. 訓練紀錄、睡眠恢復
+    const d = J(K.data, { acts: [], well: [] }), A = new Map((R.acts || []).map(a => [a.id, a])), W = new Map((R.well || []).map(w => [w.date, w]));
+    for (const a of d.acts || []) A.set(a.id, { ...A.get(a.id), ...a });
+    for (const w of d.well || []) W.set(w.date, { ...W.get(w.date), ...w });
+    rawSet.call(localStorage, K.data, JSON.stringify({ ...d, acts: [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), well: [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), v: d.v || 3 }));
+    await Promise.all([pushProfile(), pushPlan(), pushGarmin()]);
+    // 4. 每次訓練的分析結果（功率、配速、路線…）
+    const an = window.ACCT_AN || (window.ACCT_AN = {}), list = Object.entries(R.an || {}).filter(([id]) => !an[id]);
+    for (let i = 0; i < list.length; i += 400) {
+      const b = writeBatch(db);
+      for (const [id, v] of list.slice(i, i + 400)) { b.set(ref('users', user.uid, 'an', id), { j: JSON.stringify(v), at: serverTimestamp() }); an[id] = v; }
+      await b.commit();
+    }
+    await saveAnCache();
+    await setDoc(ref('users', user.uid), { migratedAt: serverTimestamp() }, { merge: true });
+    rawSet.call(localStorage, 'trilog.migrated', 'true');
+    say(`搬家完成 ✓ ${A.size} 筆訓練、${plan.length} 筆課表、${list.length} 筆分析已存進你的帳號`);
+    window.renderAll?.();
+  } catch (e) { console.warn('搬家失敗', e); say('搬家沒完成，下次開網站會再試：' + (e.code || e.message)); }
+  finally { migBusy = false; }
+};
+
 /* ---------- 在手機上分析手錶檔案（和網站主人用的同一套程式） ---------- */
 const kv = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog-an', 1); r.onupgradeneeded = () => r.result.createObjectStore('an'); r.onsuccess = () => { const tx = r.result.transaction('an', mode), st = tx.objectStore('an'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
 async function loadAnCache() { window.ACCT_UID = user.uid; window.ACCT_AN = await kv('readonly', st => st.get(user.uid)) || {}; }
@@ -183,7 +227,7 @@ async function viewStudent(l) {
 function studentBar() {
   let b = $q('#stuBar'); if (!b) { b = document.createElement('div'); b.id = 'stuBar'; document.body.appendChild(b); }
   b.innerHTML = `<span>正在看 <b>${escH(window.ACCT_STUDENT.name)}</b> 的數據，可以幫他排課表</span><button id="stuBack">回到我自己</button>`;
-  $q('#stuBack').onclick = () => location.reload();
+  $q('#stuBack').onclick = () => { sessionStorage.removeItem('trilog.chSeen'); location.reload(); };
 }
 async function studentPlanWrite(mutate) {
   const r = ref('users', window.ACCT_STUDENT.uid, 'shared', 'plan');
@@ -202,12 +246,62 @@ function hookCoachWrites() {
   document.addEventListener('click', e => { if (e.target.id === 'wlCoachAcct') openAccount(); });
 }
 
+
+/* ---------- 教練：學生總覽（一個學生一張卡） ---------- */
+function stuSummary(l, u, g, pl) {
+  const P = x => { try { return JSON.parse(x || 'null'); } catch { return null; } };
+  const data = u?.exists() ? u.data().data || {} : {}, gd = g?.exists() ? g.data() : {};
+  const acts = (P(gd.acts) || []).sort((a, b) => b.start.localeCompare(a.start)), plan = (P(pl?.exists() ? pl.data().items : '[]') || []);
+  const t = todayStr(), ws = weekStart(t), we = addDays(ws, 6);
+  // 用學生自己的能力設定算 TSS
+  const keep = [window.ACCT_STUDENT, window.ACCT_SET]; window.ACCT_STUDENT = { uid: l.student }; window.ACCT_SET = P(data.settings) || {};
+  let o;
+  try {
+    const used = new Set(), match = p => { const ok = [p.sport, ...(p.alt || [])]; const a = acts.find(x => x.date === p.date && !used.has(x.id) && ok.includes(x.sport)); if (a) used.add(a.id); return a; };
+    const wk = plan.filter(p => p.sport !== 'rest' && p.date >= ws && p.date <= we).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    let g2 = 0, y = 0, r = 0;
+    const doneIds = new Set();
+    for (const p of wk) { const a = match(p); if (a) { doneIds.add(p.id); const m = +p.mins, q = m ? a.moving / 60 / m : 1; if (q >= .8 && q <= 1.2) g2++; else if (q >= .5 && q <= 1.5) y++; else r++; } else if (p.date < t) r++; }
+    const next = plan.filter(p => p.sport !== 'rest' && (p.date > t || (p.date === t && !doneIds.has(p.id)))).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
+    const daily = {}; for (const a of acts) daily[a.date] = (daily[a.date] || 0) + tss(a);
+    let ctl = 0, atl = 0; for (let d = addDays(t, -180); d <= t; d = addDays(d, 1)) { const x = daily[d] || 0; ctl += (x - ctl) / 42; atl += (x - atl) / 7; }
+    o = { n: wk.length, g: g2, y, r, last: acts[0], next, ctl, atl, tsb: ctl - atl, synced: gd.syncedAt, photo: u?.exists() ? u.data().photo : '' };
+  } finally { [window.ACCT_STUDENT, window.ACCT_SET] = keep; }
+  return o;
+}
+async function openCoachHome(auto) {
+  const studs = await myLinks('coach').catch(() => []);
+  if (!studs.length) { if (!auto) say('還沒有學生。請學生產生邀請碼給你。'); return; }
+  let el = $q('#coachHome'); if (!el) { el = document.createElement('div'); el.id = 'coachHome'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="ch-in"><div class="ch-top"><h1>我的學生 <small>${studs.length} 位</small></h1><button class="btn ghost" id="chMe">看我自己 →</button></div><div class="ch-list">${studs.map(l => `<button class="ch-card" data-chs="${escH(l.id)}"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></button>`).join('')}</div>
+    <p class="small muted" style="margin-top:14px;line-height:1.6">點學生進去看他的紀錄、幫他排課表。完成度：綠＝照課表、黃＝差一點、紅＝沒完成。</p></div>`;
+  document.body.classList.add('ch-open');
+  $q('#chMe').onclick = () => { el.remove(); document.body.classList.remove('ch-open'); };
+  el.querySelectorAll('[data-chs]').forEach(b => b.onclick = () => { const l = studs.find(x => x.id === b.dataset.chs); el.remove(); document.body.classList.remove('ch-open'); viewStudent(l).catch(e => say('讀取失敗：' + (e.code || e.message))); });
+  const SP2 = typeof SPORTS !== 'undefined' ? SPORTS : {};
+  await Promise.all(studs.map(async l => {
+    const card = el.querySelector(`[data-chs="${CSS.escape(l.id)}"]`);
+    try {
+      const s = l.student, [u, g, pl] = await Promise.all([getDoc(ref('users', s)), getDoc(ref('users', s, 'shared', 'garmin')), getDoc(ref('users', s, 'shared', 'plan'))]);
+      const o = stuSummary(l, u, g, pl), w = x => o.n ? x / o.n * 100 : 0;
+      const st = o.tsb < -30 ? ['很累，留意恢復', 'bad'] : o.ctl > 5 && o.atl / o.ctl > 1.5 ? ['負荷上升太快', 'warn'] : o.tsb > 25 ? ['休息偏多', 'muted'] : ['狀態正常', 'good'];
+      const sp = a => (SP2[a.sport] || {}).name || a.sport, hm = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m} 分`; };
+      const ago = o.last ? Math.round((Date.parse(todayStr()) - Date.parse(o.last.date)) / 864e5) : null;
+      card.innerHTML = `<div class="ch-h">${o.photo ? `<span class="ch-av" style="background-image:url('${encodeURI(o.photo)}')"></span>` : `<span class="ch-av">${escH((l.studentName || '學')[0])}</span>`}<b>${escH(l.studentName || '學生')}</b><span class="ch-st ${st[1]}">${st[0]}</span></div>
+        <div class="ch-row"><span class="k">本週完成</span><span class="ch-bar"><i class="g" style="width:${w(o.g)}%"></i><i class="y" style="width:${w(o.y)}%"></i><i class="r" style="width:${w(o.r)}%"></i></span><b>${o.g}/${o.n}</b></div>
+        <div class="ch-g"><div><span class="k">最近訓練</span>${o.last ? `<b>${md(o.last.date)} ${escH(sp(o.last))} ${hm(o.last.moving / 60)}</b><small class="${ago > 3 ? 'warn' : 'muted'}">${ago === 0 ? '今天' : ago + ' 天前'}</small>` : '<b>–</b>'}</div>
+          <div><span class="k">下一堂</span>${o.next ? `<b>${md(o.next.date)} ${escH(o.next.title)}</b><small class="muted">${escH([o.next.time, o.next.mins ? hm(o.next.mins) : ''].filter(Boolean).join(' · '))}</small>` : '<b class="warn">還沒排</b>'}</div>
+          <div><span class="k">體能 CTL</span><b>${Math.round(o.ctl)}</b></div><div><span class="k">狀態 TSB</span><b>${o.tsb > 0 ? '+' : ''}${Math.round(o.tsb)}</b></div></div>`;
+    } catch (e) { card.querySelector('small').textContent = '讀取失敗：' + (e.code || e.message); }
+  }));
+}
+
 async function openAccount() {
   window.openSheet(`<h3>我的帳號</h3><p class="small muted" style="line-height:1.7">${escH(user.displayName || '')}<br>${escH(user.email || '')}</p>
     <p class="small muted" style="line-height:1.7">Garmin 金鑰、課表、能力設定會自動存到這個帳號，換手機登入就會回來。金鑰只有你自己讀得到，教練也看不到。</p>
     <h2 style="font-size:15px;margin:16px 0 6px">我的教練</h2><div id="acCoaches" class="small muted">讀取中…</div>
     <div class="row-btns"><button class="btn" id="acInvite">產生邀請碼給教練</button></div>
-    <h2 style="font-size:15px;margin:18px 0 6px">我是教練</h2><div id="acStudents" class="small muted">讀取中…</div>
+    <h2 style="font-size:15px;margin:18px 0 6px">我是教練 <button class="btn ghost" id="acHome" style="float:right;margin-top:-6px;padding:4px 10px;font-size:13px">學生總覽</button></h2><div id="acStudents" class="small muted">讀取中…</div>
     <form class="form" id="acJoinF" style="grid-template-columns:1fr auto;margin-top:8px"><label>學生給你的邀請碼<input id="acCode" autocomplete="off" autocapitalize="characters" placeholder="8 個英文或數字"></label><button class="btn" id="acJoin" style="align-self:end">加入</button></form>
     <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>`);
   const renderLinks = async () => {
@@ -220,6 +314,7 @@ async function openAccount() {
     });
     document.querySelectorAll('[data-stu]').forEach(b => b.onclick = () => viewStudent(studs.find(l => l.id === b.dataset.stu)).catch(e => say('讀取失敗：' + (e.code || e.message))));
   };
+  $q('#acHome').onclick = () => { window.closeSheet?.(); openCoachHome(); };
   renderLinks().catch(e => { $q('#acCoaches').textContent = '讀取失敗：' + (e.code || e.message); $q('#acStudents').textContent = ''; });
   $q('#acInvite').onclick = async () => {
     const b = $q('#acInvite'); b.disabled = true;
@@ -240,7 +335,7 @@ async function openAccount() {
   };
   $q('#acOut').onclick = async () => {
     ready = false;
-    for (const k of [...Object.values(K), 'trilog.garminToken']) rawDel.call(localStorage, k);
+    for (const k of [...Object.values(K), 'trilog.garminToken', 'trilog.migrated']) rawDel.call(localStorage, k);
     try { indexedDB.deleteDatabase('trilog'); indexedDB.deleteDatabase('trilog-an'); } catch {}
     await signOut(auth); location.reload();
   };
@@ -248,6 +343,27 @@ async function openAccount() {
 
 /* ---------- 登入畫面 ---------- */
 const css = `
+#coachHome { position: fixed; inset: 0; z-index: 15; background: var(--bg); overflow-y: auto; padding: calc(16px + env(safe-area-inset-top)) 14px 40px; }
+body.ch-open { overflow: hidden; }
+.ch-in { max-width: 980px; margin: 0 auto; }
+.ch-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.ch-top h1 { font-size: 22px; margin: 0; } .ch-top h1 small { font-size: 14px; color: var(--text-secondary); font-weight: 500; }
+.ch-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.ch-card { text-align: left; background: var(--surface-1); border: 1px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 12px; color: inherit; font: inherit; }
+.ch-card:hover { border-color: var(--accent); }
+.ch-h { display: flex; align-items: center; gap: 10px; } .ch-h b { font-size: 17px; }
+.ch-av { width: 38px; height: 38px; border-radius: 50%; background: var(--surface-2) center/cover; display: grid; place-items: center; font-weight: 800; flex: none; }
+.ch-st { margin-left: auto; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); }
+.ch-st.good { color: var(--good); } .ch-st.warn { color: var(--warn); } .ch-st.bad { color: var(--bad); } .ch-st.muted { color: var(--text-secondary); }
+.ch-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.ch-row .k, .ch-g .k { font-size: 12px; color: var(--text-secondary); }
+.ch-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); display: flex; overflow: hidden; }
+.ch-bar i { display: block; height: 100%; } .ch-bar .g { background: var(--good); } .ch-bar .y { background: #e0b400; } .ch-bar .r { background: var(--bad); }
+.ch-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.ch-g > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ch-g b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ch-g small { font-size: 11px; } .ch-g .warn { color: var(--warn); }
+
 #acct{position:fixed;inset:0;z-index:90;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px 22px calc(32px + env(safe-area-inset-bottom));overflow:auto}
 #acct .box{width:100%;max-width:360px;text-align:center}
 #acct h1{font-family:'Barlow Condensed',sans-serif;font-size:44px;letter-spacing:1px;margin:10px 0 2px}
@@ -310,5 +426,6 @@ onAuthStateChanged(auth, async u => {
   accountButton();
   hookCoachWrites();
   window.__acctResolve();
+  setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
 });

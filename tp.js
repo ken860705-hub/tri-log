@@ -73,14 +73,14 @@ function calGrid(weeks, { month = null, tall = false } = {}) {
   const head = `<div class="cal-h">${['一', '二', '三', '四', '五', '六', '日'].map(x => `<div>${x}</div>`).join('')}<div>週合計</div></div>`;
   const rows = weeks.map(ws => `<div class="cal-w">${[...Array(7)].map((_, i) => {
     const d = addDays(ws, i), v = dayView(d), out = month && d.slice(0, 7) !== month;
-    return `<div class="cal-d${d === t ? ' today' : ''}${out ? ' out' : ''}${S.calSel === d ? ' sel' : ''}" data-cal="${d}"><div class="cd-n">${+d.slice(8)}${d.slice(8) === '01' ? `<small>${+d.slice(5, 7)}月</small>` : ''}</div>
+    return `<div class="cal-d${d === t ? ' today' : ''}${out ? ' out' : ''}${S.calSel === d ? ' sel' : ''}" data-cal="${d}"><div class="cd-n">${+d.slice(8)}${d.slice(8) === '01' ? `<small>${+d.slice(5, 7)}月</small>` : ''}<button class="cd-add" data-add="${d}" aria-label="新增 ${md(d)} 的課表">＋</button></div>
       ${v.rows.map(r => tile(r, wide)).join('')}${v.extra.map(a => xtile(a, wide)).join('')}</div>`;
   }).join('')}${sumCell(ws)}</div>`).join('');
   return `<div class="cal${tall ? ' tall' : ''}">${head}${rows}</div>`;
 }
 function dayDetail(d) {
   const v = dayView(d);
-  return `<div class="card"><h2>${md(d)}（${wday(d)}）</h2>${v.rows.map(r => planRow(r).replace('<div class="item"', `<div class="item cp-row cp-${comp(r)}"`)).join('')}${v.extra.map(a => actRow(a, '<span class="chip extra">課表外</span>')).join('')}${v.rows.length || v.extra.length ? '' : '<div class="empty">這天沒有課表。</div>'}</div>`;
+  return `<div class="card"><h2>${md(d)}（${wday(d)}）</h2>${v.rows.map(r => planRow(r).replace('<div class="item"', `<div class="item cp-row cp-${comp(r)}"`)).join('')}${v.extra.map(a => actRow(a, '<span class="chip extra">課表外</span>')).join('')}${v.rows.length || v.extra.length ? '' : '<div class="empty">這天沒有課表。</div>'}<button class="btn ghost" data-add="${d}" style="width:100%;margin-top:10px">＋ 新增這天的課表</button></div>`;
 }
 
 /* 原本的清單加上完成度顏色和 TSS */
@@ -125,6 +125,7 @@ renderPlan = function () {
   } catch (e) { console.error(e); }
 };
 document.addEventListener('click', e => {
+  const ad = e.target.closest('[data-add]'); if (ad) { e.stopPropagation(); return openPlanForm(null, { date: ad.dataset.add }); }
   const pv = e.target.closest('[data-pv]'); if (pv) { store.set(LS_PV, pv.dataset.pv); S.calSel = null; return renderPlan(); }
   const mo = e.target.closest('[data-mo]'); if (mo) { S.mo += +mo.dataset.mo; S.calSel = null; return renderPlan(); }
   const cd = e.target.closest('[data-cal]');

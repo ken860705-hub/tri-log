@@ -162,7 +162,7 @@ function fitness() {
 }
 
 /* 課表與實際訓練配對 */
-function allPlan() { return mode() === 'coach' || window.ACCT_STUDENT ? [...S.plan] : [...S.plan, ...store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' }))]; }
+function allPlan() { if (mode() === 'coach' || window.ACCT_STUDENT) return [...S.plan]; if (window.ACCT_BETA && store.get('trilog.migrated', false)) return store.get(LS_PLAN, []).map(x => ({ ...x, src: 'local' })); const loc = store.get(LS_PLAN, []), ids = new Set(loc.map(x => x.id)); return [...S.plan.filter(p => !ids.has(p.id)), ...loc.map(x => ({ ...x, src: 'local' }))]; }
 function dayView(d) {
   const plans = allPlan().filter(p => p.date === d).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   const acts = S.acts.filter(a => a.date === d).sort((a, b) => a.start.localeCompare(b.start));
@@ -771,20 +771,30 @@ function woWire(p) {
   routeWire(p);
   if (p?.wo) { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = p.wo[k] ?? ''; if (p.wo.z) box.dataset.z = p.wo.z; upd(false); }
 }
-function openPlanForm(p) {
+const PF_ICON = { swim: '🏊', bike: '🚴', run: '🏃', strength: '🏋️', rest: '😴', other: '➕' };
+function openPlanForm(p, init = {}) {
+  if (!p && !init.sport) { openSheet(`<h3>新增課表${init.date ? ` <small class="muted" style="font-size:14px;font-weight:500">${md(init.date)}（${wday(init.date)}）</small>` : ''}</h3>
+    <p class="small muted" style="margin:0 0 12px">先選項目</p>
+    <div class="pf-pick">${Object.entries(SPORTS).map(([k, sp]) => `<button type="button" data-pfs="${k}" style="--sc:${sp.hex}"><span>${PF_ICON[k] || '•'}</span>${sp.name}</button>`).join('')}</div>
+    <div class="row-btns"><button class="btn ghost" data-close>取消</button></div>`); document.querySelectorAll('[data-pfs]').forEach(b => b.onclick = () => openPlanForm(null, { ...init, sport: b.dataset.pfs })); return; }
+  const sport0 = p?.sport || init.sport || 'bike';
   const opts = sel => Object.entries(SPORTS).map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${s.name}</option>`).join('');
   const alts = MAIN4.map(k => `<label class="chk"><input type="checkbox" name="alt" value="${k}" ${(p?.alt || []).includes(k) ? 'checked' : ''}>${SPORTS[k].name}</label>`).join('');
-  openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3>${mode() === 'coach' ? '<p class="small muted">會存進學生的課表，學生馬上看得到。</p>' : ''}
-    <form class="form" id="planForm">
-      <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
-      <label>項目<select id="f-sport" name="sport">${opts(p?.sport || 'bike')}</select></label>
-      <div class="full" id="tplWrap"><div class="small muted" style="margin-bottom:6px">常用課表（選完會自動帶入，數字都能改）</div><div class="tpls" id="tpls"></div></div>
-      <div class="full" id="outWrap"><div class="seg2" id="fOut"><button type="button" data-out="0" class="${p?.outdoor ? '' : 'on'}">🏠 室內訓練台</button><button type="button" data-out="1" class="${p?.outdoor ? 'on' : ''}">🚴 室外騎</button></div>
-        <div id="routeBox" ${p?.outdoor ? '' : 'hidden'} style="margin-top:10px">
-          <label class="small muted" style="display:block">路線名稱<input id="f-rname" value="${esc(p?.routeName || '')}" placeholder="例：環大台北、風櫃嘴、北宜" list="rnames"></label><datalist id="rnames"></datalist>
-          <label class="small muted" style="display:block;margin-top:8px">參考路線（選一次騎過的，地圖會畫出來）<select id="f-rref"></select></label>
-          <div id="fRouteMap" class="route-map" hidden style="height:220px"></div></div></div>
-      <div class="full wo" id="woBox" ${p?.wo ? '' : 'hidden'}>
+  const m0 = +p?.mins || 0;
+  openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3>${mode() === 'coach' || window.ACCT_STUDENT ? '<p class="small muted" style="margin:0 0 8px">會存進學生的課表，學生馬上看得到。</p>' : ''}
+    <div class="pf-sp" id="pfSp">${Object.entries(SPORTS).map(([k, sp]) => `<button type="button" data-pfsw="${k}" class="${k === sport0 ? 'on' : ''}" style="--sc:${sp.hex}">${PF_ICON[k]}<small>${sp.name}</small></button>`).join('')}</div>
+    <form class="form pf" id="planForm">
+      <select id="f-sport" name="sport" hidden>${opts(sport0)}</select>
+      <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：挪威 4×4、Z2 長騎"></label>
+      <label>日期<input type="date" id="f-date" name="date" value="${p?.date || init.date || todayStr()}" required></label>
+      <label>開始時間<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
+      <input type="hidden" id="f-end" name="end" value="${p?.end || ''}">
+      <div class="full pf-plan"><div class="pf-h">計畫</div>
+        <div class="pf-g"><label>時長<span class="pf-dur"><input type="number" inputmode="numeric" id="f-dh" min="0" max="12" value="${m0 ? Math.floor(m0 / 60) : ''}" placeholder="0">時<input type="number" inputmode="numeric" id="f-dm" min="0" max="59" value="${m0 ? m0 % 60 : ''}" placeholder="0">分</span></label>
+        <label>距離（km）<input type="number" inputmode="decimal" id="f-km" name="km" min="0" step="any" value="${p?.km ?? ''}" placeholder="選填"></label>
+        <div class="pf-tss"><span>預估 TSS</span><b id="pfTss">–</b><small id="pfEnd"></small></div></div></div>
+      <details class="full pf-sec" id="tplWrap" ${p ? '' : 'open'}><summary>課表庫 <small class="muted">選一個自動帶入，數字都能改</small></summary><div class="tpls" id="tpls"></div></details>
+      <div class="full wo" id="woBox" ${p?.wo ? '' : 'hidden'}><div class="pf-h">結構化課表</div>
         <div class="wo-g"><label>組數<input type="number" inputmode="numeric" id="w-sets" min="1" max="50"></label>
         <label><span id="w-wl">每組（分）</span><input type="number" inputmode="decimal" id="w-work" min="0" step="any"></label>
         <label>組間休息（分）<input type="number" inputmode="decimal" id="w-rest" min="0" step="any"></label>
@@ -792,22 +802,45 @@ function openPlanForm(p) {
         <label>緩和（分）<input type="number" inputmode="decimal" id="w-cd" min="0" step="any"></label>
         <label><span id="w-il">強度 %FTP</span><span class="wo-r"><input type="number" inputmode="numeric" id="w-lo">–<input type="number" inputmode="numeric" id="w-hi"></span></label></div>
         <div class="wo-out" id="woOut"></div><div id="woChart"></div></div>
-      <label>開始<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
-      <label>結束<input type="time" id="f-end" name="end" value="${p?.end || ''}"></label>
-      <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：長閾值間歇"></label>
-      <label class="full">教練說明（可直接從 LINE 複製貼上）<textarea id="f-note" name="note">${esc(p?.note || '')}</textarea></label>
-      <div class="full small muted">也算完成的項目（例如「輕鬆跑或輕鬆游」就再勾游泳）<div class="chks">${alts}</div></div>
-    </form><div class="row-btns"><button class="btn" id="savePlan">儲存</button><button class="btn ghost" data-close>取消</button></div>`);
+      <div class="full" id="outWrap"><div class="seg2" id="fOut"><button type="button" data-out="0" class="${p?.outdoor ? '' : 'on'}">🏠 室內訓練台</button><button type="button" data-out="1" class="${p?.outdoor ? 'on' : ''}">🚴 室外騎</button></div>
+        <div id="routeBox" ${p?.outdoor ? '' : 'hidden'} style="margin-top:10px">
+          <label class="small muted" style="display:block">路線名稱<input id="f-rname" value="${esc(p?.routeName || '')}" placeholder="例：環大台北、風櫃嘴、北宜" list="rnames"></label><datalist id="rnames"></datalist>
+          <label class="small muted" style="display:block;margin-top:8px">參考路線（選一次騎過的，地圖會畫出來）<select id="f-rref"></select></label>
+          <div id="fRouteMap" class="route-map" hidden style="height:220px"></div></div></div>
+      <label class="full">說明（可直接從 LINE 複製貼上）<textarea id="f-note" name="note">${esc(p?.note || '')}</textarea></label>
+      <details class="full pf-sec"><summary>進階</summary><div class="small muted" style="margin-top:6px">也算完成的項目（例如「輕鬆跑或輕鬆游」就再勾游泳）</div><div class="chks">${alts}</div></details>
+    </form><div class="row-btns pf-foot"><button class="btn" id="savePlan">儲存</button><button class="btn ghost" data-close>取消</button></div>`);
   woWire(p);
+  const durM = () => (+$('#f-dh').value || 0) * 60 + (+$('#f-dm').value || 0);
+  const setDur = m => { m = Math.round(m || 0); $('#f-dh').value = m ? Math.floor(m / 60) : ''; $('#f-dm').value = m ? m % 60 : ''; };
+  const refresh = () => {
+    const sp = $('#f-sport').value, wo = woRead(), m = durM(), t = typeof planTss === 'function' ? Math.round(planTss({ sport: sp, mins: m, wo })) : 0;
+    $('#pfTss').textContent = t || '–';
+    const st = $('#f-time').value; if (st && m) { const [h, mi] = st.split(':').map(Number), e = h * 60 + mi + m; $('#f-end').value = `${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; $('#pfEnd').textContent = `約 ${$('#f-end').value} 結束`; } else $('#pfEnd').textContent = '';
+    $('#outWrap').hidden = sp !== 'bike'; document.querySelector('.pf-plan').hidden = sp === 'rest';
+    if (sp === 'rest' && !$('#f-title').value) $('#f-title').value = '休息';
+  };
+  // 選課表庫或改結構化課表 → 時長跟著更新
+  const fromWo = () => { const wo = woRead(); if (wo) setDur(woCalc($('#f-sport').value, wo).total); refresh(); };
+  $('#woBox').addEventListener('input', fromWo); $('#tpls').addEventListener('click', () => setTimeout(fromWo, 0));
+  ['f-dh', 'f-dm', 'f-time'].forEach(id => $('#' + id).addEventListener('input', refresh));
+  document.querySelectorAll('[data-pfsw]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('[data-pfsw]').forEach(x => x.classList.toggle('on', x === b));
+    const sel = $('#f-sport'); sel.value = b.dataset.pfsw; sel.dispatchEvent(new Event('change')); refresh();
+  });
+  if (!m0 && p?.wo) fromWo(); else refresh();
   $('#savePlan').onclick = async () => {
     const fd = new FormData($('#planForm')), f = Object.fromEntries(fd);
-    if (!f.title || !f.date) return toast('請填日期和標題');
+    f.sport = $('#f-sport').value;
+    if (!f.title) { const t = $('#f-title'); t.focus(); return toast('請填標題'); }
+    if (!f.date) return toast('請選日期');
+    const mins = durM() || null;
+    if (mins && mins > 720) return toast('時長超過 12 小時，請確認一下');
     const btn = $('#savePlan'); btn.disabled = true; btn.textContent = '儲存中…';
-    const st = f.time ? f.time : null, en = f.end || null;
-    const hm2m = x => { const [h, m] = x.split(':').map(Number); return h * 60 + m; };
-    const mins = st && en ? Math.max(0, hm2m(en) - hm2m(st)) || null : p?.mins || null;
+    const st = f.time || null, en = st && mins ? $('#f-end').value : null;
     const item = { id: p?.id || ('m' + Date.now().toString(36)), date: f.date, time: st, end: en, mins, sport: f.sport,
       alt: fd.getAll('alt').filter(x => x !== f.sport), title: f.title.trim(), note: f.note || '', src: mode() === 'coach' ? 'coach' : ghCfg() ? 'manual' : 'local' };
+    if (+f.km > 0) item.km = +f.km;
     const wo = woRead(); if (wo) item.wo = wo;
     if (f.sport === 'bike' && $('#fOut .on')?.dataset.out === '1') { item.outdoor = true; const rn = $('#f-rname').value.trim(), rr = $('#f-rref').value; if (rn) item.routeName = rn; if (rr) item.routeRef = rr; }
     try { await upsertPlan(item); closeSheet(); } catch (e) { btn.disabled = false; btn.textContent = '儲存'; toast(e.message); }
@@ -1205,7 +1238,7 @@ async function coachCall(body) {
   return j;
 }
 // 網站主人用 Garmin 金鑰登入時：透過轉送站用 Garmin 登入驗證本人，直接存到 GitHub（教練看得到）
-const ownerWrite = () => mode() === 'garmin' && S.meta.ownerLinked && !!proxyUrl();
+const ownerWrite = () => !window.ACCT_BETA && mode() === 'garmin' && S.meta.ownerLinked && !!proxyUrl(); // 帳號版：資料存在自己的帳號，不再寫回公開的 GitHub
 async function ownerCall(body) {
   const garminToken = await gToken();
   const r = await fetch(proxyUrl() + '/coach', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ garminToken, ...body }) });
@@ -1370,8 +1403,8 @@ function applyBrowserData(data) {
   const A = new Map(R.acts.map(a => [a.id, a])); for (const a of data.acts) A.set(a.id, { ...A.get(a.id), ...a });
   const W = new Map((R.well || []).map(w => [w.date, w])); for (const w of data.well || []) W.set(w.date, { ...W.get(w.date), ...w });
   applyData(S.baseCfg || S.cfg, [...A.values()].sort((a, b) => b.start.localeCompare(a.start)), R.plan || [], { ...R.meta, garminSyncedAt: data.syncedAt, browser: true, ownerLinked: true },
-    [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), { an: R.an, base: R.base });
-  setTimeout(autoUploadLocal, 0);
+    [...W.values()].sort((a, b) => b.date.localeCompare(a.date)), { an: { ...(R.an || {}), ...(window.ACCT_AN || {}) }, base: R.base });
+  if (window.ACCT_BETA) setTimeout(() => window.ACCT_MIGRATE?.(R, S.baseCfg || {}), 0); else setTimeout(autoUploadLocal, 0);
 }
 async function startGarmin(v, btn) {
   const has = !!gKey();
