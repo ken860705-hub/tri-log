@@ -566,11 +566,12 @@ async function drawRoute(a) {
   const pct = v => rt.k === 'p' ? v / c.ftp * 100 : a.sport === 'run' ? v / 100 / (1000 / c.runT) * 100 : v / med * 75;
   const map = L.map(el, { zoomControl: false, attributionControl: true });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(map);
-  for (let i = 1; i < pts.length; i++) L.polyline([pts[i - 1], pts[i]], { color: WO_ZC(pct(rt.c[i])), weight: 4, opacity: .95 }).addTo(map);
+  for (let i = 1; i < pts.length; i++) L.polyline([pts[i - 1], pts[i]], { color: WO_ZC(pct(rt.c[i])), weight: 5, opacity: .95 }).addTo(map);
   L.circleMarker(pts[0], { radius: 6, color: '#fff', weight: 2, fillColor: '#0aac23', fillOpacity: 1 }).addTo(map).bindTooltip('起點');
   L.circleMarker(pts.at(-1), { radius: 6, color: '#fff', weight: 2, fillColor: '#eb3b3b', fillOpacity: 1 }).addTo(map).bindTooltip('終點');
   map.fitBounds(L.latLngBounds(pts), { padding: [16, 16] });
-  setTimeout(() => map.invalidateSize(), 300);
+  const fit = () => { map.invalidateSize(); map.fitBounds(L.latLngBounds(pts), { padding: [18, 18] }); };
+  setTimeout(fit, 350); setTimeout(fit, 900);
   const k = rt.k === 'p' ? '依功率上色（%FTP）' : a.sport === 'run' ? '依配速上色（對照閾值配速）' : '依速度上色（沒有功率計）';
   $('#routeLeg').innerHTML = `<span><i style="background:#7a7f88"></i>慢／恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>最強</span><span>· ${k}</span>`;
 }
