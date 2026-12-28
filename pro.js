@@ -1,7 +1,6 @@
 /* ===== 專項分析（全部來自 Garmin 自動同步；算不出來的就不顯示） ===== */
 const AN = a => { const x = a && S.an?.[a.id]; return x && x.v ? x : null; };
 const PRO = { view: 'overview', bikeF: 'all', swimF: 'all', span: 90, rep: 'week', repOff: -1 };
-const GRID = '#262a31';
 const PCD = [5, 30, 60, 300, 1200, 3600, 7200, 10800];
 const PCL = ['5秒', '30秒', '1分', '5分', '20分', '60分', '120分', '180分'];
 const r1 = x => x == null ? '–' : (+x).toFixed(1);
@@ -12,13 +11,35 @@ const byDate = l => [...l].sort((a, b) => a.start.localeCompare(b.start));
 const sinceD = n => addDays(todayStr(), -n);
 function mk(id, conf) { const el = document.getElementById(id); if (!el) return; S.charts.push(new Chart(el, conf)); }
 const xOpt = { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } };
-const lineConf = (labels, sets, y = {}, tip) => ({ type: 'line', data: { labels, datasets: sets }, options: { interaction: { mode: 'index', intersect: false }, spanGaps: true, scales: { x: xOpt, y: { grid: { color: GRID }, ...y } }, plugins: { tooltip: tip ? { callbacks: tip } : {} } } });
-const pts = (data, color) => ({ data, showLine: false, borderColor: color, backgroundColor: color + '99', pointRadius: 4, pointHoverRadius: 7, pointBorderColor: '#191c21', pointBorderWidth: 2 });
+const lineConf = (labels, sets, y = {}, tip) => ({ type: 'line', data: { labels, datasets: sets }, options: { interaction: { mode: 'index', intersect: false }, spanGaps: true, scales: { x: xOpt, y: { grid: { color: GRID() }, ...y } }, plugins: { tooltip: tip ? { callbacks: tip } : {} } } });
+const pts = (data, color) => ({ data, showLine: false, borderColor: color, backgroundColor: color + '99', pointRadius: 4, pointHoverRadius: 7, pointBorderColor: SURF(), pointBorderWidth: 2 });
 const roll = (data, color, n = 4) => ({ data: data.map((_, i) => mean2(data.slice(Math.max(0, i - n + 1), i + 1))), borderColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 0, tension: 0.3 });
 const pnote = s => `<p class="small muted" style="margin:8px 0 0;line-height:1.6">${s}</p>`;
 const emptyC = s => `<div class="empty">${s}</div>`;
 const card = (title, body, sub = '') => `<div class="card"><h2>${title}${sub ? ` <small>${sub}</small>` : ''}</h2>${body}</div>`;
 const chartBox = (id, cls = '') => `<div class="chart ${cls}"><canvas id="${id}"></canvas></div>`;
+/* 山坡圖：一列一項，大數字＋變化＋面積圖 */
+const hillAvg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+function hillRow(id, name, unit, d, fmt = v => Math.round(v), better = 0) {
+  if (d.length < 2) return '';
+  const n = Math.min(4, Math.ceil(d.length / 2)), now = hillAvg(d.slice(-n)), was = hillAvg(d.slice(0, n)), df = now - was;
+  const cls = !better || Math.abs(df) < Math.abs(was) * 0.01 ? '' : (df * better > 0 ? 'good' : 'bad');
+  const ds = Math.abs(df) < 1e-9 ? '持平' : `${df > 0 ? '▲' : '▼'} ${fmt(Math.abs(df))}`;
+  return `<div class="hill"><div class="hill-h"><span class="hill-n">${name}</span><b>${fmt(now)}</b><span class="muted">${unit}</span><span class="hill-d ${cls}">${ds}<span class="muted">（比期初）</span></span></div>${chartBox(id, 'hillc')}</div>`;
+}
+function hillChart(id, labels, raw, col, { reverse = false, fmt = v => Math.round(v), tip } = {}) {
+  if (raw.length < 2) return;
+  const sm = raw.map((_, i) => mean2(raw.slice(Math.max(0, i - 3), i + 1)));
+  const lo0 = Math.min(...sm), hi0 = Math.max(...sm), pad = (hi0 - lo0 || Math.abs(hi0) * 0.05 || 1) * 0.3;
+  const raw0 = (hi0 - lo0 + 2 * pad) / 3, mag = 10 ** Math.floor(Math.log10(raw0)), step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(x => x >= raw0);
+  const lo = Math.floor((lo0 - pad) / step) * step, hi = Math.ceil((hi0 + pad) / step) * step;
+  mk(id, { type: 'line', data: { labels, datasets: [{ data: sm, borderColor: col, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: col, tension: 0.35, fill: { target: { value: reverse ? hi : lo } },
+    backgroundColor: c => { const a = c.chart.chartArea; if (!a) return col + '33'; const g = c.chart.ctx.createLinearGradient(0, a.top, 0, a.bottom); g.addColorStop(0, col + (isLight() ? '55' : '66')); g.addColorStop(1, col + '05'); return g; } }] },
+    options: { interaction: { mode: 'index', intersect: false }, layout: { padding: { top: 4 } },
+      scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 4, maxRotation: 0 } }, y: { position: 'right', reverse, min: lo, max: hi, grid: { color: GRID() }, border: { display: false }, ticks: { stepSize: step, callback: v => fmt(v) } } },
+      plugins: { tooltip: { callbacks: { label: i => tip ? tip(i.dataIndex) : ` 這次 ${fmt(raw[i.dataIndex])} · 近 4 次平均 ${fmt(sm[i.dataIndex])}` } } } } });
+}
+
 const chips = (key, opts, cur) => `<div class="filters sub">${opts.map(([v, n]) => `<button data-pro-${key}="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${n}</button>`).join('')}</div>`;
 const spanChips = () => chips('span', [[90, '近 90 天'], [180, '近 180 天'], [9999, '全部']], PRO.span);
 const inSpan = l => l.filter(a => a.date >= sinceD(PRO.span));
@@ -138,7 +159,7 @@ function renderBike() {
     { label: '所選期間', data: cur.map(b => b?.w ?? null), borderColor: '#e76624', backgroundColor: '#e76624', pointRadius: 3, borderWidth: 2.5, tension: 0.3 },
     { label: '近 28 天', data: b28.map(b => b?.w ?? null), borderColor: '#f2a600', pointRadius: 2, borderWidth: 2, tension: 0.3 },
     { label: '全部紀錄', data: ever.map(b => b?.w ?? null), borderColor: '#9c9c9c', borderDash: [5, 4], pointRadius: 0, borderWidth: 1.5, tension: 0.3 },
-  ] }, options: { interaction: { mode: 'index', intersect: false }, spanGaps: true, scales: { x: { grid: { display: false } }, y: { grid: { color: GRID }, title: { display: true, text: '瓦' } } },
+  ] }, options: { interaction: { mode: 'index', intersect: false }, spanGaps: true, scales: { x: { grid: { display: false } }, y: { grid: { color: GRID() }, title: { display: true, text: '瓦' } } },
     plugins: { tooltip: { callbacks: { label: i => { const b = [cur, b28, ever][i.datasetIndex][i.dataIndex]; return b ? ` ${i.dataset.label}：${b.w} W（${(b.w / w).toFixed(2)} W/kg）· ${md(b.a.date)}` : ''; } } } } } });
   const efL = L.filter(efOf);
   if (efL.length >= 3) { const d = efL.map(efOf); mk('pEf', lineConf(efL.map(a => md(a.date)), [pts(d, '#e76624'), roll(d, '#e76624')], {}, { label: i => i.datasetIndex ? ` 近 4 次 ${i.raw?.toFixed(2)}` : ` ${efL[i.dataIndex].name}：${i.raw}` })); }
@@ -148,12 +169,12 @@ function renderBike() {
   }
   const dl = withAn.filter(a => AN(a).dec != null);
   if (dl.length) mk('pDec', { type: 'bar', data: { labels: dl.map(a => md(a.date)), datasets: [{ data: dl.map(a => AN(a).dec), backgroundColor: dl.map(a => AN(a).dec > 10 ? '#eb6263' : AN(a).dec > 5 ? '#d28e05' : '#00a888'), borderRadius: 3, maxBarThickness: 18 }] },
-    options: { scales: { x: xOpt, y: { grid: { color: GRID }, ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${dl[i.dataIndex].name} ${dur(dl[i.dataIndex].moving)}：${i.raw}%` } } } } });
+    options: { scales: { x: xOpt, y: { grid: { color: GRID() }, ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${dl[i.dataIndex].name} ${dur(dl[i.dataIndex].moving)}：${i.raw}%` } } } } });
   if (zt) mk('pZone', { type: 'bar', data: { labels: ['Z1 恢復', 'Z2 耐力', 'Z3 節奏', 'Z4 閾值', 'Z5 VO2', 'Z6 無氧', 'Z7 衝刺'], datasets: [{ data: z.map(s => +(s / 3600).toFixed(1)), backgroundColor: ['#9dc8f7', '#6aabf1', '#00a888', '#f2a600', '#e76624', '#eb6263', '#b3478f'], borderRadius: 4, maxBarThickness: 22 }] },
-    options: { indexAxis: 'y', scales: { x: { grid: { color: GRID }, title: { display: true, text: '小時' } }, y: { grid: { display: false } } }, plugins: { tooltip: { callbacks: { label: i => ` ${i.raw} 時（${Math.round(z[i.dataIndex] / zt * 100)}%）` } } } } });
+    options: { indexAxis: 'y', scales: { x: { grid: { color: GRID() }, title: { display: true, text: '小時' } }, y: { grid: { display: false } } }, plugins: { tooltip: { callbacks: { label: i => ` ${i.raw} 時（${Math.round(z[i.dataIndex] / zt * 100)}%）` } } } } });
   const t = todayStr(), nW = Math.min(26, Math.ceil(PRO.span / 7)), ws = [...Array(nW)].map((_, i) => addDays(weekStart(t), -(nW - 1 - i) * 7));
   const kjW = ws.map(s => f.filter(a => a.date >= s && a.date < addDays(s, 7)).reduce((x, a) => x + (kjOf(a) || 0), 0));
-  mk('pKj', { type: 'bar', data: { labels: ws.map(md), datasets: [{ data: kjW, backgroundColor: '#e76624', borderRadius: 3, maxBarThickness: 16 }] }, options: { scales: { x: xOpt, y: { grid: { color: GRID } } }, plugins: { tooltip: { callbacks: { label: i => ` ${i.raw.toLocaleString()} kJ（${(i.raw / w).toFixed(0)} kJ/kg）` } } } } });
+  mk('pKj', { type: 'bar', data: { labels: ws.map(md), datasets: [{ data: kjW, backgroundColor: '#e76624', borderRadius: 3, maxBarThickness: 16 }] }, options: { scales: { x: xOpt, y: { grid: { color: GRID() } } }, plugins: { tooltip: { callbacks: { label: i => ` ${i.raw.toLocaleString()} kJ（${(i.raw / w).toFixed(0)} kJ/kg）` } } } } });
 }
 
 /* ---------- 跑步 ---------- */
@@ -169,7 +190,7 @@ function renderRun() {
   const html = `${spanChips()}
     ${card('歷史最佳成績', `<table><tr><th>距離</th><th>全部紀錄</th><th>所選期間</th></tr>${RB.map((x, i) => `<tr><td>${x[3]}</td><td>${ever[i].b ? `<b>${tStr(ever[i].b.t)}</b><br><span class="muted">${md(ever[i].b.a.date)} · ${mmss(ever[i].b.t / x[1] * 1000)}/km</span>` : '–'}</td><td>${cur[i].b ? `${tStr(cur[i].b.t)}<br><span class="muted">${md(cur[i].b.a.date)}</span>` : '–'}</td></tr>`).join('')}</table>
       ${pnote('取每次跑步中最快的一段（Garmin 的最快分段＋FIT 檔計算），不一定是比賽成績。')}`)}
-    ${card('跑步動態', dyn.length >= 2 ? `<div class="mini4">${[['步頻', 'spm', a => a.cad || null, '#00a888'], ['步幅', 'cm', a => a.stride, '#338ced'], ['觸地時間', 'ms', a => a.gct, '#e76624'], ['垂直振幅', 'cm', a => a.vo, '#d28e05']].map(([n, u], i) => `<div><div class="k">${n} <span class="muted">${u}</span></div>${chartBox('pDyn' + i, 'mini')}</div>`).join('')}</div>${pnote('觸地時間、垂直振幅需要有跑步動態的手錶或心率帶才有。觸地時間短、垂直振幅小通常代表跑姿較有效率，但會隨配速改變，請比較相近配速的跑步。')}` : emptyC('還沒有跑步動態資料。'))}
+    ${card('跑步動態', dyn.length >= 2 ? `${[['步頻', 'spm', a => a.cad || null, '#00a888', 1, 0], ['步幅', 'cm', a => a.stride, '#338ced', 1, 0], ['觸地時間', 'ms', a => a.gct, '#e76624', -1, 0], ['垂直振幅', 'cm', a => a.vo, '#d28e05', -1, 1]].map(([n, u, f, , b, dp], i) => hillRow('pDyn' + i, n, u, dyn.filter(f).map(f), v => (+v).toFixed(dp), b)).join('')}${pnote('觸地時間、垂直振幅需要有跑步動態的手錶或心率帶才有。觸地時間短、垂直振幅小通常代表跑姿較有效率，但會隨配速改變，請比較相近配速的跑步。')}` : emptyC('還沒有跑步動態資料。'))}
     ${card('同心率下的配速', bins.length ? `${legend(bins.map((b, i) => [`心率 ${b}–${b + 4}`, ['#00a888', '#338ced'][i], 1]))}${chartBox('pRbin')}${pnote('只取心率落在這個區間的時間（至少 3 分鐘）。線往下＝同樣心率跑得更快。')}` : emptyC('需要更多有心率的跑步，才看得出趨勢。'))}
     ${card('心率解耦', L.some(a => AN(a)?.dec != null) ? `${chartBox('pRdec', 'short')}${pnote('30 分鐘以上的跑步，比較前後半段的速度／心率。5% 以內＝有氧耐力穩定。比賽或後段加速的跑步會出現負值。')}` : emptyC('需要 30 分鐘以上、有心率的跑步。'))}
     ${card('長跑前後段', longs.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>最後 5K</th></tr>${longs.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${km(a.distance)} km</span></td><td>${mmss(1000 / n.h1.v)}<br><span class="muted">♥ ${n.h1.hr}</span></td><td>${mmss(1000 / n.h2.v)}<br><span class="muted">♥ ${n.h2.hr}</span></td><td>${n.last5k ? `${mmss(1000 / n.last5k.v)}<br><span class="muted">♥ ${n.last5k.hr}</span>` : '–'}</td></tr>`; }).join('')}</table>${pnote('配速是每公里。後半比前半慢又心率高，代表耐力還不夠；配速穩定、心率只微升最理想。最後 5K 只在 12 公里以上的跑步顯示。')}` : emptyC('這段期間沒有長跑（16 公里或 80 分鐘以上）。'))}
@@ -177,17 +198,14 @@ function renderRun() {
       ${pnote(`網站依規則自動分類：有分組休息＝間歇；16 公里或 80 分鐘以上＝長跑；心率（儲備心率區間）Z4 以上累積 15 分鐘＝閾值；Z3 累積 20 分鐘＝節奏；其他＝輕鬆跑。跑步閾值心率 ${lthr}（${byDate(S.acts.filter(a => a.sport === 'run' && AN(a)?.lthr)).length ? 'Garmin 手錶設定' : '能力基準'}）。`)}
       ${['interval', 'threshold', 'tempo'].filter(k => kinds[k]).map(k => `<h2 style="font-size:14px;margin:14px 0 4px">${RK[k]}</h2>${kinds[k].slice(-4).reverse().map(a => { const s = sessionKey(a); return `<div class="item tap" data-act="${esc(a.id)}">${dot('run')}<div class="main"><div class="t">${esc(planTitleOf(a) || a.name)}${br.has(a.id) ? ' <span class="chip">轉換跑</span>' : ''}</div><div class="s">${md(a.date)} · ${s.n ? `${s.n} 段 · 主課 ` : ''}${s.main ? mmss(s.main) + '/km' : '–'} · 心率 ${s.hr || '–'}</div></div></div>`; }).join('')}`).join('')}` : emptyC('這段期間沒有跑步。'))}`;
   $('#proBody').innerHTML = html;
-  [['cad', a => a.cad || null, '#00a888'], ['stride', a => a.stride, '#338ced'], ['gct', a => a.gct, '#e76624'], ['vo', a => a.vo, '#d28e05']].forEach(([, f, col], i) => {
-    const l = dyn.filter(f); if (l.length < 2) return; const d = l.map(f);
-    mk('pDyn' + i, { type: 'line', data: { labels: l.map(a => md(a.date)), datasets: [pts(d, col), roll(d, col)] }, options: { interaction: { mode: 'index', intersect: false }, elements: { point: { radius: 2 } }, scales: { x: { display: false }, y: { grid: { color: GRID }, ticks: { maxTicksLimit: 3 } } }, plugins: { tooltip: { callbacks: { label: i => i.datasetIndex ? '' : ` ${md(l[i.dataIndex].date)}：${i.raw} · ${mmss(paceOf(l[i.dataIndex]) || 0)}/km` } } } } });
-  });
+  [['步頻', 'spm', a => a.cad || null, '#00a888', 1, 0], ['步幅', 'cm', a => a.stride, '#338ced', 1, 0], ['觸地時間', 'ms', a => a.gct, '#e76624', -1, 0], ['垂直振幅', 'cm', a => a.vo, '#d28e05', -1, 1]].forEach(([, , f, col, , dp], i) => { const l = dyn.filter(f); hillChart('pDyn' + i, l.map(a => md(a.date)), l.map(f), col, { fmt: v => (+v).toFixed(dp), tip: k => ` ${md(l[k].date)}：${(+f(l[k])).toFixed(dp)} · ${mmss(paceOf(l[k]) || 0)}/km` }); });
   if (bins.length) {
     const lb = L.filter(a => bins.some(b => AN(a)?.hrBins?.[b]));
     mk('pRbin', lineConf(lb.map(a => md(a.date)), bins.map((b, i) => ({ ...pts(lb.map(a => AN(a).hrBins?.[b] ? Math.round(1000 / AN(a).hrBins[b]) : null), ['#00a888', '#338ced'][i]), showLine: true, borderWidth: 1.5, spanGaps: true })), { reverse: true, ticks: { callback: v => mmss(v) } }, { label: i => ` ${lb[i.dataIndex].name}：${mmss(i.raw)}/km` }));
   }
   const dl = L.filter(a => AN(a)?.dec != null);
   if (dl.length) mk('pRdec', { type: 'bar', data: { labels: dl.map(a => md(a.date)), datasets: [{ data: dl.map(a => AN(a).dec), backgroundColor: dl.map(a => AN(a).dec > 10 ? '#eb6263' : AN(a).dec > 5 ? '#d28e05' : '#00a888'), borderRadius: 3, maxBarThickness: 18 }] },
-    options: { scales: { x: xOpt, y: { grid: { color: GRID }, ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${dl[i.dataIndex].name}（${RK[runKind(dl[i.dataIndex])]}）：${i.raw}%` } } } } });
+    options: { scales: { x: xOpt, y: { grid: { color: GRID() }, ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${dl[i.dataIndex].name}（${RK[runKind(dl[i.dataIndex])]}）：${i.raw}%` } } } } });
 }
 
 /* ---------- 游泳 ---------- */
@@ -202,21 +220,18 @@ function renderSwim() {
   const hv = L.filter(a => AN(a)?.h1 && AN(a)?.h2).reverse();
   const fs = (k) => { let b = null; for (const a of f) { const v = a.fs?.[k]; if (v && (!b || v < b.t)) b = { t: v, a }; } return b; };
   const html = `${chips('swim', [['all', `全部 ${all.length}`], ['pool', `泳池 ${all.filter(a => !isOw(a)).length}`], ['ow', `開放水域 ${all.filter(isOw).length}`]], PRO.swimF)}${spanChips()}
-    ${card('游泳效率', tr.length >= 2 ? `<div class="mini4">${[['SWOLF', '越低越好'], ['划頻', '次/分'], ['每划距離', '公尺'], ['配速', '/100m']].map(([n, u], i) => `<div><div class="k">${n} <span class="muted">${u}</span></div>${chartBox('pSw' + i, 'mini')}</div>`).join('')}</div>
+    ${card('游泳效率', tr.length >= 2 ? `${[['SWOLF', '越低越好', sw, '#338ced', -1, 0], ['划頻', '次/分', rate, '#6aabf1', 0, 0], ['每划距離', '公尺', dps, '#00a888', 1, 2], ['配速', '/100m', pc, '#9dc8f7', -1, 'p']].map(([n, u, fn, , b, dp], i) => hillRow('pSw' + i, n, u, tr.filter(fn).map(a => +fn(a)), dp === 'p' ? v => mmss(v) : v => (+v).toFixed(dp), b)).join('')}
       ${pnote('SWOLF＝每趟秒數＋划手次數。數字來自手錶記錄的每一趟（FIT 檔），沒有分析過的用 Garmin 摘要。開放水域沒有 SWOLF。')}` : emptyC('需要至少 2 次游泳紀錄。'))}
     ${card('划頻與配速', lapPts.length >= 4 ? `${legend([['近 30 天每組', '#338ced', 'pt'], ['更早', '#6b7280', 'pt']])}${chartBox('pSr')}${pnote('每個點是一組（50m 以上）。往右＝划得快，往下＝游得快。如果划頻變快配速卻沒變快，可能是划水不夠完整。')}` : emptyC('需要有分組的游泳紀錄。'))}
     ${card('前後段效率', hv.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>變化</th></tr>${hv.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${a.distance}m</span></td><td>${mmss(n.h1.pace)}${n.h1.swolf ? `<br><span class="muted">SWOLF ${n.h1.swolf}</span>` : ''}</td><td>${mmss(n.h2.pace)}${n.h2.swolf ? `<br><span class="muted">SWOLF ${n.h2.swolf}</span>` : ''}</td><td class="${n.h2.pace - n.h1.pace > 5 ? 'bad' : n.h2.pace - n.h1.pace > 2 ? 'warn' : 'good'}">${n.h2.pace >= n.h1.pace ? '+' : ''}${Math.round(n.h2.pace - n.h1.pace)} 秒</td></tr>`; }).join('')}</table>${pnote('把自由式的每一趟分成前後兩半比較（每 100m 配速）。226 要游 3.8K，後半掉速越少越好。')}` : emptyC('需要 400m 以上、有逐趟紀錄的游泳。'))}
     ${card('最快分段', `<table><tr><th>距離</th><th>最快</th><th>日期</th></tr>${['100', '400', '1000'].map(k => { const b = fs(k); return `<tr><td>${k}m</td><td>${b ? tStr(b.t) : '–'}</td><td>${b ? md(b.a.date) : '–'}</td></tr>`; }).join('')}</table>${pnote('Garmin 記錄的單次游泳中最快的一段。')}`)}
     ${card('各次游泳', L.length ? L.slice(-10).reverse().map(a => { const n = AN(a); return `<div class="item tap" data-act="${esc(a.id)}">${dot('swim')}<div class="main"><div class="t">${esc(planTitleOf(a) || a.name)} <span class="chip">${isOw(a) ? '開放水域' : '泳池'}</span></div><div class="s">${md(a.date)} · ${a.distance}m · ${fmtP(pc(a))}/100m${sw(a) ? ` · SWOLF ${sw(a)}` : ''}${rate(a) ? ` · 划頻 ${Math.round(rate(a))}` : ''}${n?.laps?.length ? ` · ${n.laps.length} 組` : ''}</div></div></div>`; }).join('') + pnote('點進去看每一組的配速、心率和划數，以及和同樣課表的比較。') : emptyC('這段期間沒有游泳。'))}`;
   $('#proBody').innerHTML = html;
-  [[sw, '#338ced'], [rate, '#6aabf1'], [dps, '#00a888'], [pc, '#9dc8f7']].forEach(([fn, col], i) => {
-    const l = tr.filter(fn); if (l.length < 2) return; const d = l.map(a => +(+fn(a)).toFixed(2));
-    mk('pSw' + i, { type: 'line', data: { labels: l.map(a => md(a.date)), datasets: [pts(d, col), roll(d, col)] }, options: { interaction: { mode: 'index', intersect: false }, elements: { point: { radius: 2 } }, scales: { x: { display: false }, y: { reverse: i === 3 || i === 0, grid: { color: GRID }, ticks: { maxTicksLimit: 3, callback: v => i === 3 ? mmss(v) : v } } }, plugins: { tooltip: { callbacks: { label: x => x.datasetIndex ? '' : ` ${md(l[x.dataIndex].date)}：${i === 3 ? mmss(x.raw) : x.raw}` } } } } });
-  });
+  [['SWOLF', '越低越好', sw, '#338ced', -1, 0], ['划頻', '次/分', rate, '#6aabf1', 0, 0], ['每划距離', '公尺', dps, '#00a888', 1, 2], ['配速', '/100m', pc, '#9dc8f7', -1, 'p']].forEach(([, , fn, col, b, dp], i) => { const l = tr.filter(fn); hillChart('pSw' + i, l.map(a => md(a.date)), l.map(a => +(+fn(a)).toFixed(2)), col, { reverse: i === 0 || i === 3, fmt: dp === 'p' ? v => mmss(v) : v => (+v).toFixed(dp), tip: k => ` ${md(l[k].date)}：${dp === 'p' ? mmss(fn(l[k])) : (+fn(l[k])).toFixed(dp)}` }); });
   if (lapPts.length >= 4) mk('pSr', { type: 'scatter', data: { datasets: [
-    { data: lapPts.filter(p => !p.recent), backgroundColor: '#6b728099', borderColor: '#191c21', borderWidth: 1, pointRadius: 5 },
-    { data: lapPts.filter(p => p.recent), backgroundColor: '#338cedcc', borderColor: '#191c21', borderWidth: 1, pointRadius: 6 }] },
-    options: { scales: { x: { grid: { color: GRID }, title: { display: true, text: '划頻（次/分）' } }, y: { reverse: true, grid: { color: GRID }, title: { display: true, text: '配速 /100m' }, ticks: { callback: v => mmss(v) } } }, plugins: { tooltip: { callbacks: { label: i => ` ${md(i.raw.a.date)}：划頻 ${i.raw.x}、${mmss(i.raw.y)}/100m` } } } } });
+    { data: lapPts.filter(p => !p.recent), backgroundColor: '#6b728099', borderColor: SURF(), borderWidth: 1, pointRadius: 5 },
+    { data: lapPts.filter(p => p.recent), backgroundColor: '#338cedcc', borderColor: SURF(), borderWidth: 1, pointRadius: 6 }] },
+    options: { scales: { x: { grid: { color: GRID() }, title: { display: true, text: '划頻（次/分）' } }, y: { reverse: true, grid: { color: GRID() }, title: { display: true, text: '配速 /100m' }, ticks: { callback: v => mmss(v) } } }, plugins: { tooltip: { callbacks: { label: i => ` ${md(i.raw.a.date)}：划頻 ${i.raw.x}、${mmss(i.raw.y)}/100m` } } } } });
 }
 
 /* ---------- 騎跑轉換 ---------- */
@@ -342,8 +357,8 @@ function renderRecovery() {
       ${legend([['每天（訓練壓力 → 隔天 HRV）', '#338ced', 'pt']])}${chartBox('rSc')}
       ${pnote(`用近 180 天的數據，看每天的訓練壓力和「隔天早上」的恢復數據。相關係數：HRV ${LR.r.hrv?.toFixed(2) ?? '–'}、安靜心率 ${LR.r.rhr?.toFixed(2) ?? '–'}、睡眠分數 ${LR.r.score?.toFixed(2) ?? '–'}（−1～1，越接近 0 關聯越弱）。這是統計上的關聯，不代表因果，也不是醫療判斷。`)}` : emptyC('需要至少 20 天同時有訓練和恢復的數據。'))}`;
   const pp = LR.pairs.filter(p => p.hrv != null);
-  if (pp.length >= 20) mk('rSc', { type: 'scatter', data: { datasets: [{ data: pp.map(p => ({ x: Math.round(p.load), y: p.hrv, d: p.d })), backgroundColor: '#338ced99', borderColor: '#191c21', borderWidth: 1, pointRadius: 4 }] },
-    options: { scales: { x: { grid: { color: GRID }, title: { display: true, text: '當天訓練壓力（估算）' } }, y: { grid: { color: GRID }, title: { display: true, text: '隔天 HRV（ms）' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${md(i.raw.d)}：壓力 ${i.raw.x} → 隔天 HRV ${i.raw.y}` } } } } });
+  if (pp.length >= 20) mk('rSc', { type: 'scatter', data: { datasets: [{ data: pp.map(p => ({ x: Math.round(p.load), y: p.hrv, d: p.d })), backgroundColor: '#338ced99', borderColor: SURF(), borderWidth: 1, pointRadius: 4 }] },
+    options: { scales: { x: { grid: { color: GRID() }, title: { display: true, text: '當天訓練壓力（估算）' } }, y: { grid: { color: GRID() }, title: { display: true, text: '隔天 HRV（ms）' } } }, plugins: { tooltip: { callbacks: { label: i => ` ${md(i.raw.d)}：壓力 ${i.raw.x} → 隔天 HRV ${i.raw.y}` } } } } });
 }
 
 /* ---------- 週報／月報 ---------- */
@@ -503,7 +518,7 @@ function drawProj() {
     { data: line(d => P.keep[d - 1]), borderColor: '#e76624', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] },
     { data: line(d => P.base + 3 * d / 7), borderColor: '#00a888', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] },
     { data: line(d => P.base + 5 * d / 7), borderColor: '#338ced', borderWidth: 2, pointRadius: 0, borderDash: [5, 4] }] },
-    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID }, title: { display: true, text: 'CTL' } } },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() }, title: { display: true, text: 'CTL' } } },
       plugins: { tooltip: { filter: i => i.raw != null, callbacks: { label: i => ` ${['過去', '照近 4 週的量', '每週 +3', '每週 +5'][i.datasetIndex]}：${i.raw}` } } } } });
 }
 

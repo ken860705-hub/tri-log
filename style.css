@@ -255,7 +255,7 @@ body { letter-spacing: .01em; }
 
 /* 篩選與按鈕 */
 .filters button { padding: 7px 14px; border: 1px solid var(--line); }
-.filters button.on { background: var(--text-primary); color: #111; border-color: var(--text-primary); font-weight: 600; }
+.filters button.on { background: var(--text-primary); color: var(--bg); border-color: var(--text-primary); font-weight: 600; }
 .btn { border-radius: 12px; padding: 11px 16px; box-shadow: 0 6px 16px -8px rgba(231,102,36,.7); }
 .btn.ghost, .btn.danger { box-shadow: none; border: 1px solid var(--line); }
 
@@ -283,7 +283,7 @@ body { letter-spacing: .01em; }
 .kg-h { font-weight: 700; font-size: 15px; margin-bottom: 12px; }
 .kg-tabs { display: flex; background: var(--surface-2); border-radius: 11px; padding: 3px; gap: 3px; margin-bottom: 14px; }
 .kg-tab { flex: 1; border: 0; background: none; color: var(--text-secondary); font-size: 13px; padding: 7px 0; border-radius: 9px; }
-.kg-tab.on { background: var(--text-primary); color: #111; font-weight: 700; }
+.kg-tab.on { background: var(--text-primary); color: var(--bg); font-weight: 700; }
 .kg-steps { list-style: none; margin: 0; padding: 0; counter-reset: kg; }
 .kg-steps li { counter-increment: kg; position: relative; padding: 0 0 14px 38px; }
 .kg-steps li::before { content: counter(kg); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; border-radius: 50%; background: rgba(231,102,36,.16); color: #f6a272; font-family: var(--num); font-weight: 700; font-size: 15px; display: grid; place-items: center; }
@@ -319,7 +319,7 @@ body { letter-spacing: .01em; }
 .wx-cities { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
 .wx-cities .btn { width: 100%; }
 .chip-btn { border: 1px solid var(--line); background: var(--surface-2); color: var(--text-primary); border-radius: 999px; padding: 8px 14px; font-size: 14px; }
-.chip-btn.on { background: var(--text-primary); color: #111; font-weight: 700; }
+.chip-btn.on { background: var(--text-primary); color: var(--bg); font-weight: 700; }
 
 /* ===== 專項分析 ===== */
 .pro-nav { display: flex; gap: 4px; overflow-x: auto; margin: 0 -2px 12px; padding: 4px; background: var(--surface-1); border: 1px solid var(--line); border-radius: 14px; scrollbar-width: none; }
@@ -534,3 +534,13 @@ html.light .wx-warn span { color: #7a5200; }
 html.light .chip.done { color: #0a8a1c; } html.light .chip.out { color: #0a8a1c; }
 html.light .rpe button.on, html.light .seg3 button.on, html.light .seg2 button.on { color: #fff; }
 html.light .tpl.on { color: #fff; }
+/* 山坡圖（跑步動態、游泳效率） */
+.hill { padding: 10px 0 6px; border-bottom: 1px solid var(--line); }
+.hill:last-of-type { border-bottom: 0; }
+.hill-h { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.hill-n { font-size: 14px; font-weight: 600; margin-right: 2px; }
+.hill-h b { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.5px; }
+.hill-d { margin-left: auto; font-size: 13px; font-weight: 600; }
+.hill-d.good { color: var(--good, #00a888); } .hill-d.bad { color: var(--bad, #e76624); }
+.chart.hillc { height: 140px; margin-top: 4px; }
+html.light .bottom button.active { color: var(--accent); font-weight: 700; }

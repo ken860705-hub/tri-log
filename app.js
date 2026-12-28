@@ -902,6 +902,7 @@ Chart.defaults.plugins.tooltip.backgroundColor = '#22262d';
 Chart.defaults.plugins.tooltip.borderColor = '#2e333b';
 Chart.defaults.plugins.tooltip.borderWidth = 1;
 Chart.defaults.plugins.tooltip.padding = 10;
+chartTheme();
 Chart.defaults.maintainAspectRatio = false;
 
 function legend(items) { return `<div class="legend">${items.map(([n, c, line]) => `<span><i class="${line === 1 ? 'line' : line || ''}" style="background:${c}"></i>${n}</span>`).join('')}</div>`; }
@@ -992,7 +993,7 @@ function renderStats() {
       <div class="card"><h2>睡眠時間 <small>小時</small></h2>${legend([['7 小時以上', '#6a4ce2'], ['6–7 小時', '#d28e05'], ['不到 6 小時', '#eb6263'], ['平均', '#b6a4f5', 1], ['建議 7 小時', '#9c9c9c', 1]])}<div class="chart"><canvas id="cSleep"></canvas></div>${sleepSummary()}</div>
     </div>` : ''}`;
 
-  const gap = '#191c21';
+  const gap = SURF();
   // 每週時數（堆疊）
   S.charts.push(new Chart($('#cWeek'), {
     type: 'bar',
@@ -1004,7 +1005,7 @@ function renderStats() {
       })),
     },
     options: {
-      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, title: { display: true, text: '小時' }, grid: { color: '#262a31' } } },
+      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, title: { display: true, text: '小時' }, grid: { color: GRID() } } },
       interaction: { mode: 'index', intersect: false },
       plugins: { tooltip: { callbacks: { title: i => `${i[0].label} 那週`, label: i => ` ${i.dataset.label}：${i.raw} 時`, footer: i => `合計 ${i.reduce((x, y) => x + y.raw, 0).toFixed(1)} 時` } } },
     },
@@ -1015,7 +1016,7 @@ function renderStats() {
   const lineOpt = (extra = {}) => ({
     interaction: { mode: 'index', intersect: false },
     elements: { point: { radius: 0, hoverRadius: 5 }, line: { borderWidth: 2, tension: 0.25 } },
-    scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' } } },
+    scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() } } },
     ...extra,
   });
   S.charts.push(new Chart($('#cFit'), {
@@ -1029,7 +1030,7 @@ function renderStats() {
   S.charts.push(new Chart($('#cTsb'), {
     type: 'bar',
     data: { labels: fit.map(f => md(f.d)), datasets: [{ label: '狀態 TSB', data: fit.map(f => +(f.ctl - f.atl).toFixed(1)), backgroundColor: fit.map(f => f.ctl - f.atl >= 0 ? '#338ced' : '#eb6263'), borderRadius: 2, categoryPercentage: 1, barPercentage: 0.8 }] },
-    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' } } } },
+    options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() } } } },
   }));
 
   // 單項趨勢
@@ -1044,7 +1045,7 @@ function renderStats() {
       ] },
       options: {
         interaction: { mode: 'index', intersect: false },
-        scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { reverse: !!reverse, grid: { color: '#262a31' }, ticks: { callback: v => fmt(v) } } },
+        scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { reverse: !!reverse, grid: { color: GRID() }, ticks: { callback: v => fmt(v) } } },
         plugins: { tooltip: { filter: i => i.datasetIndex < 2, callbacks: { title: i => list[i[0].dataIndex].name, label: i => i.datasetIndex ? ` 近 4 次平均 ${fmt(i.raw)}` : ` ${md(list[i.dataIndex].date)} · ${fmt(i.raw)}` } } },
       },
     }));
@@ -1064,7 +1065,7 @@ function renderStats() {
         { data: wl.map(w => w.hrvLow ?? null), borderColor: 'transparent', pointRadius: 0, pointHoverRadius: 0, spanGaps: true, fill: false },
         { data: wl.map(w => w.hrvHigh ?? null), borderColor: 'transparent', backgroundColor: 'rgba(10,172,35,.13)', pointRadius: 0, pointHoverRadius: 0, spanGaps: true, fill: '-1' },
       ] },
-      options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' }, title: { display: true, text: 'ms' } } },
+      options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() }, title: { display: true, text: 'ms' } } },
         plugins: { tooltip: { filter: i => i.datasetIndex < 2, callbacks: { label: i => i.datasetIndex ? ` 7 天平均 ${i.raw} ms` : ` 當晚 ${i.raw} ms${wl[i.dataIndex].hrvLow ? `（平衡範圍 ${wl[i.dataIndex].hrvLow}–${wl[i.dataIndex].hrvHigh}）` : ''}` } } } },
     }));
     S.charts.push(new Chart($('#cSleep'), {
@@ -1072,7 +1073,7 @@ function renderStats() {
       data: { labels: wl.map(w => md(w.date)), datasets: [{ type: 'bar', data: wl.map(w => w.sleepS != null ? +(w.sleepS / 3600).toFixed(2) : null), backgroundColor: wl.map(w => w.sleepS == null ? '#6a4ce2' : w.sleepS < 6 * 3600 ? '#eb6263' : w.sleepS < 7 * 3600 ? '#d28e05' : '#6a4ce2'), borderRadius: 3, borderSkipped: 'start', maxBarThickness: 14 },
         { type: 'line', data: wl.map(() => 7), borderColor: '#9c9c9c', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 },
         { type: 'line', data: (() => { const v = wl.filter(w => w.sleepS != null); const m = v.length ? +(v.reduce((a, w) => a + w.sleepS, 0) / v.length / 3600).toFixed(2) : null; return wl.map(() => m); })(), borderColor: '#b6a4f5', borderWidth: 2, pointRadius: 0, pointHoverRadius: 0 }] },
-      options: { scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: '#262a31' }, suggestedMin: 0 } },
+      options: { scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() }, suggestedMin: 0 } },
         plugins: { tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: i => ` 睡了 ${hm(wl[i.dataIndex].sleepS)}${wl[i.dataIndex].sleepScore != null ? `（分數 ${wl[i.dataIndex].sleepScore}）` : ''}` } } } },
     }));
   }
@@ -1090,7 +1091,7 @@ function renderStats() {
     data: { labels: ['Z1 恢復', 'Z2 有氧', 'Z3 節奏', 'Z4 閾值', 'Z5 最大'], datasets: [{ data: z.map(s => +(s / 3600).toFixed(1)), backgroundColor: ZONE_HEX, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 26 }] },
     options: {
       indexAxis: 'y',
-      scales: { x: { title: { display: true, text: '小時' }, grid: { color: '#262a31' } }, y: { grid: { display: false } } },
+      scales: { x: { title: { display: true, text: '小時' }, grid: { color: GRID() } }, y: { grid: { display: false } } },
       plugins: { tooltip: { callbacks: { label: i => ` ${i.raw} 時（${Math.round(z[i.dataIndex] / zt * 100)}%）` } } },
     },
   }));

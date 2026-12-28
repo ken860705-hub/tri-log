@@ -2,11 +2,15 @@
 const LS_FEEL = 'trilog.feel', LS_THEME = 'trilog.theme';
 
 /* ---------- 外觀：淺色／深色／跟系統 ---------- */
+const isLight = () => document.documentElement.classList.contains('light');
+const GRID = () => isLight() ? '#e6e9ed' : '#262a31', SURF = () => isLight() ? '#ffffff' : '#191c21';
+function chartTheme() { if (!window.Chart) return; Chart.defaults.color = isLight() ? '#6b7079' : '#9c9c9c'; Chart.defaults.borderColor = isLight() ? '#dde1e6' : '#2e333b'; }
 function applyTheme() {
   let t = 'dark'; try { t = localStorage.getItem(LS_THEME) || 'dark'; } catch {}
   const light = t === 'light' || (t === 'system' && matchMedia('(prefers-color-scheme: light)').matches);
   document.documentElement.classList.toggle('light', light);
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#f4f5f7' : '#111418');
+  chartTheme(); try { if (typeof renderAll === 'function' && S.acts) renderAll(); } catch {}
 }
 applyTheme();
 try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme); } catch {}
