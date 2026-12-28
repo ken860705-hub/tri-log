@@ -630,3 +630,4 @@ html.light .bottom button.active { color: var(--accent); font-weight: 700; }
 @media (max-width: 999px) { .cal-sum small { display: none; } .cal-sum .cs-r b { display: block; } }
 #gearBtn { margin-left: auto; }
 .cal-t { align-items: flex-start; justify-content: flex-start; } .cal-t .ct-n, .cal-t .ct-m { width: 100%; text-align: left; }
+.route-map, .route-map .leaflet-container { touch-action: pan-y; cursor: default; }
