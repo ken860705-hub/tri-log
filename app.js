@@ -591,27 +591,29 @@ function woWire(p) {
     if (writeNote) $('#f-note').value = note;
     const st = $('#f-time').value; if (st) { const [h, m] = st.split(':').map(Number), e = h * 60 + m + total; $('#f-end').value = `${String(Math.floor(e / 60) % 24).padStart(2, '0')}:${String(e % 60).padStart(2, '0')}`; }
   };
-  document.querySelectorAll('.tpl').forEach(b => b.onclick = () => {
-    document.querySelectorAll('.tpl').forEach(x => x.classList.toggle('on', x === b));
-    if (b.dataset.tpl === 'custom') { if (!$('#f-title').value) $('#f-title').value = ''; return fill({ sets: 4, work: 5, rest: 3, wu: 15, cd: 10, lo: 90, hi: 100 }); }
-    const t = WO_TPL[+b.dataset.tpl]; sp.value = t.sport; $('#f-title').value = t.title; fill(t);
-  });
+  const chips = () => {
+    const list = WO_TPL.map((t, i) => [t, i]).filter(([t]) => t.sport === sp.value);
+    $('#tplWrap').hidden = !['bike', 'run', 'swim'].includes(sp.value);
+    $('#tpls').innerHTML = list.map(([t, i]) => `<button type="button" class="tpl tpl-${t.sport}" data-tpl="${i}">${esc(t.title)}</button>`).join('') + '<button type="button" class="tpl" data-tpl="custom">＋ 自訂課表</button>';
+    document.querySelectorAll('.tpl').forEach(b => b.onclick = () => {
+      document.querySelectorAll('.tpl').forEach(x => x.classList.toggle('on', x === b));
+      if (b.dataset.tpl === 'custom') { const d = { bike: { lo: 90, hi: 100, work: 5 }, run: { lo: 95, hi: 100, work: 5 }, swim: { lo: 95, hi: 100, work: 100, rest: 0.25 } }[sp.value] || {}; return fill({ sets: 4, rest: 3, wu: 15, cd: 10, ...d }); }
+      const t = WO_TPL[+b.dataset.tpl]; $('#f-title').value = t.title; fill(t);
+    });
+  };
+  chips();
   box.querySelectorAll('input').forEach(i => i.addEventListener('input', () => upd()));
-  sp.addEventListener('change', () => upd()); $('#f-time').addEventListener('change', () => upd());
+  sp.addEventListener('change', () => { chips(); if (!['bike', 'run', 'swim'].includes(sp.value)) box.hidden = true; else upd(); }); $('#f-time').addEventListener('change', () => upd());
   if (p?.wo) { for (const k of ['sets', 'work', 'rest', 'wu', 'cd', 'lo', 'hi']) $('#w-' + k).value = p.wo[k] ?? ''; if (p.wo.z) box.dataset.z = p.wo.z; upd(false); }
 }
 function openPlanForm(p) {
   const opts = sel => Object.entries(SPORTS).map(([k, s]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${s.name}</option>`).join('');
   const alts = MAIN4.map(k => `<label class="chk"><input type="checkbox" name="alt" value="${k}" ${(p?.alt || []).includes(k) ? 'checked' : ''}>${SPORTS[k].name}</label>`).join('');
-  const tpls = WO_TPL.map((t, i) => `<button type="button" class="tpl tpl-${t.sport}" data-tpl="${i}">${esc(t.title)}</button>`).join('');
   openSheet(`<h3>${p ? '編輯課表' : '新增課表'}</h3>${mode() === 'coach' ? '<p class="small muted">會存進學生的課表，學生馬上看得到。</p>' : ''}
-    <div class="small muted" style="margin:6px 0 6px">常用課表（點一下自動帶入，組數、時間、強度都能改）</div><div class="tpls">${tpls}<button type="button" class="tpl" data-tpl="custom">＋ 自訂組數</button></div>
     <form class="form" id="planForm">
       <label>日期<input type="date" id="f-date" name="date" value="${p?.date || todayStr()}" required></label>
       <label>項目<select id="f-sport" name="sport">${opts(p?.sport || 'bike')}</select></label>
-      <label>開始<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
-      <label>結束<input type="time" id="f-end" name="end" value="${p?.end || ''}"></label>
-      <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：長閾值間歇"></label>
+      <div class="full" id="tplWrap"><div class="small muted" style="margin-bottom:6px">常用課表（選完會自動帶入，數字都能改）</div><div class="tpls" id="tpls"></div></div>
       <div class="full wo" id="woBox" ${p?.wo ? '' : 'hidden'}>
         <div class="wo-g"><label>組數<input type="number" inputmode="numeric" id="w-sets" min="1" max="50"></label>
         <label><span id="w-wl">每組（分）</span><input type="number" inputmode="decimal" id="w-work" min="0" step="any"></label>
@@ -620,6 +622,9 @@ function openPlanForm(p) {
         <label>緩和（分）<input type="number" inputmode="decimal" id="w-cd" min="0" step="any"></label>
         <label><span id="w-il">強度 %FTP</span><span class="wo-r"><input type="number" inputmode="numeric" id="w-lo">–<input type="number" inputmode="numeric" id="w-hi"></span></label></div>
         <div class="wo-out" id="woOut"></div></div>
+      <label>開始<input type="time" id="f-time" name="time" value="${p?.time || '06:30'}"></label>
+      <label>結束<input type="time" id="f-end" name="end" value="${p?.end || ''}"></label>
+      <label class="full">標題<input id="f-title" name="title" required value="${esc(p?.title || '')}" placeholder="例：長閾值間歇"></label>
       <label class="full">教練說明（可直接從 LINE 複製貼上）<textarea id="f-note" name="note">${esc(p?.note || '')}</textarea></label>
       <div class="full small muted">也算完成的項目（例如「輕鬆跑或輕鬆游」就再勾游泳）<div class="chks">${alts}</div></div>
     </form><div class="row-btns"><button class="btn" id="savePlan">儲存</button><button class="btn ghost" data-close>取消</button></div>`);

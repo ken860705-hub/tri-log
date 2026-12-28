@@ -446,3 +446,7 @@ table.phase td:first-child { white-space: nowrap; width: 70px; } table.phase td:
 .wo-g label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; }
 .wo-g label:last-child { grid-column: 1 / -1; }
 .wo-r input { flex: 1; }
+
+#tplWrap[hidden] { display: none; }
+.wo-g input { background: #fff !important; color: #111 !important; border-color: #fff !important; font-weight: 700; }
+#tplWrap { grid-column: 1 / -1; }
