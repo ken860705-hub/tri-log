@@ -594,16 +594,18 @@ async function openCoachHome(auto) {
 async function openAccount() {
   window.openSheet(`<h3>我的帳號</h3><p class="small muted" style="line-height:1.7">${escH(user.displayName || '')}<br>${escH(user.email || '')}</p>
     <p class="small muted" style="line-height:1.7">Garmin 連動、課表、能力設定會自動存到這個帳號，換手機登入就會回來。Garmin 連動的授權只有你自己讀得到，教練也看不到。</p>
-    <h2 style="font-size:15px;margin:16px 0 6px">我的教練</h2><div id="acCoaches" class="small muted">讀取中…</div>
-    <div class="row-btns"><button class="btn" id="acInvite">產生邀請碼給教練</button></div>
-    <h2 style="font-size:15px;margin:18px 0 6px">我是教練 <button class="btn ghost" id="acHome" style="float:right;margin-top:-6px;padding:4px 10px;font-size:13px">學生總覽</button></h2><div id="acStudents" class="small muted">讀取中…</div>
-    <form class="form" id="acJoinF" style="grid-template-columns:1fr auto;margin-top:8px"><label>學生給你的邀請碼<input id="acCode" autocomplete="off" autocapitalize="characters" placeholder="8 個英文或數字"></label><button class="btn" id="acJoin" style="align-self:end">加入</button></form>
+    <h2 style="font-size:15px;margin:16px 0 6px">我是選手：我的教練</h2><div id="acCoaches" class="small muted">讀取中…</div>
+    <p class="small muted" style="line-height:1.7;margin:6px 0 0">要讓教練看你的資料：你產生邀請連結傳給教練，教練點連結就加入了。</p>
+    <div class="row-btns"><button class="btn" id="acInvite">產生邀請連結給我的教練</button></div>
+    <h2 style="font-size:15px;margin:18px 0 6px">我是教練：我的學生 <button class="btn ghost" id="acHome" style="float:right;margin-top:-6px;padding:4px 10px;font-size:13px">學生總覽</button></h2><div id="acStudents" class="small muted">讀取中…</div>
+    <p class="small muted" style="line-height:1.7;margin:6px 0 0">要看學生的資料：請<b>學生</b>在他自己的 TRI LOG 產生邀請連結傳給你，你點連結就好（不要自己產生邀請碼）。</p>
+    <form class="form" id="acJoinF" style="grid-template-columns:1fr auto;margin-top:8px"><label>或輸入學生給你的邀請碼<input id="acCode" autocomplete="off" autocapitalize="characters" placeholder="8 個英文或數字"></label><button class="btn" id="acJoin" style="align-self:end">加入</button></form>
     <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>
     <p class="small" style="margin-top:22px"><button class="link" id="acDel" style="color:var(--bad)">刪除帳號和所有資料</button></p>`);
   const renderLinks = async () => {
     const [coaches, studs] = await Promise.all([myLinks('student'), myLinks('coach')]);
     setCoaches(coaches); setStudents(studs);
-    $q('#acCoaches').innerHTML = coaches.length ? coaches.map(l => `<div class="ac-row"><span>${escH(l.coachName)}</span><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '目前尚未有教練。產生邀請碼傳給教練，他用自己的 Google 帳號登入後輸入，就能看你的數據、幫你排課表。';
+    $q('#acCoaches').innerHTML = coaches.length ? coaches.map(l => `<div class="ac-row"><span>${escH(l.coachName)}</span><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '目前尚未有教練。';
     $q('#acStudents').innerHTML = studs.length ? studs.map(l => `<div class="ac-row"><button class="ac-stu" data-stu="${escH(l.id)}">🏃 ${escH(l.studentName || '學生')}</button><button class="btn ghost" data-unlink="${escH(l.id)}">移除</button></div>`).join('') : '還沒有學生。';
     document.querySelectorAll('[data-unlink]').forEach(b => b.onclick = async () => {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定移除？'; return; }
@@ -618,7 +620,7 @@ async function openAccount() {
     try {
       const code = await makeInvite(), url = `https://tri.kangyuzt.com/beta/?invite=${code}`;
       const msg = `我在 TRI LOG 邀請你當我的教練。點下面的連結、用 Google 登入，就能看我的訓練數據、幫我排課表：\n\n${url}\n\n（7 天內有效）`;
-      window.openSheet(`<h3>邀請碼</h3><div class="ac-code">${code}</div><p class="small muted" style="line-height:1.7">7 天內有效。把下面這段傳給教練：</p><div class="note" style="white-space:pre-wrap;word-break:break-all">${escH(msg)}</div>
+      window.openSheet(`<h3>邀請我的教練</h3><p class="small muted" style="line-height:1.7;margin:0 0 8px">這是讓教練看<b>你</b>的資料用的。如果你是教練，這個不用按，要請學生產生後傳給你。</p><div class="ac-code">${code}</div><p class="small muted" style="line-height:1.7">7 天內有效。把下面這段傳給你的教練：</p><div class="note" style="white-space:pre-wrap;word-break:break-all">${escH(msg)}</div>
         <div class="row-btns"><button class="btn" id="acCopy">複製訊息</button><button class="btn ghost" id="acShare">分享</button><button class="btn ghost" data-close>關閉</button></div>`);
       $q('#acCopy').onclick = () => navigator.clipboard.writeText(msg).then(() => say('已複製'), () => say('複製失敗，請長按選取'));
       $q('#acShare').onclick = () => navigator.share ? navigator.share({ text: msg }).catch(() => {}) : say('這個瀏覽器不能直接分享，請用複製');
