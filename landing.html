@@ -76,13 +76,21 @@ html[lang="en"] .hero h1 { letter-spacing: -.035em; }
 .tlink svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 .tlink:hover { text-decoration: underline; text-underline-offset: 4px; }
 
-/* 03 產品視覺：一支大的深色手機 */
-.device { position: relative; width: min(84vw, 360px); margin: 0 auto; aspect-ratio: 390 / 820; border-radius: 48px; background: #111; padding: 12px; box-shadow: 0 0 0 1px #2a2a2a inset, 0 30px 60px -30px rgba(10,10,10,.45); }
-.device::before { content: ""; position: absolute; top: 22px; left: 50%; width: 30%; height: 26px; margin-left: -15%; border-radius: 16px; background: #000; z-index: 2; }
-.device .scr { width: 100%; height: 100%; border-radius: 37px; overflow: hidden; background: #0e0f12; }
-.device .scr img { width: 100%; height: auto; padding-top: 30px; background: #0e0f12; }
-.vis { margin-top: 32px; overflow: hidden; max-height: 640px; mask-image: linear-gradient(#000 82%, transparent); -webkit-mask-image: linear-gradient(#000 82%, transparent); }
-.vis-cap { font-size: 12px; color: var(--mute); text-align: center; margin: 12px 0 0; }
+/* 03 產品視覺：一支深色手機。外框用實色細邊做出金屬框，不用漸層、不用淡出遮罩 */
+.vis { margin-top: 40px; padding-bottom: 8px; }
+.device { container-type: inline-size; width: min(80vw, 330px); margin: 0 auto; }
+.frame { position: relative; padding: 3.2cqw; border-radius: 15.5cqw; background: #050506;
+  box-shadow: 0 0 0 1px #4a4c51, 0 0 0 2.5px #1d1e21, 0 0 0 3.5px #5b5e64, 0 44px 70px -44px rgba(10,10,10,.55), 0 16px 30px -22px rgba(10,10,10,.35); }
+.frame::before, .frame::after { content: ""; position: absolute; width: 1.1cqw; border-radius: 1cqw; background: #44464b; }
+.frame::before { left: -2.2cqw; top: 22%; height: 7%; box-shadow: 0 17.5cqw 0 #44464b; }
+.frame::after { right: -2.2cqw; top: 27%; height: 11%; }
+.scr { position: relative; aspect-ratio: 390 / 844; border-radius: 12.4cqw; overflow: hidden; background: #0e0f12; }
+.scr img { position: absolute; left: 0; top: 6.4%; width: 100%; height: 93.6%; object-fit: cover; object-position: top; }
+.sb { position: absolute; left: 0; right: 0; top: 0; height: 6.4%; display: flex; align-items: center; justify-content: space-between; padding: 0 7.5cqw 0 9cqw; color: #fff; font: 600 4.1cqw/1 -apple-system, BlinkMacSystemFont, Inter, sans-serif; letter-spacing: -.01em; z-index: 2; }
+.sb svg { height: 3.4cqw; width: auto; fill: #fff; }
+.sb .ic { display: flex; gap: 1.6cqw; align-items: center; }
+.island { position: absolute; top: 3cqw; left: 50%; width: 31cqw; height: 9cqw; margin-left: -15.5cqw; border-radius: 9cqw; background: #000; z-index: 3; }
+.home-ind { position: absolute; bottom: 2.2cqw; left: 50%; width: 35cqw; margin-left: -17.5cqw; height: 1.4cqw; border-radius: 1cqw; background: rgba(255,255,255,.82); z-index: 2; }
 
 /* 區塊共用 */
 .sec { padding: var(--sec) 0 0; }
@@ -90,39 +98,36 @@ html[lang="en"] .hero h1 { letter-spacing: -.035em; }
 .sec .lead { margin: 16px 0 0; font-size: 16px; line-height: 1.65; color: var(--ink2); max-width: 34em; }
 .kicker { font-size: 12px; font-weight: 600; letter-spacing: .22em; color: var(--mute); margin: 0 0 14px; }
 
-/* 04 核心功能：三列、細線分隔、不用卡片 */
-.core { list-style: none; margin: 40px 0 0; padding: 0; border-top: 1px solid var(--line); }
-.core li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 18px; padding: 28px 0; border-bottom: 1px solid var(--line); }
-.core .ic { width: 32px; height: 32px; fill: none; stroke: var(--ink); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; grid-row: span 3; margin-top: 2px; }
-.core .en { font-size: 12px; font-weight: 700; letter-spacing: .22em; color: var(--mute); }
-.core h3 { margin: 2px 0 0; font-size: 22px; font-weight: 800; letter-spacing: -.01em; }
-.core p { margin: 8px 0 0; font-size: 15px; line-height: 1.65; color: var(--ink2); }
+/* 04 為什麼選擇 trilog：三大特色＋對應的真實畫面，細線分隔、不用卡片 */
+.why-q { margin: 0 0 14px; font-size: 15px; font-weight: 600; color: var(--mute); }
+.feat { list-style: none; margin: 48px 0 0; padding: 0; }
+.feat > li { display: grid; gap: 28px; padding: 40px 0; border-top: 1px solid var(--line); }
+.no { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .18em; color: var(--mute); font-variant-numeric: tabular-nums; }
+.no b { color: var(--ink); font-weight: 800; }
+.feat h3 { margin: 14px 0 0; font-family: var(--head); font-size: clamp(24px, 6.6vw, 34px); font-weight: 800; line-height: 1.25; letter-spacing: -.02em; }
+.feat .d { margin: 14px 0 0; font-size: 16px; line-height: 1.7; color: var(--ink2); max-width: 25em; }
+.feat .tlink { margin-top: 10px; }
+.shot { margin: 0; width: 100%; max-width: 400px; border-radius: 18px; overflow: hidden; background: #0e0f12; box-shadow: 0 0 0 1px rgba(10,10,10,.06), 0 28px 56px -36px rgba(10,10,10,.5); }
+.shot img { width: 100%; }
+.more { padding: 36px 0 0; border-top: 1px solid var(--line); }
+.more h3 { margin: 0; font-size: 15px; font-weight: 700; color: var(--mute); }
+.more ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: 1fr; }
+.more li { padding: 14px 0; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; line-height: 1.5; }
+.note { margin: 20px 0 0; font-size: 12px; color: var(--mute); }
+@media (min-width: 600px) { .more ul { grid-template-columns: 1fr 1fr; column-gap: 32px; } }
 
-/* 教練 */
-.coach-l { margin-top: 20px; }
 
-/* 05 裝置整合 */
-.dev { margin: 36px 0 0; border-top: 1px solid var(--line); }
-.dev-row { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 22px 0; border-bottom: 1px solid var(--line); }
-.dev-row h3 { margin: 0; font-size: 17px; font-weight: 700; }
-.dev-row p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--ink2); }
-.dev-row .names { font-size: 13px; color: var(--mute); }
-.inst { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 10px; }
+/* 05 放進手機 */
+.inst { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 20px; }
 .app-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; background: none; border: 0; padding: 0; font: inherit; font-size: 15px; font-weight: 600; color: var(--ink2); cursor: pointer; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--line); }
 .app-btn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .app-btn.mine { height: 48px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 12px; text-decoration: none; color: var(--ink); }
 html.standalone .inst { display: none; }
 
-/* 隱私、品牌故事 */
+/* 隱私 */
 .facts { margin: 32px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .facts li { padding: 18px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.65; color: var(--ink2); }
 .facts b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
-.story p { font-size: 16px; line-height: 1.75; color: var(--ink2); margin: 16px 0 0; max-width: 34em; }
-.story .sign { font-size: 14px; color: var(--mute); }
-.story .sign b { color: var(--ink); margin-right: 8px; }
-.result { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 28px; }
-.result div span { display: block; font-size: 12px; letter-spacing: .12em; color: var(--mute); }
-.result div b { font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 
 /* 結尾 */
 .end { padding: var(--sec) 0 calc(var(--sec) * .8); }
@@ -143,11 +148,15 @@ footer a { color: var(--mute); }
   .hero .txt { padding-top: 48px; }
   .cta { flex-direction: row; align-items: center; gap: 24px; max-width: none; }
   .cta .btn { min-width: 260px; }
-  .vis { margin-top: 0; max-height: 700px; }
-  .device { width: 360px; }
+  .vis { margin-top: 0; }
+  .device { width: 340px; }
   .split { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 64px; align-items: start; }
-  .split .core, .split .dev, .split .facts { margin-top: 0; }
-  .dev-row { grid-template-columns: 200px 1fr; gap: 24px; align-items: baseline; }
+  .split .facts, .split .lead { margin-top: 0; }
+  .feat { margin-top: 64px; }
+  .feat > li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; padding: 64px 0; align-items: center; }
+  .feat .shot { justify-self: center; max-width: 380px; }
+  .more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; padding-top: 40px; }
+  .more ul { margin-top: -14px; }
   .end .wrap { display: flex; align-items: center; justify-content: space-between; gap: 40px; }
   .end h2 { margin: 0; }
   .end .btn { width: auto; min-width: 280px; }
@@ -224,48 +233,59 @@ footer a { color: var(--mute); }
     <p class="intro"><span data-l="zh">專為鐵人三項打造的訓練平台。<br>從日常訓練，到站上起跑線。</span><span data-l="en">A training platform built for triathlon.<br>From everyday sessions to the start line.</span></p>
     <div class="cta">
       <a class="btn main" href="/beta"><svg class="g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.5z"/></svg><span data-l="zh">免費開始使用</span><span data-l="en">Start free with Google</span></a>
-      <a class="tlink" href="#coach" data-guide="coach"><span data-l="zh">我是教練</span><span data-l="en">I’m a coach</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg></a>
+      <a class="tlink" href="#connect" data-guide="coach"><span data-l="zh">我是教練</span><span data-l="en">I’m a coach</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg></a>
     </div>
   </div>
   <div class="vis" aria-label="TRI LOG 手機畫面">
-    <div class="device"><div class="scr"><img src="img/hero-phone.jpg" width="780" height="1688" alt="TRI LOG 手機版總覽：比賽倒數、今日課表、今日恢復（示範數據）"></div></div>
+    <div class="device"><div class="frame"><div class="scr"><div class="sb" aria-hidden="true"><span>9:41</span><span class="ic"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx=".8"/><rect x="5" y="5.5" width="3" height="6.5" rx=".8"/><rect x="10" y="3" width="3" height="9" rx=".8"/><rect x="15" y="0" width="3" height="12" rx=".8"/></svg><svg viewBox="0 0 16 12"><path d="M8 2.2c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.6 10.6 0 0 0 8 .4C5.2.4 2.5 1.5.5 3.4l1.2 1.3A8.8 8.8 0 0 1 8 2.2zm0 3.6c1.4 0 2.7.5 3.7 1.4l1.2-1.3A7.3 7.3 0 0 0 8 4c-1.8 0-3.6.7-4.9 1.9l1.2 1.3c1-.9 2.3-1.4 3.7-1.4zM8 9.4c-.6 0-1.2.2-1.6.6L8 11.8 9.6 10c-.4-.4-1-.6-1.6-.6z"/></svg><svg viewBox="0 0 27 12"><rect x=".6" y=".6" width="22.8" height="10.8" rx="3.2" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.1"/><rect x="2.3" y="2.3" width="17" height="7.4" rx="1.8"/><path d="M25 4v4c.9-.3 1.4-1.1 1.4-2s-.5-1.7-1.4-2z" fill-opacity=".45"/></svg></span></div><span class="island" aria-hidden="true"></span><img src="img/hero-phone.jpg?v=2" width="1008" height="2042" alt="TRI LOG 手機版總覽：比賽倒數、今日課表、今日恢復（示範數據）"><span class="home-ind" aria-hidden="true"></span></div></div></div>
   </div>
 </div></section>
 
-<section class="sec" id="features"><div class="wrap split">
-  <div>
-    <h2><span data-l="zh">練什麼、練得如何、<span class="nw">恢復好了沒。</span></span><span data-l="en">What to train, how it went, whether you’ve recovered.</span></h2>
+<section class="sec" id="features"><div class="wrap">
+  <p class="why-q"><span data-l="zh">為什麼選擇 trilog？</span><span data-l="en">Why trilog?</span></p>
+  <h2><span data-l="zh">為三鐵而生，<span class="nw">讓訓練更簡單。</span></span><span data-l="en">Built for triathlon. <span class="nw">Training made simple.</span></span></h2>
+  <ol class="feat">
+    <li id="plan"><div>
+      <p class="no"><b>01</b> / PLAN</p>
+      <h3><span data-l="zh">貼上課表，<span class="nw">就能開始。</span></span><span data-l="en">Paste your plan. You’re set.</span></h3>
+      <p class="d"><span data-l="zh">教練從 LINE 傳來的訓練內容，直接貼上，快速建立你的訓練計畫。</span><span data-l="en">Paste the sessions your coach sends on LINE and your training plan is ready in seconds.</span></p>
+    </div><figure class="shot"><img src="img/f-plan.jpg" width="960" height="1580" loading="lazy" alt="貼上 LINE 課表：貼進兩堂課，網站找出日期、時間和項目，確認後建立（示範數據）"></figure></li>
+    <li id="analyze"><div>
+      <p class="no"><b>02</b> / ANALYZE</p>
+      <h3><span data-l="zh">練完，<span class="nw">知道自己做得如何。</span></span><span data-l="en">Know how every session went.</span></h3>
+      <p class="d"><span data-l="zh">自動比對課表與實際表現，從整體完成度到每一組間歇，了解訓練落差。</span><span data-l="en">Your plan is matched against what you actually did, from overall completion down to each interval, so you see where you fell short.</span></p>
+    </div><figure class="shot"><img src="img/f-analyze.jpg" width="960" height="1461" loading="lazy" alt="課表比對：挪威 4×4 的功率圖和每一組的平均功率、目標與判定（示範數據）"></figure></li>
+    <li id="connect"><div>
+      <p class="no"><b>03</b> / CONNECT</p>
+      <h3><span data-l="zh">教練與選手，<span class="nw">同一個畫面。</span></span><span data-l="en">Coach and athlete, on the same screen.</span></h3>
+      <p class="d"><span data-l="zh">安排課表、追蹤進度、查看訓練紀錄，讓彼此掌握相同的資訊。</span><span data-l="en">Plan sessions, follow progress and review training, so you both work from the same information.</span></p>
+      <a class="tlink" href="#connect" data-guide="coach"><span data-l="zh">看教練怎麼操作</span><span data-l="en">See how coaching works</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg></a>
+    </div><figure class="shot"><img src="img/f-connect.jpg" width="960" height="1399" loading="lazy" alt="教練模式：教練打開選手的週課表，每天都能按加號排課（示範數據）"></figure></li>
+  </ol>
+  <div class="more">
+    <h3><span data-l="zh">其他功能</span><span data-l="en">Also included</span></h3>
+    <ul>
+      <li><span data-l="zh">Garmin 自動同步</span><span data-l="en">Automatic Garmin sync</span></li>
+      <li><span data-l="zh">游泳、自行車、跑步整合分析</span><span data-l="en">Swim, bike and run analysis in one place</span></li>
+      <li><span data-l="zh">HRV、睡眠與恢復追蹤</span><span data-l="en">HRV, sleep and recovery tracking</span></li>
+      <li><span data-l="zh">CTL、ATL、TSB 訓練負荷</span><span data-l="en">CTL, ATL and TSB training load</span></li>
+      <li><span data-l="zh">賽事倒數與目標管理</span><span data-l="en">Race countdown and goals</span></li>
+      <li><span data-l="zh">FIT 檔案匯入</span><span data-l="en">FIT file import</span></li>
+    </ul>
   </div>
-  <ul class="core">
-    <li><svg class="ic" viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="7" width="22" height="20" rx="2"/><path d="M5 13h22M11 4v6M21 4v6M10 18h3M15 18h3M20 18h2M10 22h3M15 22h3"/></svg><span class="en">PLAN</span><h3><span data-l="zh">安排訓練</span><span data-l="en">Plan your training</span></h3><p><span data-l="zh">週曆、月曆一眼看完。教練傳來的 LINE 課表一次貼上，練完自動對照完成度。</span><span data-l="en">Week and month at a glance. Paste your coach’s plan from LINE; finished sessions are matched automatically.</span></p></li>
-    <li><svg class="ic" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 20h5l3-9 5 15 4-11 2 5h7"/></svg><span class="en">TRACK</span><h3><span data-l="zh">記錄表現</span><span data-l="en">Track your performance</span></h3><p><span data-l="zh">Garmin 自動同步。功率、配速、心率，到間歇的每一組，都看得清楚。</span><span data-l="en">Garmin syncs on its own. Power, pace, heart rate and every interval set, clearly laid out.</span></p></li>
-    <li><svg class="ic" viewBox="0 0 32 32" aria-hidden="true"><path d="M20 5a10 10 0 1 0 7 15A9 9 0 0 1 20 5z"/><path d="M8 26h4"/></svg><span class="en">RECOVER</span><h3><span data-l="zh">掌握恢復</span><span data-l="en">Know your recovery</span></h3><p><span data-l="zh">睡眠、HRV、Body Battery，加上體能與疲勞趨勢，決定今天怎麼練。</span><span data-l="en">Sleep, HRV, Body Battery and your fitness and fatigue trend help you decide how to train today.</span></p></li>
-  </ul>
-</div></section>
-
-<section class="sec" id="coach"><div class="wrap split">
-  <div>
-    <h2><span data-l="zh">教練和選手，<span class="nw">同一份課表。</span></span><span data-l="en">Coach and athlete, one shared plan.</span></h2>
-  </div>
-  <div>
-    <p class="lead" style="margin-top:0"><span data-l="zh">選手傳一個邀請連結，教練點開、用 Google 登入就加入。看得到訓練紀錄，也能直接在週課表上排課。選手隨時可以移除教練。</span><span data-l="en">The athlete sends an invite link; the coach opens it and signs in with Google. Coaches see the training and plan right on the week. Athletes can remove a coach at any time.</span></p>
-    <p class="coach-l"><a class="tlink" href="#coach" data-guide="coach"><span data-l="zh">看教練怎麼操作</span><span data-l="en">See how coaching works</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 11 11 5M6 5h5v5"/></svg></a></p>
-  </div>
+  <p class="note"><span data-l="zh">畫面皆為示範數據。</span><span data-l="en">All screens show demo data.</span></p>
 </div></section>
 
 <section class="sec" id="devices"><div class="wrap split">
   <div>
-    <h2><span data-l="zh">接上手錶，<span class="nw">放進手機。</span></span><span data-l="en">Connect your watch. Keep it on your phone.</span></h2>
+    <h2><span data-l="zh">放進手機，<span class="nw">像 App 一樣打開。</span></span><span data-l="en">On your phone, <span class="nw">just like an app.</span></span></h2>
   </div>
-  <div class="dev">
-    <div class="dev-row"><h3><span data-l="zh">Garmin 自動同步</span><span data-l="en">Garmin, automatic</span></h3><p><span data-l="zh">連結一次，之後手錶每次同步，活動、睡眠、HRV、Body Battery 就自動進來。</span><span data-l="en">Connect once. Every watch sync brings in activities, sleep, HRV and Body Battery.</span></p></div>
-    <div class="dev-row"><h3><span data-l="zh">其他手錶匯入 .fit</span><span data-l="en">Other watches, .fit files</span></h3><p><span data-l="zh">從手錶 App 匯出 .fit 檔上傳，分析一樣完整。</span><span data-l="en">Export a .fit file from your watch app and upload it. Same full analysis.</span><br><span class="names">COROS · Polar · Suunto · Wahoo · Zwift</span></p></div>
-    <div class="dev-row"><h3><span data-l="zh">裝到手機</span><span data-l="en">On your phone</span></h3><div>
-      <p><span data-l="zh">像 App 一樣從主畫面打開。</span><span data-l="en">Open it from your Home Screen like an app.</span></p>
-      <div class="inst">
-        <button class="app-btn" data-guide="ios" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span data-l="zh">加到 iPhone 主畫面</span><span data-l="en">Add to iPhone Home Screen</span></button>
-        <button class="app-btn" data-guide="android" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/></svg><span data-l="zh">下載 Android App</span><span data-l="en">Get the Android app</span></button>
-      </div></div></div>
+  <div>
+    <p class="lead"><span data-l="zh">iPhone 加到主畫面，Android 安裝 App，之後從手機桌面直接打開。</span><span data-l="en">Add it to your iPhone Home Screen or install the Android app, then open it straight from your phone.</span></p>
+    <div class="inst">
+      <button class="app-btn" data-guide="ios" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span data-l="zh">加到 iPhone 主畫面</span><span data-l="en">Add to iPhone Home Screen</span></button>
+      <button class="app-btn" data-guide="android" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/></svg><span data-l="zh">下載 Android App</span><span data-l="en">Get the Android app</span></button>
+    </div>
   </div>
 </div></section>
 
@@ -278,17 +298,6 @@ footer a { color: var(--mute); }
     <li><b><span data-l="zh">教練只看得到邀請他的選手</span><span data-l="en">Coaches only see athletes who invited them</span></b><span data-l="zh">能看紀錄、能排課，不能改你的設定；移除後就看不到。</span><span data-l="en">They can view your training and edit your plan, not your settings. Remove them and access ends.</span></li>
     <li><b><span data-l="zh">Garmin 授權只在你自己的帳號</span><span data-l="en">Garmin authorization stays yours</span></b><span data-l="zh">教練也看不到，可以隨時在設定裡中斷連結。</span><span data-l="en">Not even your coach can see it. Disconnect any time in Settings.</span></li>
   </ul>
-</div></section>
-
-<section class="sec story" id="story"><div class="wrap split">
-  <div>
-    <h2><span data-l="zh">從第一場 226，<span class="nw">到挑戰 Sub-12。</span></span><span data-l="en">From a first 226 to a Sub-12 attempt.</span></h2>
-  </div>
-  <div>
-    <p style="margin-top:0"><span data-l="zh">我是小劉，整復師，也是業餘鐵人三項選手。2026 年完成人生第一場 226 之後，我想更有效率地管理工作和訓練之間的備賽，於是做了 TRI LOG，現在帶著它準備下一場。</span><span data-l="en">I’m Liu, a manual therapist and amateur triathlete. After my first full-distance race in 2026, I wanted a better way to manage training around work, so I built TRI LOG. Now it’s coming with me to the next race.</span></p>
-    <div class="result"><div><span>2026 CHALLENGE TAIWAN 226</span><b>13:54:25</b></div><div><span>2027 TARGET</span><b>SUB-12</b></div></div>
-    <p class="sign"><b>劉學康</b><span data-l="zh">創辦人</span><span data-l="en">Founder</span></p>
-  </div>
 </div></section>
 
 <section class="end"><div class="wrap">
