@@ -108,6 +108,8 @@ function analyzeBike(m, rows, act) {
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.ps = series(pw);
+  out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100))); // 速度（cm/s），活動圖表用
+  if (mv.some(r => r.cad)) out.cs = series(mv.map(r => r.cad ?? 0)); // 踏頻
   out.laps = lapsOf(m, 'bike');
   return out;
 }

@@ -370,35 +370,68 @@ window.ACCT_FILES = async r => {
 window.ACCT_PUT_AN = (id, res) => { if (user) setDoc(ref('users', user.uid, 'an', id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {}); };
 const saveAnCache = () => kv('readwrite', st => st.put(window.ACCT_AN, user.uid));
 let fitBusy = false, analyzeMod = null;
+// 下載一筆活動的手錶檔案：舊的 Garmin 同步方式走轉送站下載；官方連結走 Garmin 推過來的檔案。一條路失敗就試另一條
+async function fitFetch(id) {
+  const tries = [], key = typeof gKey === 'function' && gKey(), link = !!gOAuth?.refresh;
+  if (key) tries.push(async () => fetch(proxyUrl() + '/download-service/files/activity/' + id, { headers: { Authorization: 'Bearer ' + await gToken(), Accept: '*/*' } }));
+  if (link) tries.push(async () => fetch(GW() + '/garmin/file/' + id, { headers: { Authorization: 'Bearer ' + await gAccess() } }));
+  let why = '沒有連結 Garmin';
+  for (const t of tries) {
+    try {
+      const r = await t();
+      if (r.ok) return { buf: await r.arrayBuffer() };
+      if (r.status === 429) return { busy: true, why: 'Garmin 暫時太忙（429）' };
+      why = `Garmin 回應 ${r.status}${r.status === 404 ? '（找不到這筆的手錶檔案）' : r.status === 401 || r.status === 403 ? '（沒有下載檔案的權限）' : ''}`;
+    } catch (e) { why = e.message || '連線失敗'; }
+  }
+  return { why };
+}
+const FIT_RETRY = 6 * 3600e3; // 失敗過的，6 小時後再試一次
+async function fitOne(a, V, an) {
+  const got = await fitFetch(a.id.slice(1));
+  if (got.busy) return 'busy';
+  if (!got.buf) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: got.why, at: Date.now() }; return got.why; }
+  try {
+    const res = analyzeMod.analyze(got.buf, a); an[a.id] = res;
+    setDoc(ref('users', user.uid, 'an', a.id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {});
+    return 'ok';
+  } catch (e) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: '檔案讀不懂：' + (e.message || e), at: Date.now() }; return an[a.id].why; }
+}
 async function runFitQueue() {
-  const viaLink = !!gOAuth?.refresh && !(typeof gKey === 'function' && gKey());
-  if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || !(viaLink || (typeof gKey === 'function' && gKey())) || !proxyUrl()) return;
+  const key = typeof gKey === 'function' && gKey(), link = !!gOAuth?.refresh;
+  if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || !(key || link) || !proxyUrl()) return;
   fitBusy = true;
   try {
     analyzeMod ||= await import('./scripts/analyze-fit.mjs');
-    const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {});
-    const have = viaLink ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
-    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && !(an[a.id]?.v === V || an[a.id]?.err >= 2)).slice(0, 25);
+    const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {}), now = Date.now();
+    const have = link && !key ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
+    const stale = x => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY));
+    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && stale(an[a.id])).slice(0, 25);
     let n = 0;
     for (const a of todo) {
-      try {
-        const r = viaLink ? await fetch(GW() + '/garmin/file/' + a.id.slice(1), { headers: { Authorization: 'Bearer ' + await gAccess() } })
-          : await fetch(proxyUrl() + '/download-service/files/activity/' + a.id.slice(1), { headers: { Authorization: 'Bearer ' + await gToken(), Accept: 'application/octet-stream' } });
-        if (r.status === 429) break;
-        if (r.status === 404 && /不允許/.test(await r.clone().text())) break; // 轉送站還沒開放下載，先不算失敗
-        if (!r.ok) throw new Error(r.status);
-        const res = analyzeMod.analyze(await r.arrayBuffer(), a);
-        an[a.id] = res; n++;
-        setDoc(ref('users', user.uid, 'an', a.id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {});
-      } catch (e) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1 }; }
-      await new Promise(r => setTimeout(r, 400));
+      const r = await fitOne(a, V, an);
+      if (r === 'busy') break;
+      if (r === 'ok') n++;
+      await new Promise(ok => setTimeout(ok, 400));
     }
     await saveAnCache();
-    if (n) { S.an = { ...S.an, ...an }; window.renderAll?.(); }
+    if (todo.length) { S.an = { ...S.an, ...an }; window.renderAll?.(); }
     if (todo.length === 25 && n) setTimeout(runFitQueue, 5000);
   } catch (e) { console.warn('分析手錶檔案失敗', e); }
   finally { fitBusy = false; }
 }
+// 訓練詳細頁的「重新分析」：只分析這一筆，回傳結果讓畫面告訴使用者原因
+window.ACCT_FIT_ONE = async id => {
+  const a = (S.acts || []).find(x => x.id === id); if (!a || !/^g\d+$/.test(id)) return '這筆不是 Garmin 的紀錄';
+  if (!user) return '還沒登入';
+  if (!(typeof gKey === 'function' && gKey()) && !gOAuth?.refresh) return '還沒連結 Garmin';
+  try { analyzeMod ||= await import('./scripts/analyze-fit.mjs'); } catch (e) { return '分析工具載入失敗：' + (e.message || e); }
+  const an = window.ACCT_AN || (window.ACCT_AN = {}); delete an[id];
+  const r = await fitOne(a, analyzeMod.ANALYSIS_V, an);
+  await saveAnCache(); S.an = { ...S.an, [id]: an[id] }; window.renderAll?.();
+  return r;
+};
+
 
 /* ---------- 教練：邀請碼、我的學生、看學生的數據 ---------- */
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

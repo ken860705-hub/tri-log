@@ -675,6 +675,37 @@ function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len �
   for (const i of cand) { if (out.length >= k) break; let free = true; for (let j = i; j < i + len; j++) if (used[j]) { free = false; break; } if (!free) continue; for (let j = i; j < i + len; j++) used[j] = 1; out.push(avg(i)); }
   return out;
 }
+/* 活動圖表（像 Garmin Connect 的「圖表」）：功率、心率、速度／配速、踏頻，每 15 秒一點，共用時間軸 */
+const mClock = m => { const t = Math.round(m * 60), h = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return h ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
+function hillChart(v, { col, T, fmt = x => Math.round(x), lo0 = 0 }) {
+  const ok = v.filter(x => x > 0); if (ok.length < 8) return '';
+  const r = Math.max(1, Math.round(v.length / 170)), sm = v.map((_, i) => { const q = v.slice(Math.max(0, i - r), i + r + 1).filter(x => x > 0); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; });
+  const mx = Math.max(...sm), mn = Math.min(...sm.filter(x => x > 0)), step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (mx - (lo0 === null ? mn : 0)) / s <= 4) || 500;
+  const lo = lo0 === null ? Math.max(0, Math.floor((mn - step / 2) / step) * step) : 0, hi = Math.ceil(mx / step) * step || 1;
+  const W = 340, H = 104, X = m => m / T * W, Y = y => H - (Math.max(lo, y) - lo) / (hi - lo) * H;
+  let o = '';
+  for (let g = lo; g <= hi + 1e-9; g += step) o += `<line x1="0" x2="${W}" y1="${Y(g).toFixed(1)}" y2="${Y(g).toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="2" y="${(Y(g) < 12 ? Y(g) + 10 : Y(g) - 3).toFixed(1)}" fill="#9c9c9c" font-size="9">${fmt(g)}</text>`;
+  const pts = sm.map((y, i) => `${X((i + .5) / 4).toFixed(1)},${(y > 0 ? Y(y) : H).toFixed(1)}`);
+  o += `<polygon points="${X(.5 / 4).toFixed(1)},${H} ${pts.join(' ')} ${X((sm.length - .5) / 4).toFixed(1)},${H}" fill="${col}" fill-opacity=".45"/><polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  [0, .25, .5, .75, 1].forEach((f, i) => o += `<text x="${X(T * f).toFixed(1)}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="${i ? i === 4 ? 'end' : 'middle' : 'start'}">${mClock(T * f)}</text>`);
+  return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
+}
+function actCharts(a) {
+  const an = S.an?.[a.id]; if (!an || !(an.hs || an.ps || an.vs)) return '';
+  const T = Math.max(...[an.hs, an.ps, an.vs, an.cs].filter(Boolean).map(x => x.length / 4));
+  const head = (t, cells) => `<div class="ch-h"><b>${t}</b>${cells.filter(c => c[1] != null).map(([k, v]) => `<span><em>${v}</em>${k}</span>`).join('')}</div>`;
+  const out = [];
+  if (a.sport === 'run' && an.vs?.some(x => x > 0)) out.push(head('配速', [['平均', paceOf(a) ? mmss(paceOf(a)) + ' /km' : null]]) + hillChart(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T, lo0: null, fmt: k => k > 0 ? mmss(3600 / k) : '' }));
+  else if (an.vs?.some(x => x > 0)) out.push(head('速度', [['平均', a.distance && a.moving ? (a.distance / a.moving * 3.6).toFixed(1) + ' km/h' : null]]) + hillChart(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T }));
+  if (an.ps?.some(x => x > 0) && an.hasPower !== false) out.push(head('功率', [['平均', a.avgW ? a.avgW + ' W' : null], ['標準化', a.np ? a.np + ' W' : null]]) + hillChart(an.ps, { col: '#b04fe0', T }));
+  if (an.hs?.some(x => x > 30)) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + hillChart(an.hs, { col: HR_HEX, T, lo0: null }));
+  if (an.cs?.some(x => x > 0)) out.push(head('踏頻', [['平均', a.cad ? a.cad + ' rpm' : null]]) + hillChart(an.cs, { col: '#e76624', T, lo0: null }));
+  return out.map(x => `<div class="ch">${x}</div>`).join('');
+}
+function woFitNote(a) { // 還沒有實際曲線：說明原因，帳號版可以按一下馬上分析
+  const st = S.an?.[a.id], btn = window.ACCT_FIT_ONE && /^g\d+$/.test(a.id) ? `<button class="btn ghost" id="woFit" style="margin-top:8px">${st?.err ? '重新分析' : '現在分析'}</button>` : '';
+  return `<p class="small muted" style="line-height:1.6">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '實際功率和心率曲線，要等手錶檔案分析完才會出現。'}</p>${btn}`;
+}
 function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實際線與達標組數
   if (!p?.wo) return '';
   const act = woActual(p.sport, a), c = cfg(), w = p.wo, cells = [];
@@ -693,7 +724,6 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
   const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${a.avgHr ? `<span>平均 ${a.avgHr}</span>` : ''}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
   return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-    ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際功率和心率曲線，要等手錶檔案分析完才會出現；同步後稍等一下再打開。</p>' : ''}
     ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
 }
 /* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */
@@ -910,19 +940,28 @@ function openAct(id, planId) {
       <div class="zbar">${zo.z.map((s, i) => s ? `<i style="width:${s / tot * 100}%;background:${ZONE_HEX[i] || ZONE_HEX[4]}" title="Z${i + 1}"></i>` : '').join('')}</div>
       <table>${zo.z.map((s, i) => `<tr><td><span class="zone-name">Z${i + 1}</span>${zo.hrr ? `<span class="muted">${i ? b[i] : '<' + b[1]}${i ? '–' + (i === 4 ? c.maxHr : b[i + 1] - 1) : ''}</span>` : ''}</td><td>${dur(s)}</td><td>${Math.round(s / tot * 100)}%</td></tr>`).join('')}</table>`;
   }
+  const charts = actCharts(a), needFit = !charts && ['bike', 'run'].includes(a.sport) && /^g\d+$/.test(a.id);
+  const chartsBox = charts || needFit ? `<h2 style="font-size:14px;margin:16px 0 0">圖表</h2>${charts || woFitNote(a)}` : '';
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${woCard(p, a)}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     ${badDistance(a) ? '<div class="banner" style="margin-top:12px">這筆的距離和時間對不上（速度不合理），可能是泳池長度或 GPS 設定錯誤。配速不顯示，訓練壓力改用心率估算。可以到 Garmin Connect 修正距離。</div>' : ''}
     <div class="kv">${cells.join('')}</div>
     ${S.an?.[a.id]?.route ? '<div id="routeMap" class="route-map"></div><div class="wo-leg" id="routeLeg"></div>' : ''}
-    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${proActDetail(a)}${zones}
+    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote}${chartsBox}${proActDetail(a)}${zones}
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     ${feelCard(a)}${attachBox('a:' + a.id)}
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" id="shareAct">分享貼圖</button><button class="btn ghost" data-close>關閉</button></div>`);
   wireFeel(a); renderAttach('a:' + a.id);
   if (S.an?.[a.id]?.route) drawRoute(a);
   $('#shareAct').onclick = () => openShare(a.id, p?.id);
+  const fb = $('#woFit');
+  if (fb) fb.onclick = async () => {
+    fb.disabled = true; fb.textContent = '分析中…';
+    const r = await window.ACCT_FIT_ONE(a.id);
+    toast(r === 'ok' ? '分析完成' : r === 'busy' ? 'Garmin 暫時太忙，等一下再試' : '分析失敗：' + r);
+    openAct(a.id, p?.id);
+  };
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
