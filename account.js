@@ -509,6 +509,7 @@ async function viewStudent(l) {
   const an = {}; ans?.forEach(d => { const v = P(d.data().j); if (v) an[d.id] = v; });
   const gd = g.exists() ? g.data() : {};
   window.ACCT_STUDENT = { uid: s, name: l.studentName || '學生' };
+  document.body.classList.add('coach-view'); coachWording();
   window.ACCT_SET = P(data.settings) || {};
   window.ACCT_FEEL = P(data.feel) || {};
   const plan = (P(pl?.exists() ? pl.data().items : '[]') || []).map(x => ({ ...x, src: 'coach' }));
@@ -519,9 +520,25 @@ async function viewStudent(l) {
   window.closeSheet?.();
   if (!(P(gd.acts) || []).length) say(`${window.ACCT_STUDENT.name} 的帳號裡還沒有訓練紀錄。請他打開 TRI LOG，讓 Garmin 同步一次就會出現。`);
 }
+/* 教練看學生：畫面上的「你」改成「他」（那是學生的數字，不是教練的） */
+let wordObs = null;
+function coachWording() {
+  if (wordObs) return;
+  const skip = 'input,textarea,script,style,.t,[data-keep]';
+  const fix = root => {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.data.includes('你') && !n.parentElement?.closest(skip) ? 1 : 2 });
+    const list = []; while (w.nextNode()) list.push(w.currentNode);
+    for (const n of list) n.data = n.data.replace(/你自己/g, '他自己').replace(/你/g, '他');
+  };
+  const main = document.querySelector('main'); if (!main) return;
+  fix(main);
+  wordObs = new MutationObserver(ms => { if (!window.ACCT_STUDENT) return; for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType === 1) fix(n); else if (n.nodeType === 3 && n.parentElement) fix(n.parentElement); } });
+  wordObs.observe(main, { childList: true, subtree: true });
+}
 function studentBar() {
   let b = $q('#stuBar'); if (!b) { b = document.createElement('div'); b.id = 'stuBar'; document.body.appendChild(b); }
-  b.innerHTML = `<span>正在看 <b>${escH(window.ACCT_STUDENT.name)}</b> 的數據，可以幫他排課表</span><button id="stuBack">回到我自己</button>`;
+  b.innerHTML = `<span>教練模式 · 正在看 <b>${escH(window.ACCT_STUDENT.name)}</b></span><span style="display:flex;gap:6px"><button id="stuSwitch">學生清單</button><button id="stuBack">回到我自己</button></span>`;
+  $q('#stuSwitch').onclick = () => openCoachHome();
   $q('#stuBack').onclick = () => { sessionStorage.removeItem('trilog.chSeen'); location.reload(); };
 }
 async function studentPlanWrite(mutate) {
@@ -728,9 +745,27 @@ body.ch-open { overflow: hidden; }
 .coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
 .coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--text-secondary)}
 #stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:var(--ink);color:var(--on-ink);border-radius:10px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;}
-#stuBar>span::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#C5F800;margin-right:8px;vertical-align:1px}
+#stuBar>span:first-child::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#C5F800;margin-right:8px;vertical-align:1px}
 body:has(#sheet.open) #stuBar{display:none}
-#stuBar button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}`;
+#stuBar button{background:transparent;color:inherit;border:1px solid currentColor;border-radius:8px;padding:6px 10px;font-weight:700;white-space:nowrap}
+/* 教練看學生：整頁換成藍色，一眼就知道不是自己的資料 */
+body.coach-view{--brand-lime:#5B6CFF;--signal:#5B6CFF;--on-lime:#fff;--accent:#5B6CFF}
+body.coach-view .top{box-shadow:inset 0 -3px 0 #5B6CFF}
+body.coach-view #syncInfo{color:#8f9bff;font-weight:700}
+body.coach-view #gearBtn{display:none}
+body.coach-view main{padding-bottom:64px}
+body.coach-view #stuBar{background:#5B6CFF;color:#fff}
+body.coach-view #stuBar>span:first-child::before{background:#fff}
+.coach-focus{border-color:#5B6CFF;box-shadow:inset 0 3px 0 #5B6CFF}
+.coach-focus .cf-h{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.coach-focus .cf-av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#5B6CFF;color:#fff;font-weight:800;flex:none}
+.coach-focus .cf-who{flex:1;display:flex;flex-direction:column;line-height:1.3}.coach-focus .cf-who b{font-size:18px}.coach-focus .cf-who small{color:#8f9bff;font-weight:700;font-size:12px}
+.coach-focus .cf-row{display:flex;align-items:center;gap:10px;font-size:14px;margin:4px 0 8px}.coach-focus .cf-row .k{color:var(--text-secondary);font-size:13px}
+.coach-focus .cf-line{font-size:14px;line-height:1.7}
+.coach-focus .cf-sub{font-size:12px;color:var(--text-secondary);margin:10px 0 2px}
+.coach-focus .cf-feel{font-size:14px;line-height:1.9}.coach-focus .cf-feel .muted{margin-left:4px}
+.coach-focus .cf-st{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--surface-2)}
+.coach-focus .cf-st.good{color:var(--good)}.coach-focus .cf-st.warn{color:var(--warn)}.coach-focus .cf-st.bad{color:var(--bad)}.coach-focus .cf-st.muted{color:var(--text-secondary)}`;
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function showLogin(msg = '') {

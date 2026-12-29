@@ -430,6 +430,33 @@ function installBanner() {
   const how = k === 'ios' ? '點網址列旁的「<b>⋯</b>」→「<b>分享</b>」→「<b>加入主畫面</b>」（較舊的 iOS 直接點下方的分享鈕）' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
   return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>加到主畫面，像 App 一樣打開</b><br>${how}。之後從主畫面的 TRI LOG 圖示打開就好。</div>`;
 }
+/* 教練看學生：這週有沒有照課表練、哪幾堂沒練、累不累、學生自己的感覺、下一堂 */
+function coachFocusCard() {
+  const st = window.ACCT_STUDENT; if (!st) return '';
+  const t = todayStr(), ws = weekStart(t); let g = 0, y = 0, r = 0, n = 0; const miss = [];
+  for (let i = 0; i < 7; i++) {
+    const d = addDays(ws, i); if (d > t) break;
+    for (const x of dayView(d).rows) {
+      if (x.st === 'rest' || x.st === 'today' && !x.a) continue;
+      n++;
+      if (!x.a) { r++; miss.push(x.p); continue; }
+      const m = +x.p.mins, q = m ? x.a.moving / 60 / m : 1;
+      if (q >= .8 && q <= 1.2) g++; else if (q >= .5 && q <= 1.5) y++; else r++;
+    }
+  }
+  const allWeek = [...Array(7)].reduce((k, _, i) => k + dayView(addDays(ws, i)).rows.filter(x => x.st !== 'rest').length, 0);
+  const fit = fitness(), L = fit[fit.length - 1], tsb = L ? L.ctl - L.atl : 0;
+  const state = !L ? ['還沒有訓練數據', 'muted'] : tsb < -30 ? ['很累，留意恢復', 'bad'] : L.ctl > 5 && L.atl / L.ctl > 1.5 ? ['負荷上升太快', 'warn'] : tsb > 25 ? ['休息偏多', 'muted'] : ['狀態正常', 'good'];
+  const feels = S.acts.filter(a => a.date >= addDays(t, -6) && feelOf(a.id)?.r).slice(0, 3).map(a => { const f = feelOf(a.id); return `<div class="cf-feel"><span class="rpe-chip" style="background:${rpeColor(f.r)}">RPE ${f.r}</span> ${md(a.date)} ${esc(a.name)}${f.n ? `<span class="muted">「${esc(f.n)}」</span>` : ''}</div>`; }).join('');
+  const next = allPlan().filter(p => p.sport !== 'rest' && (p.date > t || p.date === t && !dayView(t).rows.find(x => x.p.id === p.id)?.a)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
+  const w = k => n ? k / n * 100 : 0;
+  return `<div class="card coach-focus"><div class="cf-h"><span class="cf-av">${esc((st.name || '學')[0])}</span><div class="cf-who"><b>${esc(st.name)}</b><small>教練模式 · 能力基準只能看</small></div><button class="btn" id="cfPlan">排課表</button></div>
+    <div class="cf-row"><span class="k">本週到今天</span><span class="ch-bar"><i class="g" style="width:${w(g)}%"></i><i class="y" style="width:${w(y)}%"></i><i class="r" style="width:${w(r)}%"></i></span><b>${g + y}/${n} 完成</b></div>
+    <div class="cf-line">${miss.length ? `<span style="color:var(--bad)">沒練</span>　${miss.slice(0, 4).map(p => `${md(p.date)} ${esc(p.title)}`).join('、')}${miss.length > 4 ? ` 等 ${miss.length} 堂` : ''}` : n ? '<span style="color:var(--good)">●</span> 到今天為止都有練' : allWeek ? '這週的課還沒開始' : '<span style="color:var(--warn)">●</span> 這週還沒排課表'}</div>
+    <div class="cf-line"><span class="cf-st ${state[1]}">${state[0]}</span>${L ? `　體能 ${Math.round(L.ctl)} · 疲勞 ${Math.round(L.atl)} · 狀態 ${tsb > 0 ? '+' : ''}${Math.round(tsb)}` : ''}</div>
+    <div class="cf-sub">最近 7 天的感覺</div>${feels || '<div class="cf-line muted">還沒打分</div>'}
+    <div class="cf-sub">下一堂</div><div class="cf-line">${next ? `${md(next.date)}（${wday(next.date)}）${esc(next.title)}${next.time ? ` · ${esc(next.time)}` : ''}${next.mins ? ` · ${dur(next.mins * 60)}` : ''}` : '<span style="color:var(--warn)">還沒排</span>'}</div></div>`;
+}
 function renderHome() {
   const t = todayStr(), r = mainRace();
   let hero = '';
@@ -488,12 +515,13 @@ function renderHome() {
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
-  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
+  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${coachFocusCard()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
     ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
+  $('#cfPlan')?.addEventListener('click', () => { document.querySelector('nav.bottom [data-tab="plan"]')?.click(); setTimeout(() => openPlanForm(), 50); });
 }
 
 /* ---------- 課表 ---------- */
@@ -1275,7 +1303,7 @@ function renderGoal() {
       <div class="card"><h2>心率區間 <small>儲備心率</small></h2>${zt(hr, (r, i) => { const b = hrBounds(); return `${b[i]}–${i === 4 ? c.maxHr : b[i + 1] - 1} bpm`; })}<p class="small muted" style="margin:8px 0 0;line-height:1.6">安靜心率 ${restHrAt(todayStr()).v}（${restHrAt(todayStr()).src}）、最大心率 ${c.maxHr}。<br>區間＝安靜心率＋（最大心率−安靜心率）× 50／60／70／80／90%。</p></div>
     </div>
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從你的基準值算出來的參考。實際每堂課的強度，請以教練的課表為準。</p>
-    ${mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
+    ${window.ACCT_STUDENT ? '' : mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。' : '開啟 Garmin 直接同步，就能看自己的訓練、睡眠和 HRV。'}</p>
       <div class="row-btns" style="margin:0">${mode() !== 'visitor' ? `<button class="btn" id="syncBtn" ${S.syncing ? 'disabled' : ''}>${S.syncing ? '同步中…' : '🔄 立即同步 Garmin'}</button>` : ''}<button class="btn ${mode() !== 'visitor' ? 'ghost' : ''}" id="ghSet">${mode() !== 'visitor' ? '設定' : '用我的 Garmin'}</button></div></div>`}`;
   setTimeout(drawProj, 0);
