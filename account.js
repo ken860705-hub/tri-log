@@ -72,6 +72,7 @@ async function pull() {
   // 舊版把金鑰和課表放在 users/{uid} 裡：搬到新的位置（金鑰只有本人讀得到），並從原處刪掉
   const oldKey = data.garminKey, cloudKey = k.exists() ? k.data().garminKey : null;
   gOAuth = k.exists() ? k.data().garminOAuth || null : null;
+  gPkceCloud = k.exists() ? k.data().gpkce || null : null;
   setLinked(!!gOAuth?.refresh);
   if (cloudKey) rawSet.call(localStorage, K.key, cloudKey);
   else if (oldKey) { rawSet.call(localStorage, K.key, oldKey); needKey = true; }
@@ -109,13 +110,19 @@ let gOAuth = null;
 const GW = () => (window.S?.cfg?.proxyUrl || window.S?.baseCfg?.proxyUrl || 'https://tri-log-garmin.ken860705.workers.dev').replace(/\/$/, '');
 const G_REDIRECT = 'https://tri.kangyuzt.com/beta/';
 const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const GPK = 'trilog.gpkce', GPK_TTL = 20 * 60e3;
+let gPkceCloud = null, gStarted = 0;
 async function garminConnect() {
   if (location.origin !== 'https://tri.kangyuzt.com') return say('請到 tri.kangyuzt.com 連接 Garmin');
   const r = await fetch(GW() + '/oauth/garmin/client'); const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.client_id) return say(j.error || 'Garmin 官方連接還沒設定好');
   const verifier = b64u(crypto.getRandomValues(new Uint8Array(48))), state = b64u(crypto.getRandomValues(new Uint8Array(16)));
   const challenge = b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
-  sessionStorage.setItem('trilog.gpkce', JSON.stringify({ verifier, state, uid: user.uid, at: Date.now() }));
+  // 存三份：同一分頁、同一瀏覽器的其他分頁、帳號雲端。iPhone 從 Garmin Connect App 回來常會開新分頁，或回到 Safari 而不是主畫面的 App
+  const pk = { verifier, state, uid: user.uid, at: Date.now() }, pks = JSON.stringify(pk);
+  try { sessionStorage.setItem(GPK, pks); rawSet.call(localStorage, GPK, pks); } catch {}
+  gPkceCloud = pk; gStarted = pk.at;
+  await setDoc(ref('users', user.uid, 'private', 'keys'), { gpkce: pk }, { merge: true }).catch(e => console.warn('gpkce', e));
   const q = new URLSearchParams({ response_type: 'code', client_id: j.client_id, code_challenge: challenge, code_challenge_method: 'S256', redirect_uri: G_REDIRECT, state });
   location.href = 'https://connect.garmin.com/oauth2Confirm?' + q;
 }
@@ -217,11 +224,13 @@ async function garminBackfill() {
 }
 async function garminCallback() {
   const q = new URLSearchParams(location.search); if (!q.has('code') && !q.has('error')) return;
-  const saved = (() => { try { return JSON.parse(sessionStorage.getItem('trilog.gpkce') || 'null'); } catch { return null; } })();
-  sessionStorage.removeItem('trilog.gpkce');
+  const st = q.get('state'), parse = v => { try { return JSON.parse(v || 'null'); } catch { return null; } };
+  const saved = [parse(sessionStorage.getItem(GPK)), parse(localStorage.getItem(GPK)), gPkceCloud].find(x => x && x.state === st && x.uid === user.uid) || null;
   history.replaceState(null, '', location.pathname);
-  if (q.has('error')) return say('Garmin 沒有授權：' + q.get('error'));
-  if (!saved || saved.state !== q.get('state') || saved.uid !== user.uid || Date.now() - saved.at > 15 * 60e3) return say('Garmin 連接逾時或不是從這裡開始的，請再按一次「用 Garmin 連接」');
+  if (saved) gPkceClear();
+  if (q.has('error')) return say(q.get('error') === 'access_denied' ? '你在 Garmin 按了「不同意」，所以沒有連結。要連結請再按一次 Garmin 的「連結」' : 'Garmin 沒有授權：' + q.get('error'));
+  if (!saved) return say('沒有接上 Garmin（可能是從別的帳號或很久以前開始的）。請再按一次 Garmin 的「連結」');
+  if (Date.now() - saved.at > GPK_TTL) return say('Garmin 連接超過 20 分鐘，已經失效。請再按一次 Garmin 的「連結」');
   say('正在連接 Garmin…');
   try {
     const r = await fetch(GW() + '/oauth/garmin/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: q.get('code'), verifier: saved.verifier, redirect_uri: G_REDIRECT }) });
@@ -236,6 +245,29 @@ async function garminCallback() {
     garminSync({ quiet: true });
     garminBackfill();
   } catch (e) { say('Garmin 連結失敗：' + e.message); }
+}
+function gPkceClear() {
+  try { sessionStorage.removeItem(GPK); rawDel.call(localStorage, GPK); } catch {}
+  if (gPkceCloud) { gPkceCloud = null; setDoc(ref('users', user.uid, 'private', 'keys'), { gpkce: deleteField() }, { merge: true }).catch(() => {}); }
+}
+/* 從 Garmin 回來時如果開在別的地方（例如 iPhone 主畫面的 App 跳到 Safari 完成連結），回到這裡時重新看一次有沒有連好 */
+async function garminRecheck() {
+  const b = $q('#glGo'); if (b?.disabled) { b.disabled = false; b.textContent = '繼續'; }
+  if (gOAuth?.refresh || !user) return;
+  let pk = null; try { pk = JSON.parse(localStorage.getItem(GPK) || 'null'); } catch {}
+  const t = Math.max(gStarted, pk?.at || 0); if (!t || Date.now() - t > GPK_TTL) return;
+  try {
+    const k = await getDoc(ref('users', user.uid, 'private', 'keys'));
+    const o = k.exists() ? k.data().garminOAuth : null;
+    if (!o?.refresh) return;
+    gOAuth = o; setLinked(true); gStarted = 0;
+    try { sessionStorage.removeItem(GPK); rawDel.call(localStorage, GPK); } catch {}
+    say('已連結 Garmin ✓');
+    $q('#welcome') && ($q('#welcome').dataset.ready = '');
+    window.closeSheet?.();
+    await window.load?.();
+    garminSync({ quiet: true });
+  } catch (e) { console.warn(e); }
 }
 async function garminDisconnect() {
   try { const tok = await gAccess(); if (tok) await fetch(GW() + '/garmin/forget', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }); } catch (e) { console.warn(e); }
@@ -743,7 +775,7 @@ let started = false;
 getRedirectResult(auth).catch(e => showLogin('登入失敗（' + (e.code || e.message) + '）'));
 onAuthStateChanged(auth, async u => {
   user = u;
-  if (!u) { ready = false; return showLogin(); }
+  if (!u) { ready = false; return showLogin(/[?&]code=/.test(location.search) ? 'Garmin 已同意 ✓ 請用剛才的 Google 帳號登入，登入後會自動完成連結' : ''); }
   if (started) return;
   started = true;
   try { await pull(); } catch (e) { console.warn('讀取雲端資料失敗', e); ready = true; }
@@ -753,7 +785,8 @@ onAuthStateChanged(auth, async u => {
   window.__acctResolve();
   hookSettings(); hookPlanDetail(); hookHomeCoach(); garminCallback().catch(e => console.warn(e));
   if (gOAuth?.refresh && !location.search.includes('code=')) setTimeout(() => garminSync({ quiet: true }), 1500);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && gOAuth?.refresh && Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (gOAuth?.refresh) { if (Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); } else garminRecheck(); });
+  window.addEventListener('pageshow', e => { if (e.persisted) garminRecheck(); });
   setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
   if (new URLSearchParams(location.search).get('delete') === '1') { history.replaceState(null, '', location.pathname); sessionStorage.setItem('trilog.chSeen', '1'); setTimeout(openDeleteAccount, 1500); }
