@@ -1,0 +1,17 @@
+// TRI LOG Android App：用 Trusted Web Activity 打開 tri.kangyuzt.com/beta/（Chrome 引擎，Google 登入、Garmin 連結都照常）
+// 雲端打包出「未簽章」的 APK，簽章在本機做，金鑰不放進程式庫
+plugins { id 'com.android.application' }
+android {
+  namespace 'com.kangyuzt.trilog'
+  compileSdk 35
+  defaultConfig {
+    applicationId 'com.kangyuzt.trilog'
+    minSdk 24
+    targetSdk 35
+    versionCode 1
+    versionName '1.0.0'
+  }
+  buildTypes { release { minifyEnabled false } }
+  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0' }

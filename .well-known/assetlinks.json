@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.kangyuzt.trilog",
+    "sha256_cert_fingerprints": ["E8:8D:69:5B:A8:84:36:89:76:AB:43:93:74:F3:A2:D0:74:38:9B:B8:5C:84:9D:EA:D1:9C:79:D4:7E:74:85:E4"]
+  }
+}]

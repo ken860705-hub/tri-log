@@ -11,3 +11,5 @@ scripts/*
 # 個人數據與設定不再放上網站（已搬進帳號版）
 /data
 /config.json
+# Android App 的原始碼（打包好的 APK 放在 app/）
+/android
