@@ -173,7 +173,7 @@ export function analyze(buf, act) {
   if (Object.keys(hh).length) base.hh = hh;
   if (act.sport === 'bike' || act.sport === 'run') {
     const moving = rows.filter(r => (r.v ?? 0) > 0.5 || (r.p ?? 0) > 0);
-    if (moving.some(r => r.hr)) base.hs = series(moving.map(r => r.hr ?? 0));
+    if (moving.some(r => r.hr)) { const h = moving.map(r => r.hr ?? 0), o = []; for (let i = 0; i < h.length; i += 15) { const c = h.slice(i, i + 15).filter(x => x > 0); o.push(c.length ? Math.round(c.reduce((a, b) => a + b, 0) / c.length) : 0); } base.hs = o; } // 沒訊號的秒數不算進平均
     const rt = route(rows); if (rt) base.route = rt;
   }
   const sess = (m.sessionMesgs || [])[0] || {};

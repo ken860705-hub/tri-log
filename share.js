@@ -60,8 +60,10 @@ function drawShare(cv, a, style, plan) {
     if (hrs) { // 心率山坡圖
       const [lo, hi] = woHrRange(hrs), HH = 220, hy = y + 50, HY = h => hy + HH - (Math.min(hi, Math.max(lo, h)) - lo) / (hi - lo) * HH;
       x.save(); x.textAlign = 'left'; x.font = `700 36px ${F}`; x.fillText(`心率${a.avgHr ? `　平均 ${a.avgHr}` : ''}${a.maxHr ? `　最高 ${a.maxHr}` : ''}`, L0, y + 20); x.restore();
-      x.save(); x.shadowBlur = 0; x.beginPath(); x.moveTo(X(.5 / 4), hy + HH); hrs.forEach((h, i) => x.lineTo(X((i + .5) / 4), HY(h ?? lo))); x.lineTo(X((hrs.length - .5) / 4), hy + HH); x.closePath(); x.fillStyle = 'rgba(239,91,115,.42)'; x.fill();
-      x.beginPath(); hrs.forEach((h, i) => { const px = X((i + .5) / 4), py = HY(h ?? lo); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.strokeStyle = HR_HEX; x.lineWidth = 6; x.lineJoin = 'round'; x.stroke(); x.restore();
+      const runs = []; let cur = []; hrs.forEach((h, i) => { if (h == null) { if (cur.length) runs.push(cur); cur = []; } else cur.push([X((i + .5) / 4), HY(h)]); }); if (cur.length) runs.push(cur);
+      x.save(); x.shadowBlur = 0; x.fillStyle = 'rgba(239,91,115,.42)'; x.strokeStyle = HR_HEX; x.lineWidth = 6; x.lineJoin = 'round';
+      for (const rn of runs) { x.beginPath(); x.moveTo(rn[0][0], hy + HH); rn.forEach(([px, py]) => x.lineTo(px, py)); x.lineTo(rn.at(-1)[0], hy + HH); x.closePath(); x.fill(); x.beginPath(); rn.forEach(([px, py], i) => i ? x.lineTo(px, py) : x.moveTo(px, py)); x.stroke(); }
+      x.restore();
       y = hy + HH + 40;
     }
     const sts = [['時間', a.moving >= 3600 ? `${Math.floor(a.moving / 3600)}h ${Math.round(a.moving % 3600 / 60)}m` : `${Math.round(a.moving / 60)} 分`]];

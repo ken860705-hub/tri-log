@@ -652,13 +652,23 @@ function woSvg(sport, w, opt = {}) {
 }
 /* 心率山坡圖：跟課表方塊圖用同一條時間軸，看每一組心率怎麼爬上去 */
 const HR_HEX = '#ef5b73';
-function woHrSeries(a) { const hs = a && S.an?.[a.id]?.hs; if (!hs?.some(x => x > 30)) return null; const r = Math.max(1, Math.round(hs.length / 160)); let last = null; return hs.map((_, i) => { const q = hs.slice(Math.max(0, i - r), i + r + 1).filter(x => x > 30); const v = q.length ? q.reduce((x, y) => x + y, 0) / q.length : last; last = v; return v; }); }
+function woHrSeries(a) { // 心率帶沒訊號的那幾段（比平常低很多）當成空白，不畫成掉到底
+  const hs = a && S.an?.[a.id]?.hs; if (!hs?.some(x => x > 30)) return null;
+  const ok = hs.filter(x => x > 30).sort((x, y) => x - y), cut = Math.max(30, ok[ok.length >> 1] * .6), v = hs.map(x => x > cut ? x : null), r = Math.max(1, Math.round(v.length / 160));
+  return v.map((x, i) => { if (x == null) return null; const q = v.slice(Math.max(0, i - r), i + r + 1).filter(y => y != null); return q.reduce((s2, y) => s2 + y, 0) / q.length; });
+}
+function areaPaths(vals, X, Y, H) { // 有空白就斷開，各段各自塗滿
+  let f = '', l = '', run = [];
+  const flush = () => { if (run.length) { const p = run.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`); f += `M${run[0][0].toFixed(1)},${H} L${p.join(' L')} L${run.at(-1)[0].toFixed(1)},${H} Z `; l += `M${p.join(' L')} `; } run = []; };
+  vals.forEach((v, i) => { if (v == null) flush(); else run.push([X((i + .5) / 4), Y(v)]); }); flush();
+  return { f, l };
+}
 function woHrRange(sm) { const ok = sm.filter(x => x != null), lo = Math.max(40, Math.floor((Math.min(...ok) - 8) / 10) * 10); return [lo, Math.max(Math.ceil((Math.max(...ok) + 4) / 10) * 10, lo + 40)]; }
 function woHrSvg(a, T) {
   const sm = woHrSeries(a); if (!sm) return '';
   const W = 340, H = 76, [lo, hi] = woHrRange(sm), c = cfg(), X = m => m / T * W, Y = h => H - (C0(h, lo, hi) - lo) / (hi - lo) * H;
-  const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v ?? lo).toFixed(1)}`);
-  let o = `<polygon points="${X(.5 / 4).toFixed(1)},${H} ${pts.join(' ')} ${X((sm.length - .5) / 4).toFixed(1)},${H}" fill="${HR_HEX}" fill-opacity=".28"/><polyline points="${pts.join(' ')}" fill="none" stroke="${HR_HEX}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  const ap = areaPaths(sm, X, Y, H);
+  let o = `<path d="${ap.f}" fill="${HR_HEX}" fill-opacity=".28"/><path d="${ap.l}" fill="none" stroke="${HR_HEX}" stroke-width="1.6" stroke-linejoin="round"/>`;
   if (c.lthr > lo && c.lthr < hi) o += `<line x1="0" x2="${W}" y1="${Y(c.lthr)}" y2="${Y(c.lthr)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(c.lthr) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">閾值心率 ${c.lthr}</text>`;
   o += `<text x="2" y="10" fill="#9c9c9c" font-size="10">${hi}</text><text x="2" y="${H - 3}" fill="#9c9c9c" font-size="10">${lo}</text>`;
   o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
@@ -677,17 +687,20 @@ function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len �
 }
 /* 活動圖表（像 Garmin Connect 的「圖表」）：功率、心率、速度／配速、踏頻，每 15 秒一點，共用時間軸 */
 const mClock = m => { const t = Math.round(m * 60), h = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return h ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
-function hillChart(v, { col, T, fmt = x => Math.round(x), lo0 = 0 }) {
+function hillChart(v, { col, T, fmt = x => Math.round(x), lo0 = 0, gap = false }) {
   const ok = v.filter(x => x > 0); if (ok.length < 8) return '';
-  const r = Math.max(1, Math.round(v.length / 170)), sm = v.map((_, i) => { const q = v.slice(Math.max(0, i - r), i + r + 1).filter(x => x > 0); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; });
-  const mx = Math.max(...sm), mn = Math.min(...sm.filter(x => x > 0)), step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (mx - (lo0 === null ? mn : 0)) / s <= 4) || 500;
+  const srt = [...ok].sort((x, y) => x - y), cut = gap ? srt[srt.length >> 1] * .6 : 0, vv = gap ? v.map(x => x > cut ? x : null) : v;
+  const r = Math.max(1, Math.round(v.length / 170)), sm = vv.map((x, i) => { if (x == null) return null; const q = vv.slice(Math.max(0, i - r), i + r + 1).filter(y => y != null && (gap || y > 0)); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; });
+  const nz = sm.filter(x => x > 0), mx = Math.max(...nz), mn = Math.min(...nz), step = [1, 2, 5, 10, 20, 25, 50, 100, 200].find(s => (mx - (lo0 === null ? mn : 0)) / s <= 4) || 500;
   const lo = lo0 === null ? Math.max(0, Math.floor((mn - step / 2) / step) * step) : 0, hi = Math.ceil(mx / step) * step || 1;
   const W = 340, H = 104, X = m => m / T * W, Y = y => H - (Math.max(lo, y) - lo) / (hi - lo) * H;
   let o = '';
-  for (let g = lo; g <= hi + 1e-9; g += step) o += `<line x1="0" x2="${W}" y1="${Y(g).toFixed(1)}" y2="${Y(g).toFixed(1)}" stroke="var(--line)" stroke-width="1"/><text x="2" y="${(Y(g) < 12 ? Y(g) + 10 : Y(g) - 3).toFixed(1)}" fill="#9c9c9c" font-size="9">${fmt(g)}</text>`;
-  const pts = sm.map((y, i) => `${X((i + .5) / 4).toFixed(1)},${(y > 0 ? Y(y) : H).toFixed(1)}`);
-  o += `<polygon points="${X(.5 / 4).toFixed(1)},${H} ${pts.join(' ')} ${X((sm.length - .5) / 4).toFixed(1)},${H}" fill="${col}" fill-opacity=".45"/><polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round"/>`;
-  [0, .25, .5, .75, 1].forEach((f, i) => o += `<text x="${X(T * f).toFixed(1)}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="${i ? i === 4 ? 'end' : 'middle' : 'start'}">${mClock(T * f)}</text>`);
+  for (let g = lo; g <= hi + 1e-9; g += step) o += `<line x1="0" x2="${W}" y1="${Y(g).toFixed(1)}" y2="${Y(g).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>${Y(g) < 12 && H * step / (hi - lo) < 28 ? '' : `<text x="2" y="${(Y(g) < 12 ? Y(g) + 10 : Y(g) - 3).toFixed(1)}" fill="#9c9c9c" font-size="9">${fmt(g)}</text>`}`;
+  const ap = areaPaths(sm, X, Y, H);
+  o += `<path d="${ap.f}" fill="${col}" fill-opacity=".45"/><path d="${ap.l}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round"/>`;
+  const tm = [1, 2, 5, 10, 15, 20, 30, 60, 120].find(s => T / s <= 5) || 240; // 時間軸用整數刻度（0:00、10:00、20:00…）
+  for (let m = 0; m < T - tm * .45; m += tm) o += `<text x="${X(m).toFixed(1)}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="${m ? 'middle' : 'start'}">${mClock(m)}</text>`;
+  o += `<text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="end">${mClock(T)}</text>`;
   return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
 }
 function actCharts(a) {
@@ -698,7 +711,7 @@ function actCharts(a) {
   if (a.sport === 'run' && an.vs?.some(x => x > 0)) out.push(head('配速', [['平均', paceOf(a) ? mmss(paceOf(a)) + ' /km' : null]]) + hillChart(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T, lo0: null, fmt: k => k > 0 ? mmss(3600 / k) : '' }));
   else if (an.vs?.some(x => x > 0)) out.push(head('速度', [['平均', a.distance && a.moving ? (a.distance / a.moving * 3.6).toFixed(1) + ' km/h' : null]]) + hillChart(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T }));
   if (an.ps?.some(x => x > 0) && an.hasPower !== false) out.push(head('功率', [['平均', a.avgW ? a.avgW + ' W' : null], ['標準化', a.np ? a.np + ' W' : null]]) + hillChart(an.ps, { col: '#b04fe0', T }));
-  if (an.hs?.some(x => x > 30)) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + hillChart(an.hs, { col: HR_HEX, T, lo0: null }));
+  if (an.hs?.some(x => x > 30)) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + hillChart(an.hs, { col: HR_HEX, T, lo0: null, gap: true }));
   if (an.cs?.some(x => x > 0)) out.push(head('踏頻', [['平均', a.cad ? a.cad + ' rpm' : null]]) + hillChart(an.cs, { col: '#e76624', T, lo0: null }));
   return out.map(x => `<div class="ch">${x}</div>`).join('');
 }
