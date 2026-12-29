@@ -616,9 +616,9 @@ async function openAccount() {
   $q('#acInvite').onclick = async () => {
     const b = $q('#acInvite'); b.disabled = true;
     try {
-      const code = await makeInvite(), url = `${location.origin}/beta/?invite=${code}`;
-      const msg = `我在 TRI LOG 邀請你當我的教練。點這個連結、用 Google 登入，就能看我的訓練數據、幫我排課表：${url}（7 天內有效，邀請碼 ${code}）`;
-      window.openSheet(`<h3>邀請碼</h3><div class="ac-code">${code}</div><p class="small muted" style="line-height:1.7">7 天內有效。把下面這段傳給教練：</p><div class="note">${escH(msg)}</div>
+      const code = await makeInvite(), url = `https://tri.kangyuzt.com/beta/?invite=${code}`;
+      const msg = `我在 TRI LOG 邀請你當我的教練。點下面的連結、用 Google 登入，就能看我的訓練數據、幫我排課表：\n\n${url}\n\n（7 天內有效）`;
+      window.openSheet(`<h3>邀請碼</h3><div class="ac-code">${code}</div><p class="small muted" style="line-height:1.7">7 天內有效。把下面這段傳給教練：</p><div class="note" style="white-space:pre-wrap;word-break:break-all">${escH(msg)}</div>
         <div class="row-btns"><button class="btn" id="acCopy">複製訊息</button><button class="btn ghost" id="acShare">分享</button><button class="btn ghost" data-close>關閉</button></div>`);
       $q('#acCopy').onclick = () => navigator.clipboard.writeText(msg).then(() => say('已複製'), () => say('複製失敗，請長按選取'));
       $q('#acShare').onclick = () => navigator.share ? navigator.share({ text: msg }).catch(() => {}) : say('這個瀏覽器不能直接分享，請用複製');
@@ -626,7 +626,7 @@ async function openAccount() {
   };
   $q('#acJoinF').onsubmit = async e => {
     e.preventDefault(); const b = $q('#acJoin'); b.disabled = true;
-    try { const n = await joinByCode($q('#acCode').value); say(`已加入，現在可以看 ${n} 的數據`); $q('#acCode').value = ''; renderLinks(); }
+    try { const n = await joinByCode($q('#acCode').value); loadLinks(); window.closeSheet?.(); await openCoachHome(); say(`已成為 ${n} 的教練 ✓ 點他就能看數據`); }
     catch (err) { say(err.code === 'permission-denied' ? '邀請碼不對或已過期' : err.message); }
     b.disabled = false;
   };
@@ -804,24 +804,25 @@ function hookHomeCoach() {
   try { const c = JSON.parse(localStorage.getItem(LS_LINKS()) || 'null'); if (c) { myCoaches = c.c || []; myStudents = c.s || []; coachLine(); } } catch {}
   loadLinks();
 }
-/* 學生傳來的邀請連結（?invite=邀請碼）：登入後直接問要不要加入 */
-async function acceptInvite(code) {
-  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (code.length !== 8) return say('邀請連結不完整，請學生再傳一次');
+/* 學生傳來的邀請連結（?invite=邀請碼）：登入後直接加入，跳到「我的學生」清單，點學生才看他的數據 */
+async function acceptInvite(raw) {
+  // 只取前 8 個邀請碼字元：聊天軟體有時會把連結後面的字一起算進網址
+  const code = (String(raw || '').toUpperCase().match(/[A-Z0-9]{8}/) || [''])[0];
+  if (!code) return say('邀請連結不完整，請學生再傳一次');
   let v = null; try { const d = await getDoc(ref('invites', code)); v = d.exists() ? d.data() : null; } catch (e) { console.warn(e); }
   if (!v) return say('找不到這個邀請碼，請學生再產生一次');
   if (v.student === user.uid) return say('這是你自己的邀請碼，要傳給教練才有用');
-  const name = v.name || '學生', go = () => viewStudent({ student: v.student, studentName: name }).catch(e => say('讀取失敗：' + (e.code || e.message)));
+  const name = v.name || '學生';
   let linked = false; try { linked = (await getDoc(ref('links', `${v.student}_${user.uid}`))).exists(); } catch {}
-  if (linked) { say(`你已經是 ${name} 的教練`); return go(); }
-  if (v.exp.toMillis() < Date.now()) return say('邀請碼已過期，請學生再產生一次');
-  window.openSheet(`<h3>成為 ${escH(name)} 的教練</h3><p class="small muted" style="line-height:1.7">加入後可以看 ${escH(name)} 的訓練紀錄和恢復數據，也能幫他排課表。他的 Garmin 授權你看不到，他也可以隨時移除你。</p>
-    <div class="row-btns"><button class="btn" id="invYes">加入並查看</button><button class="btn ghost" data-close>先不要</button></div>`);
-  $q('#invYes').onclick = async () => {
-    const b = $q('#invYes'); b.disabled = true; b.textContent = '加入中…';
-    try { await joinByCode(code); say(`已加入，現在可以看 ${name} 的數據`); loadLinks(); go(); }
-    catch (e) { b.disabled = false; b.textContent = '加入並查看'; say(e.code === 'permission-denied' ? '邀請碼不對或已過期' : e.message); }
-  };
+  if (!linked) {
+    if (v.exp.toMillis() < Date.now()) return say('邀請碼已過期，請學生再產生一次');
+    try { await joinByCode(code); } catch (e) { return say(e.code === 'permission-denied' ? '邀請碼不對或已過期，請學生再產生一次' : '加入失敗：' + (e.code || e.message)); }
+    loadLinks();
+  }
+  await window.APP_LOADED?.catch(() => {}); // 等網站自己的畫面載完，再打開學生清單
+  window.closeSheet?.();
+  await openCoachHome();
+  say(linked ? `你已經是 ${name} 的教練，點他就能看數據` : `已成為 ${name} 的教練 ✓ 點他就能看數據`);
 }
 
 /* ---------- 啟動：登入完成並取回雲端資料後，網站才開始載入 ---------- */
@@ -849,7 +850,7 @@ onAuthStateChanged(auth, async u => {
   }
   garminCallback().catch(e => console.warn(e));
   const invite = new URLSearchParams(location.search).get('invite');
-  if (invite) { history.replaceState(null, '', location.pathname); sessionStorage.setItem('trilog.chSeen', '1'); setTimeout(() => acceptInvite(invite).catch(e => say(e.message)), 900); }
+  if (invite) { history.replaceState(null, '', location.pathname); sessionStorage.setItem('trilog.chSeen', '1'); say('正在加入教練…'); acceptInvite(invite).catch(e => say('加入失敗：' + (e.code || e.message))); }
   if (gOAuth?.refresh && !location.search.includes('code=')) setTimeout(() => garminSync({ quiet: true }), 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (gOAuth?.refresh) { if (Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); } else garminRecheck(); });
   window.addEventListener('pageshow', e => { if (e.persisted) garminRecheck(); });

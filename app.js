@@ -204,6 +204,7 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
   document.body.classList.add('booted');
 }
 async function load() {
+  if (window.ACCT_STUDENT) return; // 教練正在看學生：不要用自己的資料蓋掉
   if (ghCfg()) return loadFromGitHub();
   if (gKey() || gLinked() || fileSrc()) {
     const bust = '?t=' + Date.now(), j = async (u, d) => { try { const r = await fetch(u + bust); return r.ok ? await r.json() : d; } catch { return d; } };
@@ -1783,5 +1784,5 @@ $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoa
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
 
 try { localStorage.removeItem('trilog.chat'); } catch {}
-(window.ACCOUNT_READY || Promise.resolve()).then(restoreKey).then(loadLocalAn).then(load);
+window.APP_LOADED = (window.ACCOUNT_READY || Promise.resolve()).then(restoreKey).then(loadLocalAn).then(load);
 loadWeather().then(() => { if (S.cfg) renderAll(); });
