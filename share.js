@@ -7,7 +7,8 @@ function shareStats(a) {
   if (a.distance) out.push(['距離', a.sport === 'swim' ? `${a.distance.toLocaleString()} m` : `${(a.distance / 1000).toFixed(2)} km`]);
   if (a.sport === 'run' && p && !badDistance(a)) out.push(['配速', `${mmss(p)} /km`]);
   else if (a.sport === 'swim' && p && !badDistance(a)) out.push(['配速', `${mmss(p)} /100m`]);
-  else if (a.sport === 'bike' && (a.np || a.avgW)) out.push(['平均功率', `${a.avgW || a.np} W`]);
+  else if (a.sport === 'bike' && a.avgW) out.push(['平均功率 AVG', `${a.avgW} W`]);
+  else if (a.sport === 'bike' && a.np) out.push(['標準化功率 NP', `${a.np} W`]);
   else if (a.sport === 'bike' && a.distance && t) out.push(['均速', `${(a.distance / t * 3.6).toFixed(1)} km/h`]);
   out.push(['時間', hm]);
   if (a.sport === 'bike' && a.elev > 50 && out.length < 4) out.push(['爬升', `${a.elev} m`]);

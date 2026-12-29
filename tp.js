@@ -35,36 +35,25 @@ function xtile(a, wide) {
 }
 
 /* 每週合計（TrainingPeaks 右邊那一欄） */
-function wkSum(ws) {
-  const o = { pm: 0, am: 0, pt: 0, at: 0, n: 0, g: 0, dist: { swim: 0, bike: 0, run: 0 } };
-  for (let i = 0; i < 7; i++) {
-    const v = dayView(addDays(ws, i));
-    for (const r of v.rows) {
-      if (r.st === 'rest') continue;
-      o.n++; o.pm += okMin(r.p); o.pt += planTss(r.p);
-      if (r.a) { o.am += r.a.moving / 60; o.at += tss(r.a); if (o.dist[r.a.sport] != null) o.dist[r.a.sport] += r.a.distance || 0; }
-      if (comp(r) === 'g') o.g++;
-    }
-    for (const a of v.extra) { o.am += a.moving / 60; o.at += tss(a); if (o.dist[a.sport] != null) o.dist[a.sport] += a.distance || 0; }
-  }
-  return o;
-}
+function wkSum(ws) { return weekStats(ws); } // core.js：和首頁、週報同一個定義
 const distTxt = d => [d.swim ? `游 ${(d.swim / 1000).toFixed(1)}k` : '', d.bike ? `騎 ${Math.round(d.bike / 1000)}k` : '', d.run ? `跑 ${(d.run / 1000).toFixed(1)}k` : ''].filter(Boolean);
 function sumCell(ws) {
   const o = wkSum(ws);
-  return `<div class="cal-sum"><div class="cs-r"><span>時數</span><b>${hmin(o.am)}</b><small>/ ${hmin(o.pm)}</small></div>
+  return `<div class="cal-sum">${o.n ? `<div class="cs-r"><span>時數</span><b>${hmin(o.am)}</b><small>/ ${hmin(o.pm)}</small></div>
     <div class="cs-r"><span>TSS</span><b>${Math.round(o.at)}</b><small>/ ${Math.round(o.pt)}</small></div>
-    ${o.n ? `<div class="cs-r"><span>完成</span><b>${o.g}</b><small>/ ${o.n}</small></div>` : ''}
+    <div class="cs-r"><span>完成</span><b>${o.done}</b><small>/ ${o.n} 堂</small></div>` : `<div class="cs-r"><span>未排課</span></div>${o.am ? `<div class="cs-r"><span>實際</span><b>${hmin(o.am)}</b></div><div class="cs-r"><span>TSS</span><b>${Math.round(o.at)}</b></div>` : ''}`}
     <div class="cs-d">${distTxt(o.dist).join('<br>')}</div></div>`;
 }
 function sumCard(ws) {
-  const o = wkSum(ws), pct = (a, b) => b ? Math.min(100, a / b * 100) : (a ? 100 : 0);
+  const o = wkSum(ws), pct = (a, b) => b ? Math.min(100, a / b * 100) : 0;
+  if (!o.n) return `<div class="card wk-sum"><div class="ws-g"><div><div class="k">這週</div><div class="v">未排課</div></div><div><div class="k">實際時數</div><div class="v">${hmin(o.am)}</div></div><div><div class="k">實際 TSS</div><div class="v">${Math.round(o.at)}</div></div></div></div>`;
   return `<div class="card wk-sum"><div class="ws-g">
-    <div><div class="k">時數</div><div class="v">${hmin(o.am)}<small> / ${hmin(o.pm)}</small></div><div class="bar"><i style="width:${pct(o.am, o.pm)}%"></i></div></div>
-    <div><div class="k">TSS</div><div class="v">${Math.round(o.at)}<small> / ${Math.round(o.pt)}</small></div><div class="bar"><i style="width:${pct(o.at, o.pt)}%"></i></div></div>
-    <div><div class="k">照課表完成</div><div class="v">${o.g}<small> / ${o.n} 堂</small></div><div class="bar"><i style="width:${pct(o.g, o.n)}%;background:var(--good)"></i></div></div></div>
+    <div><div class="k">時數 <small>實際/預定</small></div><div class="v">${hmin(o.am)}<small> / ${hmin(o.pm)}</small></div><div class="bar"><i style="width:${pct(o.am, o.pm)}%"></i></div></div>
+    <div><div class="k">TSS <small>實際/預估</small></div><div class="v">${Math.round(o.at)}<small> / ${Math.round(o.pt)}</small></div><div class="bar"><i style="width:${pct(o.at, o.pt)}%"></i></div></div>
+    <div><div class="k">課表完成</div><div class="v">${o.done}<small> / ${o.n} 堂</small></div><div class="bar"><i style="width:${pct(o.done, o.n)}%;background:var(--good)"></i></div><div class="ws-sub">${wsTxt.due(o)}</div></div></div>
     ${distTxt(o.dist).length ? `<div class="ws-d">${distTxt(o.dist).join(' · ')}</div>` : ''}
-    <div class="cp-legend"><span class="cp-g">照課表</span><span class="cp-y">差一點</span><span class="cp-r">沒完成</span><span class="cp-n">還沒練</span></div></div>`;
+    <div class="cp-legend"><span class="cp-g">照課表</span><span class="cp-y">差一點</span><span class="cp-r">沒完成</span><span class="cp-n">還沒練</span></div>
+    <p class="small muted" style="margin:6px 2px 0;line-height:1.6">時數和 TSS 的實際值含課表外的訓練。顏色看時間：練了課表的 80–120% 是綠、50–150% 是黃。</p></div>`;
 }
 
 /* 行事曆格子：weeks＝每週的星期一 */
@@ -115,8 +104,8 @@ renderPlan = function () {
       const base = todayStr().slice(0, 7) + '-01', [y, m] = base.split('-').map(Number), dt = new Date(Date.UTC(y, m - 1 + S.mo, 1));
       const first = dt.toISOString().slice(0, 10), mon = first.slice(0, 7), last = new Date(Date.UTC(dt.getUTCFullYear(), dt.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
       const weeks = []; for (let w = weekStart(first); w <= last; w = addDays(w, 7)) weeks.push(w);
-      let at = 0, pt = 0, g = 0, n = 0; weeks.forEach(w => { const o = wkSum(w); at += o.at; pt += o.pt; g += o.g; n += o.n; });
-      nav.outerHTML = `<div class="weeknav"><button data-mo="-1" aria-label="上個月">‹</button><div class="wk">${dt.getUTCFullYear()} 年 ${dt.getUTCMonth() + 1} 月<small>照課表 ${g}/${n} · TSS ${Math.round(at)} / ${Math.round(pt)}</small></div><button data-mo="1" aria-label="下個月">›</button></div>`;
+      const M = planStats(first, addDays(last, 1)), at = M.at, pt = M.pt; // 只算這個月的日子，不含前後月
+      nav.outerHTML = `<div class="weeknav"><button data-mo="-1" aria-label="上個月">‹</button><div class="wk">${dt.getUTCFullYear()} 年 ${dt.getUTCMonth() + 1} 月<small>${M.n ? `完成 ${M.done}/${M.n} 堂 · ` : '未排課 · '}TSS ${Math.round(at)}${M.n ? ` / ${Math.round(pt)}` : ''}</small></div><button data-mo="1" aria-label="下個月">›</button></div>`;
       root.querySelector('.ptoday')?.remove();
       const pl = root.querySelector('.plist');
       if (pl) pl.outerHTML = `<div class="card cal-card">${calGrid(weeks, { month: mon })}<div class="cp-legend"><span class="cp-g">照課表</span><span class="cp-y">差一點</span><span class="cp-r">沒完成</span><span class="cp-n">還沒練</span><span class="cp-x">課表外</span></div>${wide ? '' : '<p class="small muted" style="margin:6px 2px 0">點一下日期看當天內容。數字＝時數與 TSS。</p>'}</div>${!wide && S.calSel ? dayDetail(S.calSel) : ''}`;
@@ -140,8 +129,7 @@ function pmcSeries() {
   const fit = fitness(); if (!fit.length) return null;
   const t = todayStr(), daily = {};
   for (const p of allPlan()) if (p.date > t) daily[p.date] = (daily[p.date] || 0) + planTss(p);
-  let { ctl, atl } = fit.at(-1); const fut = [];
-  for (let i = 1; i <= 14; i++) { const d = addDays(t, i), x = daily[d] || 0, tsb = ctl - atl; ctl += (x - ctl) / 42; atl += (x - atl) / 7; fut.push({ d, t: x, ctl, atl, tsb, f: 1 }); }
+  const fut = pmcRun(daily, addDays(t, 1), addDays(t, 14), fit.at(-1)).map(x => ({ ...x, f: 1 })); // 未來 14 天：用課表的預估 TSS 推算，不是實際數據
   const past = fit.slice(-S.pmcR);
   return { all: [...past, ...(Object.keys(daily).length ? fut : [])], ti: past.length - 1 };
 }

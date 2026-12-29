@@ -224,6 +224,32 @@ html.standalone .apps { display: none; }
 .g-small { margin: 14px 0 0; font-size: 12px; color: var(--mute); line-height: 1.6; }
 .guide .btn { width: 100%; justify-content: center; margin-top: 14px; }
 .guide .g-again { margin-top: 12px; }
+.guide [hidden] { display: none !important; }
+.g-browser { margin: 14px 0 0; font-size: 13px; font-weight: 700; }
+.guide .g-copy { margin-top: 14px; }
+.guide button.btn { font: inherit; font-weight: 700; cursor: pointer; }
+.guide button.btn.line { background: transparent; color: var(--ink); }
+.coach-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 520px; margin: 0 auto; }
+.coach-pair img { width: 100%; height: auto; border-radius: 22px; border: 1px solid var(--line); background: #0e0f12; }
+.coachg { width: min(1040px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 26px 26px 22px; }
+.cg-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.cg-head h3 { font-size: 22px; }
+.cg-head p { margin: 6px 0 0; font-size: 14px; color: var(--mute); line-height: 1.6; }
+.cg-x { flex: none; width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; }
+.guide ol.cg-steps { grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 20px; counter-reset: none; }
+.guide .cg-steps li { display: flex; flex-direction: column; align-items: stretch; gap: 8px; font-size: 14px; line-height: 1.6; color: var(--mute); }
+.cg-steps img { width: 100%; height: auto; border-radius: 18px; border: 1px solid var(--line); background: #0e0f12; margin-bottom: 6px; }
+.cg-steps b { display: flex; gap: 8px; align-items: center; font-size: 16px; color: var(--ink); line-height: 1.35; }
+.cg-n { width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; display: grid; place-items: center; font-size: 14px; flex: none; }
+.cg-foot { display: flex; gap: 10px; margin-top: 20px; }
+.cg-foot .btn { width: auto; flex: 1; margin-top: 0; }
+@media (max-width: 860px) { .guide ol.cg-steps { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) {
+  .coachg { padding: 20px 16px 18px; }
+  .guide ol.cg-steps { grid-template-columns: 1fr; gap: 26px; }
+  .cg-steps img { max-width: 300px; margin: 0 auto 6px; }
+  .cg-foot { flex-direction: column; }
+}
 </style>
 </head>
 <body>
@@ -249,7 +275,7 @@ html.standalone .apps { display: none; }
   <p class="intro"><span data-l="zh">整合課表、訓練紀錄與恢復數據，讓每一次努力，都更接近你的目標。</span><span data-l="en">Your plan, your training log and your recovery data in one place, so every effort brings you closer to your goal.</span></p>
   <div class="acts">
     <a class="btn main" href="/beta"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-l="zh">使用 Google 帳號開始</span><span data-l="en">Start with Google</span></a>
-    <a class="btn line" href="#coach"><span data-l="zh">我是教練</span><span data-l="en">I’m a coach</span></a>
+    <a class="btn line" href="#coach" data-guide="coach"><span data-l="zh">我是教練</span><span data-l="en">I’m a coach</span></a>
   </div>
   <p class="note"><span data-l="zh">免費使用。Garmin 一鍵連結自動同步，其他手錶可以上傳 .fit 檔。</span><span data-l="en">Free to use. Garmin connects in one tap and syncs on its own; other watches can upload .fit files.</span></p>
   <div class="apps">
@@ -307,15 +333,17 @@ html.standalone .apps { display: none; }
 <section class="sec" id="coach"><div class="wrap grid">
   <div class="txt">
     <h2><span data-l="zh">教練和選手，在同一份課表上工作</span><span data-l="en">Coach and athlete, working on the same plan</span></h2>
-    <p><span data-l="zh">選手在網站上產生邀請碼傳給教練，教練用自己的 Google 帳號登入、輸入，就看得到選手的紀錄，也能直接幫他排課表。</span><span data-l="en">The athlete creates an invite code and sends it. The coach signs in with their own Google account, enters it, and can see the athlete’s training and edit their plan.</span></p>
+    <p><span data-l="zh">選手在設定裡產生邀請連結傳給教練。教練點連結、用自己的 Google 帳號登入，就自動加入，看得到選手的紀錄，也能直接幫他排課表。不用輸入任何密碼或代碼。</span><span data-l="en">The athlete creates an invite link in Settings and sends it. The coach taps it and signs in with their own Google account. That’s it: they can see the athlete’s training and edit the plan. No codes to type.</span></p>
     <ul class="feat">
-      <li><b><span data-l="zh">學生總覽</span><span data-l="en">Athlete overview</span></b><span data-l="zh">誰這週完成幾堂、最近一次練了什麼、下一堂有沒有排、體能和疲勞狀態。</span><span data-l="en">Sessions done this week, latest workout, whether the next one is planned, fitness and form.</span></li>
-      <li><b><span data-l="zh">教練自己也是選手</span><span data-l="en">Coaches who train too</span></b><span data-l="zh">同一個帳號記錄自己的訓練，按一下切換去幫學生排課。</span><span data-l="en">Log your own training on the same account and switch to an athlete in one tap.</span></li>
-      <li><b><span data-l="zh">選手決定權限</span><span data-l="en">Athletes stay in control</span></b><span data-l="zh">邀請碼 7 天後失效，選手隨時可以移除教練，移除後教練就看不到。</span><span data-l="en">Codes expire after 7 days. Athletes can remove a coach at any time, and access ends right away.</span></li>
+      <li><b><span data-l="zh">學生清單</span><span data-l="en">Athlete list</span></b><span data-l="zh">誰這週完成幾堂、最近一次練了什麼、下一堂有沒有排、體能和疲勞狀態。</span><span data-l="en">Sessions done this week, latest workout, whether the next one is planned, fitness and form.</span></li>
+      <li><b><span data-l="zh">週課表上直接排課</span><span data-l="en">Plan right on the week</span></b><span data-l="zh">點學生先看到他的週課表，哪一天要排就按那天的「＋」，也能一次貼上 LINE 課表。</span><span data-l="en">Tap an athlete to open their week. Tap “+” on any day to add a session, or paste a whole plan from LINE.</span></li>
+      <li><b><span data-l="zh">教練自己也是選手</span><span data-l="en">Coaches who train too</span></b><span data-l="zh">下方「學生」「自己」切換；看學生時整頁變藍色，不會搞混。</span><span data-l="en">Switch between “Athletes” and “Me” at the bottom. The page turns blue while you’re viewing an athlete.</span></li>
+      <li><b><span data-l="zh">選手決定權限</span><span data-l="en">Athletes stay in control</span></b><span data-l="zh">邀請連結 7 天後失效，選手隨時可以移除教練，移除後教練就看不到。</span><span data-l="en">Invite links expire after 7 days. Athletes can remove a coach at any time, and access ends right away.</span></li>
     </ul>
+    <p style="margin-top:22px"><a class="btn line" href="#coach" data-guide="coach"><span data-l="zh">看教練怎麼操作</span><span data-l="en">See how coaching works</span></a></p>
   </div>
-  <div><div class="shot"><img src="img/site-coach.jpg" width="1600" height="784" alt="教練的學生總覽畫面" loading="lazy"></div>
-    <p class="cap"><span data-l="zh">教練登入後的學生總覽。畫面為示範數據。</span><span data-l="en">A coach’s athlete overview. Demo data.</span></p></div>
+  <div><div class="coach-pair"><img src="img/coach-2.jpg" width="640" height="1385" alt="教練的學生清單" loading="lazy"><img src="img/coach-3.jpg" width="640" height="1385" alt="幫學生排課：週課表每天都有一個加號" loading="lazy"></div>
+    <p class="cap"><span data-l="zh">教練的學生清單，和幫學生排課的週課表。畫面為示範數據。</span><span data-l="en">A coach’s athlete list and an athlete’s week. Demo data.</span></p></div>
 </div></section>
 
 <section class="sec" id="devices"><div class="wrap">
@@ -374,15 +402,41 @@ html.standalone .apps { display: none; }
   </div>
 </div></section>
 </main>
+<dialog class="guide coachg" id="guide-coach" aria-labelledby="gc-h">
+  <div class="cg-head"><div><h3 id="gc-h"><span data-l="zh">教練怎麼用 TRI LOG</span><span data-l="en">How coaching works in TRI LOG</span></h3>
+    <p><span data-l="zh">不用註冊、不用輸入代碼。請學生傳邀請連結給你，點開用 Google 登入就好。</span><span data-l="en">No sign-up form and no codes. Ask your athlete for an invite link, open it and sign in with Google.</span></p></div>
+    <button class="cg-x g-close" aria-label="關閉">×</button></div>
+  <p class="g-warn" hidden><span data-l="zh">你現在在 LINE、IG 或 FB 裡面，Google 可能不讓你登入。請先點右上角「⋯」，選「用瀏覽器開啟」。</span><span data-l="en">You’re inside LINE, Instagram or Facebook, where Google sign-in may be blocked. Tap “⋯” at the top right and choose “Open in browser”.</span></p>
+  <ol class="cg-steps">
+    <li><img src="img/coach-1.jpg" width="640" height="1385" alt="選手的設定頁：產生邀請連結給我的教練" loading="lazy"><b><span class="cg-n">1</span><span data-l="zh">學生傳邀請連結給你</span><span data-l="en">Your athlete sends you a link</span></b><span data-l="zh">學生在他自己的 TRI LOG 點「設定」→「產生邀請連結給我的教練」，用 LINE 傳給你。不要自己產生邀請碼。</span><span data-l="en">In their own TRI LOG, the athlete opens Settings and taps “Create an invite link for my coach”, then sends it to you. Don’t create a code yourself.</span></li>
+    <li><img src="img/coach-2.jpg" width="640" height="1385" alt="教練的學生清單" loading="lazy"><b><span class="cg-n">2</span><span data-l="zh">點連結、用 Google 登入</span><span data-l="en">Open it and sign in with Google</span></b><span data-l="zh">自動加入，不用再按確認。下方會出現「學生」，看得到每位學生這週的完成度、最近訓練和下一堂。</span><span data-l="en">You’re added automatically. “Athletes” appears at the bottom with each athlete’s week, latest session and next session.</span></li>
+    <li><img src="img/coach-3.jpg" width="640" height="1385" alt="學生的週課表，每天右邊一個加號" loading="lazy"><b><span class="cg-n">3</span><span data-l="zh">在週課表上排課</span><span data-l="en">Plan on their week</span></b><span data-l="zh">點學生先看到他的週課表。要排哪一天，就按那一天右邊的「＋」，選項目填內容；也可以一次貼上 LINE 課表。學生馬上看得到。</span><span data-l="en">Tap an athlete to open their week. Tap “+” next to any day, pick the sport and fill it in, or paste a whole plan from LINE. They see it right away.</span></li>
+    <li><img src="img/coach-4.jpg" width="640" height="1385" alt="教練模式：整頁藍色，上方可以切總覽、紀錄、分析" loading="lazy"><b><span class="cg-n">4</span><span data-l="zh">看數據，再切回自己</span><span data-l="en">Check their data, then switch back</span></b><span data-l="zh">整頁藍色就是在看學生。上方切總覽、紀錄、分析、目標；學生的 FTP、心率等能力基準只能看不能改。按下方「自己」回到你自己的訓練。</span><span data-l="en">Blue means you’re viewing an athlete. Use the tabs at the top for overview, log, analysis and goals. Their FTP and heart-rate settings are view-only. Tap “Me” at the bottom to return to your own training.</span></li>
+  </ol>
+  <div class="cg-foot"><a class="btn main" href="/beta"><span data-l="zh">用 Google 登入</span><span data-l="en">Sign in with Google</span></a><button class="btn line g-close" type="button"><span data-l="zh">知道了</span><span data-l="en">Got it</span></button></div>
+  <p class="g-small"><span data-l="zh">已經收到學生的連結？直接點那個連結就好，會自動帶你登入並加入。畫面為示範數據。</span><span data-l="en">Already have a link from your athlete? Just open it; it signs you in and adds you. Screens show demo data.</span></p>
+</dialog>
 <dialog class="guide" id="guide-ios" aria-labelledby="gi-h">
-  <div class="g-top"><img src="brand/trilog-icon.svg" width="44" height="44" alt=""><div><h3 id="gi-h"><span data-l="zh">把 TRI LOG 加到 iPhone 主畫面</span><span data-l="en">Add TRI LOG to your iPhone Home Screen</span></h3><p><span data-l="zh">加好之後從主畫面打開，就像 App 一樣，不會看到網址列。</span><span data-l="en">Open it from the Home Screen and it works like an app, without the address bar.</span></p></div></div>
-  <p class="g-warn" hidden><span data-l="zh">你現在在 LINE、IG 或 FB 裡面。請先點右上角「⋯」，選「用 Safari 開啟」，再照下面做。</span><span data-l="en">You’re inside LINE, Instagram or Facebook. Tap “⋯” at the top right, choose “Open in Safari”, then follow the steps.</span></p>
-  <ol>
-    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg></span><span><span data-l="zh">在 Safari 點網址列旁的 <b>⋯</b>，再點 <b>分享</b>。<br><small>較舊的 iOS：直接點下方的分享鈕</small></span><span data-l="en">In Safari, tap <b>⋯</b> next to the address bar, then <b>Share</b>.<br><small>Older iOS: tap the Share button at the bottom</small></span></span><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span></li>
+  <div class="g-top"><img src="brand/trilog-icon.svg" width="44" height="44" alt=""><div><h3 id="gi-h"><span data-l="zh">把 TRI LOG 加到 iPhone 主畫面</span><span data-l="en">Add TRI LOG to your iPhone Home Screen</span></h3><p><span data-l="zh">iPhone 規定網站不能自己裝到主畫面，要從瀏覽器的「分享」加入，只要三步。加好之後從主畫面打開就像 App，不會看到網址列。</span><span data-l="en">iPhone doesn’t let a website install itself. You add it from the browser’s Share menu in three steps. Then it opens from your Home Screen like an app, without the address bar.</span></p></div></div>
+  <p class="g-warn" hidden><span data-l="zh">你現在在 LINE、IG 或 FB 裡面，這裡加不了。請先點右上角「⋯」，選「用 Safari 開啟」，再按一次 iPhone 按鈕。</span><span data-l="en">You’re inside LINE, Instagram or Facebook, which can’t do this. Tap “⋯” at the top right, choose “Open in Safari”, then tap the iPhone button again.</span></p>
+  <p class="g-browser" hidden></p>
+  <ol data-b="safari">
+    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg></span><span><span data-l="zh">點 Safari 的 <b>分享</b> 按鈕。<br><small>新版 iOS：先點網址列旁的 <b>⋯</b>，再點 <b>分享</b></small></span><span data-l="en">Tap Safari’s <b>Share</b> button.<br><small>On newer iOS, tap <b>⋯</b> next to the address bar, then <b>Share</b>.</small></span></span></li>
     <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span><span data-l="zh">往下滑，點 <b>加入主畫面</b>。</span><span data-l="en">Scroll down and tap <b>Add to Home Screen</b>.</span></span></li>
     <li><span class="g-ic g-num">✓</span><span><span data-l="zh">「網頁 App」開關保持開啟，點右上角 <b>新增</b>。</span><span data-l="en">Keep “Open as Web App” on and tap <b>Add</b>.</span></span></li>
-    <li><span class="g-ic"><img src="brand/trilog-icon.svg" width="26" height="26" alt=""></span><span><span data-l="zh">回到主畫面，點 <b>TRI LOG</b> 圖示，用 Google 帳號登入。</span><span data-l="en">Go to your Home Screen, tap <b>TRI LOG</b> and sign in with Google.</span></span></li>
   </ol>
+  <ol data-b="chrome" hidden>
+    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3.5M8 7l4-4 4 4"/><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8a1.5 1.5 0 0 0-1.5-1.5H16"/></svg></span><span><span data-l="zh">點網址列旁邊的 <b>分享</b> 圖示（方框加向上箭頭）。</span><span data-l="en">Tap the <b>Share</b> icon next to the address bar (a box with an up arrow).</span></span></li>
+    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span><span data-l="zh">往下滑，點 <b>加入主畫面</b>。</span><span data-l="en">Scroll down and tap <b>Add to Home Screen</b>.</span></span></li>
+    <li><span class="g-ic g-num">✓</span><span><span data-l="zh">點右上角 <b>新增</b>。</span><span data-l="en">Tap <b>Add</b>.</span></span></li>
+  </ol>
+  <ol data-b="other" hidden>
+    <li><span class="g-ic g-num">1</span><span><span data-l="zh">點下面的 <b>複製網址</b>。</span><span data-l="en">Tap <b>Copy link</b> below.</span></span></li>
+    <li><span class="g-ic g-num">2</span><span><span data-l="zh">打開 <b>Safari</b>，在網址列貼上並前往。</span><span data-l="en">Open <b>Safari</b>, paste it in the address bar and go.</span></span></li>
+    <li><span class="g-ic g-num">3</span><span><span data-l="zh">在 Safari 再按一次 iPhone 按鈕，照步驟加入主畫面。</span><span data-l="en">Tap the iPhone button again in Safari and follow the steps.</span></span></li>
+  </ol>
+  <button class="btn line g-copy" type="button" hidden><span data-l="zh">複製網址</span><span data-l="en">Copy link</span></button>
+  <p class="g-small"><span data-l="zh">加好後，回到主畫面點 TRI LOG 圖示，用 Google 帳號登入。</span><span data-l="en">Then tap the TRI LOG icon on your Home Screen and sign in with Google.</span></p>
   <button class="btn main g-close"><span data-l="zh">知道了</span><span data-l="en">Got it</span></button>
 </dialog>
 <dialog class="guide" id="guide-android" aria-labelledby="ga-h">
@@ -454,15 +508,31 @@ html.standalone .apps { display: none; }
   if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone');
   document.querySelectorAll('[data-guide]').forEach(function (b) {
     if ((ios && b.dataset.guide === 'ios') || (android && b.dataset.guide === 'android')) { b.classList.add('mine'); b.parentNode.insertBefore(b, b.parentNode.firstChild); }
-    b.onclick = function () {
+    b.onclick = function (e) {
       var d = document.getElementById('guide-' + b.dataset.guide); if (!d) return;
-      d.querySelector('.g-warn').hidden = !inApp;
+      if (e) e.preventDefault();
+      var w = d.querySelector('.g-warn'); if (w) w.hidden = !inApp;
+      if (b.dataset.guide === 'ios') {
+        // iPhone 不允許網站自己加到主畫面：依目前的瀏覽器給對的步驟
+        var br = inApp ? 'inapp' : /CriOS/.test(ua) ? 'chrome' : /EdgiOS|FxiOS|GSA\/|OPiOS|DuckDuckGo/.test(ua) ? 'other' : 'safari';
+        d.querySelectorAll('ol[data-b]').forEach(function (o) { o.hidden = o.dataset.b !== (br === 'inapp' ? 'safari' : br); });
+        d.querySelector('.g-copy').hidden = br !== 'other';
+        var gb = d.querySelector('.g-browser');
+        gb.hidden = br !== 'chrome' && br !== 'other';
+        gb.innerHTML = br === 'chrome' ? '<span data-l="zh">你現在用的是 Chrome，照下面做：</span><span data-l="en">You’re using Chrome. Do this:</span>'
+          : '<span data-l="zh">這個瀏覽器不一定有「加入主畫面」，建議用 Safari：</span><span data-l="en">This browser may not offer Add to Home Screen. Safari works best:</span>';
+      }
       if (b.dataset.guide === 'android' && !inApp) { var a = document.createElement('a'); a.href = '/app/trilog.apk'; a.download = 'TRI-LOG.apk'; document.body.appendChild(a); a.click(); a.remove(); }
       if (d.showModal) d.showModal(); else d.setAttribute('open', '');
     };
   });
+  var cp = document.querySelector('#guide-ios .g-copy');
+  if (cp) cp.onclick = function () {
+    var u = location.origin + '/', ok = function () { cp.querySelector('[data-l="zh"]').textContent = '已複製 ✓'; cp.querySelector('[data-l="en"]').textContent = 'Copied ✓'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(u).then(ok, function () { prompt('複製這個網址', u); }); else prompt('複製這個網址', u);
+  };
   document.querySelectorAll('.guide').forEach(function (d) {
-    d.querySelector('.g-close').onclick = function () { d.close ? d.close() : d.removeAttribute('open'); };
+    d.querySelectorAll('.g-close').forEach(function (x) { x.onclick = function () { d.close ? d.close() : d.removeAttribute('open'); }; });
     d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
   });
 })();

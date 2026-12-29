@@ -563,10 +563,10 @@ function hookCoachWrites() {
 function stuSummary(l, u, g, pl) {
   const P = x => { try { return JSON.parse(x || 'null'); } catch { return null; } };
   const data = u?.exists() ? u.data().data || {} : {}, gd = g?.exists() ? g.data() : {};
-  const acts = (P(gd.acts) || []).sort((a, b) => b.start.localeCompare(a.start)), plan = (P(pl?.exists() ? pl.data().items : '[]') || []);
+  const acts = (P(gd.acts) || []).map(fixTime).sort((a, b) => b.start.localeCompare(a.start)), plan = (P(pl?.exists() ? pl.data().items : '[]') || []);
   const t = todayStr(), ws = weekStart(t), we = addDays(ws, 6);
   // 用學生自己的能力設定算 TSS
-  const keep = [window.ACCT_STUDENT, window.ACCT_SET]; window.ACCT_STUDENT = { uid: l.student }; window.ACCT_SET = P(data.settings) || {};
+  const keep = [window.ACCT_STUDENT, window.ACCT_SET, S.base]; window.ACCT_STUDENT = { uid: l.student }; window.ACCT_SET = P(data.settings) || {}; S.base = P(data.baseHist) || [];
   let o;
   try {
     const used = new Set(), match = p => { const ok = [p.sport, ...(p.alt || [])]; const a = acts.find(x => x.date === p.date && !used.has(x.id) && ok.includes(x.sport)); if (a) used.add(a.id); return a; };
@@ -576,9 +576,10 @@ function stuSummary(l, u, g, pl) {
     for (const p of wk) { const a = match(p); if (a) { doneIds.add(p.id); const m = +p.mins, q = m ? a.moving / 60 / m : 1; if (q >= .8 && q <= 1.2) g2++; else if (q >= .5 && q <= 1.5) y++; else r++; } else if (p.date < t) r++; }
     const next = plan.filter(p => p.sport !== 'rest' && (p.date > t || (p.date === t && !doneIds.has(p.id)))).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
     const daily = {}; for (const a of acts) daily[a.date] = (daily[a.date] || 0) + tss(a);
-    let ctl = 0, atl = 0; for (let d = addDays(t, -180); d <= t; d = addDays(d, 1)) { const x = daily[d] || 0; ctl += (x - ctl) / 42; atl += (x - atl) / 7; }
-    o = { n: wk.length, g: g2, y, r, last: acts[0], next, ctl, atl, tsb: ctl - atl, synced: gd.syncedAt, photo: u?.exists() ? u.data().photo : '' };
-  } finally { [window.ACCT_STUDENT, window.ACCT_SET] = keep; }
+    const first = acts.map(a => a.date).sort()[0] || t, pm = pmcRun(daily, first, t).at(-1) || { ctl: 0, atl: 0 }, { ctl, atl } = pm; // 和學生總覽同一套算法、同一個起點
+    const due = wk.filter(p => p.date < t || doneIds.has(p.id)); // 已到期：今天以前，或今天已經練了
+    o = { n: wk.length, done: doneIds.size, due: due.length, dueDone: due.filter(p => doneIds.has(p.id)).length, g: g2, y, r, last: acts[0], next, ctl, atl, tsb: ctl - atl, synced: gd.syncedAt, photo: u?.exists() ? u.data().photo : '' };
+  } finally { [window.ACCT_STUDENT, window.ACCT_SET, S.base] = keep; }
   return o;
 }
 /* ---------- 教練：下方「學生」分頁（學生清單） ---------- */
@@ -663,7 +664,7 @@ async function renderStudentsTab() {
   el.innerHTML = `<div class="st-top"><h1>我的學生 <small>${studs.length} 位</small></h1></div>
     <div class="ch-list">${studs.map(l => `<div class="ch-card${l.student === cur ? ' on' : ''}" data-chs="${escH(l.id)}"><div class="ch-body"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></div>
       <div class="ch-act"><button class="btn" data-chp="${escH(l.id)}">${l.student === cur ? '正在看 · ' : ''}看課表、排課</button><button class="btn ghost" data-chv="${escH(l.id)}">總覽</button></div></div>`).join('')}</div>
-    <p class="small muted" style="margin-top:14px;line-height:1.6">完成度：綠＝照課表、黃＝差一點、紅＝沒完成。<br>要新增學生：請學生在他自己的 TRI LOG 產生邀請連結傳給你，你點連結就加進來了。</p>`;
+    <p class="small muted" style="margin-top:14px;line-height:1.6">長條顏色：綠＝時間在課表的 80–120%、黃＝差一點、紅＝沒練或差很多。「完成」算的是有練到的堂數；「到今天」只算今天以前到期的課。<br>要新增學生：請學生在他自己的 TRI LOG 產生邀請連結傳給你，你點連結就加進來了。</p>`;
   const open = (id, tab) => { const l = studs.find(x => x.id === id); if (!l) return; if (l.student === cur) return goSection(tab);
     viewStudent(l).then(() => goSection(tab)).catch(e => say('讀取失敗：' + (e.code || e.message))); };
   el.querySelectorAll('[data-chv]').forEach(b => b.onclick = () => open(b.dataset.chv, 'home'));
@@ -679,7 +680,8 @@ async function renderStudentsTab() {
       const sp = a => (SP2[a.sport] || {}).name || a.sport, hm = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}` : `${m} 分`; };
       const ago = o.last ? Math.round((Date.parse(todayStr()) - Date.parse(o.last.date)) / 864e5) : null;
       card.innerHTML = `<div class="ch-h">${o.photo ? `<span class="ch-av" style="background-image:url('${encodeURI(o.photo)}')"></span>` : `<span class="ch-av">${escH((l.studentName || '學')[0])}</span>`}<b>${escH(l.studentName || '學生')}</b><span class="ch-st ${st[1]}">${st[0]}</span></div>
-        <div class="ch-row"><span class="k">本週完成</span><span class="ch-bar"><i class="g" style="width:${w(o.g)}%"></i><i class="y" style="width:${w(o.y)}%"></i><i class="r" style="width:${w(o.r)}%"></i></span><b>${o.g}/${o.n}</b></div>
+        <div class="ch-row"><span class="k">本週課表</span><span class="ch-bar"><i class="g" style="width:${w(o.g)}%"></i><i class="y" style="width:${w(o.y)}%"></i><i class="r" style="width:${w(o.r)}%"></i></span><b>${o.n ? `完成 ${o.done}/${o.n} 堂` : '未排課'}</b></div>
+        ${o.n ? `<div class="ch-sub muted">到今天 ${o.due ? `${o.dueDone}/${o.due} 堂` : '還沒有到期的課'}</div>` : ''}
         <div class="ch-g"><div><span class="k">最近訓練</span>${o.last ? `<b>${md(o.last.date)} ${escH(sp(o.last))} ${hm(o.last.moving / 60)}</b><small class="${ago > 3 ? 'warn' : 'muted'}">${ago === 0 ? '今天' : ago + ' 天前'}</small>` : '<b>–</b>'}</div>
           <div><span class="k">下一堂</span>${o.next ? `<b>${md(o.next.date)} ${escH(o.next.title)}</b><small class="muted">${escH([o.next.time, o.next.mins ? hm(o.next.mins) : ''].filter(Boolean).join(' · '))}</small>` : '<b class="warn">還沒排</b>'}</div>
           <div><span class="k">體能 CTL</span><b>${Math.round(o.ctl)}</b></div><div><span class="k">狀態 TSB</span><b>${o.tsb > 0 ? '+' : ''}${Math.round(o.tsb)}</b></div></div>`;
@@ -689,7 +691,7 @@ async function renderStudentsTab() {
 
 async function openAccount() {
   window.openSheet(`<h3>我的帳號</h3><p class="small muted" style="line-height:1.7">${escH(user.displayName || '')}<br>${escH(user.email || '')}</p>
-    <p class="small muted" style="line-height:1.7">Garmin 連動、課表、能力設定會自動存到這個帳號，換手機登入就會回來。Garmin 連動的授權只有你自己讀得到，教練也看不到。</p>
+    <p class="small muted" style="line-height:1.7">Garmin 連動、訓練和恢復數據、課表、能力基準、RPE 感覺會自動存到這個帳號，換手機登入就會回來。照片和 PDF 附件存在這支手機，700 KB 以內的另外備份到帳號。外觀（深淺色）只套用在這支手機。Garmin 連動的授權只有你自己讀得到，教練也看不到。</p>
     <h2 style="font-size:15px;margin:16px 0 6px">我是選手：我的教練</h2><div id="acCoaches" class="small muted">讀取中…</div>
     <p class="small muted" style="line-height:1.7;margin:6px 0 0">要讓教練看你的資料：你產生邀請連結傳給教練，教練點連結就加入了。</p>
     <div class="row-btns"><button class="btn" id="acInvite">產生邀請連結給我的教練</button></div>
@@ -798,6 +800,7 @@ body.ch-open { overflow: hidden; }
 .ch-st.good { color: var(--good); } .ch-st.warn { color: var(--warn); } .ch-st.bad { color: var(--bad); } .ch-st.muted { color: var(--text-secondary); }
 .ch-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
 .ch-row .k, .ch-g .k { font-size: 12px; color: var(--text-secondary); }
+.ch-sub { font-size: 12px; margin: -4px 0 2px; text-align: right; }
 .ch-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surface-2); display: flex; overflow: hidden; }
 .ch-bar i { display: block; height: 100%; } .ch-bar .g { background: var(--good); } .ch-bar .y { background: #e0b400; } .ch-bar .r { background: var(--bad); }
 .ch-g { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
@@ -855,6 +858,7 @@ body.coach-view #stuBar>span:first-child::before{background:#fff}
 .coach-focus .cf-av{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#5B6CFF;color:#fff;font-weight:800;flex:none}
 .coach-focus .cf-who{flex:1;display:flex;flex-direction:column;line-height:1.3}.coach-focus .cf-who b{font-size:18px}.coach-focus .cf-who small{color:#8f9bff;font-weight:700;font-size:12px}
 .coach-focus .cf-row{display:flex;align-items:center;gap:10px;font-size:14px;margin:4px 0 8px}.coach-focus .cf-row .k{color:var(--text-secondary);font-size:13px}
+.coach-focus .cf-sub2{font-size:12px;margin:-6px 0 8px;text-align:right}
 .coach-focus .cf-line{font-size:14px;line-height:1.7}
 .coach-focus .cf-sub{font-size:12px;color:var(--text-secondary);margin:10px 0 2px}
 .coach-focus .cf-feel{font-size:14px;line-height:1.9}.coach-focus .cf-feel .muted{margin-left:4px}
