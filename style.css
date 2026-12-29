@@ -807,10 +807,31 @@ html.light .cal-d.today .cd-n::before { background: var(--brand-black); }
 .toast { background: var(--brand-black); color: var(--brand-white); border: 1px solid #2A2D33; box-shadow: none; }
 
 /* 載入畫面 */
-#boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); transition: opacity .25s; }
-#boot img { width: 56px; height: auto; }
-body.booted #boot { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #boot { transition: none; } }
+#boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); transition: opacity .3s; }
+#boot .bt-in { display: flex; flex-direction: column; align-items: center; }
+#boot img { width: 60px; height: auto; }
+body.booted.boot-done #boot { opacity: 0; pointer-events: none; }
+/* 開機動畫：游泳、自行車、跑步依序亮起，下面的線分三段填滿（一輪 2.1 秒） */
+.bt-row { display: flex; gap: 22px; margin-top: 34px; }
+.bt-i { width: 34px; height: 34px; opacity: .22; transform: scale(.9); animation: btOn 2.1s ease-out infinite; }
+.bt-bike { animation-delay: .7s; } .bt-run { animation-delay: 1.4s; }
+@keyframes btOn { 0% { opacity: .22; transform: scale(.9); } 7% { opacity: 1; transform: scale(1.12); } 16% { transform: scale(1); } 30% { opacity: 1; } 40%, 100% { opacity: .22; transform: scale(.9); } }
+.bt-wave { animation: btWave .9s linear infinite; }
+@keyframes btWave { to { transform: translateX(6.8px); } }
+.bt-wh { animation: btSpin .8s linear infinite; }
+@keyframes btSpin { to { transform: rotate(360deg); } }
+.bt-bob { animation: btBob .35s ease-in-out infinite alternate; }
+@keyframes btBob { to { transform: translateY(-1.4px); } }
+.bt-bar { display: flex; gap: 4px; width: 146px; height: 3px; margin-top: 18px; }
+.bt-bar i { flex: 1; border-radius: 2px; background: var(--line); position: relative; overflow: hidden; }
+.bt-bar i::after { content: ''; position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; animation: 2.1s linear infinite; }
+.bt-bar i:nth-child(1)::after { background: #338ced; animation-name: btF1; }
+.bt-bar i:nth-child(2)::after { background: #e76624; animation-name: btF2; }
+.bt-bar i:nth-child(3)::after { background: #00a888; animation-name: btF3; }
+@keyframes btF1 { 0% { transform: scaleX(0); } 30%, 95% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes btF2 { 0%, 33% { transform: scaleX(0); } 63%, 95% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes btF3 { 0%, 66% { transform: scaleX(0); } 93%, 95% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #boot { transition: none; } .bt-i, .bt-wave, .bt-wh, .bt-bob, .bt-bar i::after { animation: none; } .bt-i { opacity: 1; transform: none; } .bt-bar i::after { transform: none; } }
 
 /* 歡迎頁 Logo */
 .wl-logo { display: block; width: 125px; height: auto; margin-bottom: 4px; }
