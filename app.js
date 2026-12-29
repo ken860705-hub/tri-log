@@ -348,6 +348,7 @@ function actRow(a, chip = '') {
     <div class="main"><div class="t">${esc(a.name)}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${feelChip(a)}${chip}</div>`;
 }
 function sampleBanner() {
+  if (window.ACCT_BETA || window.ACCT_STUDENT) return ''; // 帳號版不會顯示別人的資料；教練看學生時也不顯示
   if (mode() === 'visitor' && !S.meta.sample && !S.copied) return `<div class="banner">這是網站主人的訓練紀錄。想看<b>你自己的</b>？開啟 Garmin 直接同步就可以。<div style="margin-top:8px"><button class="btn" id="ghSet">用我的 Garmin</button></div></div>`;
   if (S.copied || (S.meta.sample && !ghCfg())) return `<div class="banner">${S.copied ? '歡迎使用！' : '目前顯示的是<b>示範數據</b>。'}設定好 GitHub 和 Garmin 直接同步，按一下同步，就會換成你自己的紀錄。<div style="margin-top:8px"><button class="btn" id="ghSet">開始設定</button></div></div>`;
   return S.meta.sample ? `<div class="banner">目前顯示的是<b>示範數據</b>。照著設定教學接上 Garmin 後，就會換成你自己的紀錄。</div>` : '';
