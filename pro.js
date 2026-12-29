@@ -64,7 +64,7 @@ function weightAt(d) {
 function runLthr() { const r = byDate(S.acts.filter(a => a.sport === 'run' && AN(a)?.lthr)).pop(); return AN(r)?.lthr || cfg().lthr; }
 function bikeKind(a) { if (a.trainer || /indoor|virtual/.test(a.type)) return 'indoor'; const k = a.distance ? (a.elev || 0) / (a.distance / 1000) : 0; return k >= 10 ? 'climb' : 'outdoor'; }
 const BK = { indoor: '室內', outdoor: '室外', climb: '爬坡' };
-const workLaps = an => { const L = (an?.laps || []).filter(l => l.t > 20); const w = L.filter(l => ['interval', 'active'].includes(l.int)); const rest = L.filter(l => ['rest', 'recovery'].includes(l.int)); return rest.length ? w : L.length >= 3 ? L.filter(l => !['warmup', 'cooldown'].includes(l.int)) : []; };
+const workLaps = (an, sp) => { const L = (an?.laps || []).filter(l => l.t > 20 && !lapBad(sp, l)); const w = L.filter(l => ['interval', 'active'].includes(l.int)); const rest = L.filter(l => ['rest', 'recovery'].includes(l.int)); return rest.length ? w : L.length >= 3 ? L.filter(l => !['warmup', 'cooldown'].includes(l.int)) : []; };
 function isInterval(a) {
   const an = AN(a), L = (an?.laps || []).filter(l => l.t > 20);
   if ((a.intervals || 0) >= 3) return true;
@@ -88,7 +88,7 @@ const RK = { interval: '間歇', threshold: '閾值', tempo: '節奏', long: '�
 /* ---------- 同課表：同一個教練課表標題，或分圈結構相同 ---------- */
 function planTitleOf(a) { for (const x of dayView(a.date).rows) if (x.a && x.a.id === a.id) return x.p.title; return null; }
 function lapSig(a) {
-  const L = workLaps(AN(a)); if (L.length < 3) return null;
+  const L = workLaps(AN(a), a.sport); if (L.length < 3) return null;
   return a.sport === 'bike' ? L.map(l => Math.round(l.t / 60)).join('-') : L.map(l => Math.round((l.d || 0) / 50) * 50).join('-');
 }
 function sameSessions(a) {
@@ -97,7 +97,7 @@ function sameSessions(a) {
   return byDate(S.acts.filter(x => x.id !== a.id && x.sport === a.sport && ((t && planTitleOf(x) === t) || (sig && lapSig(x) === sig)))).reverse().slice(0, 6);
 }
 function sessionKey(a) { // 同課表比較時看的數字：主課（工作段）的平均
-  const L = workLaps(AN(a)), w = L.length ? L : null;
+  const L = workLaps(AN(a), a.sport), w = L.length ? L : null;
   const tt = w ? w.reduce((s, l) => s + l.t, 0) : a.moving;
   const avg = f => w ? w.reduce((s, l) => s + (f(l) || 0) * l.t, 0) / tt : null;
   if (a.sport === 'bike') return { main: w ? Math.round(avg(l => l.p)) : (a.np || a.avgW), hr: w ? Math.round(avg(l => l.hr)) : a.avgHr, cad: w ? Math.round(avg(l => l.cad)) : a.cad, n: w?.length };
@@ -229,12 +229,12 @@ function renderSwim() {
   const L = inSpan(f);
   const sw = a => isOw(a) || !okField(a, 'swolf') ? null : AN(a)?.all?.swolf ?? a.swolf, rate = a => AN(a)?.all?.rate ?? (a.cad || null), dps = a => { const v = AN(a)?.all?.dps ?? a.dps; return v > 0.5 && v < 5 ? v : null; }, pc = a => AN(a)?.all?.pace ?? paceOf(a);
   const tr = L.filter(a => sw(a) || rate(a));
-  const lapPts = []; for (const a of L) for (const l of AN(a)?.laps || []) if (l.v && l.cad && l.d >= 50) lapPts.push({ x: l.cad, y: Math.round(100 / l.v), a, recent: a.date >= sinceD(30) });
+  const lapPts = []; for (const a of L) for (const l of AN(a)?.laps || []) if (l.v && l.cad && l.d >= 50 && !lapBad('swim', l)) lapPts.push({ x: l.cad, y: Math.round(100 / l.v), a, recent: a.date >= sinceD(30) });
   const hv = L.filter(a => AN(a)?.h1 && AN(a)?.h2).reverse();
   const fs = (k) => { let b = null; for (const a of f) { const v = a.fs?.[k]; if (v && (!b || v < b.t)) b = { t: v, a }; } return b; };
   const html = `${chips('swim', [['all', `全部 ${all.length}`], ['pool', `泳池 ${all.filter(a => !isOw(a)).length}`], ['ow', `開放水域 ${all.filter(isOw).length}`]], PRO.swimF)}${spanChips()}${cntLine(cnt, raw, L.length, 'distance')}
     ${card('游泳效率', tr.length >= 2 ? `${[['SWOLF', '越低越好', sw, '#338ced', -1, 0], ['划頻', '次/分', rate, '#6aabf1', 0, 0], ['每划距離', '公尺', dps, '#00a888', 1, 2], ['配速', '/100m', pc, '#9dc8f7', -1, 'p']].map(([n, u, fn, , b, dp], i) => hillRow('pSw' + i, n, u, tr.filter(fn).map(a => +fn(a)), dp === 'p' ? v => mmss(v) : v => (+v).toFixed(dp), b)).join('')}
-      ${pnote('SWOLF＝每趟秒數＋划手次數。數字來自手錶記錄的每一趟（FIT 檔），沒有分析過的用 Garmin 摘要。開放水域沒有 SWOLF。')}` : emptyC('需要至少 2 次游泳紀錄。'))}
+      ${pnote('SWOLF＝每趟秒數＋划手次數。數字來自手錶記錄的每一趟（FIT 檔），沒有分析過的用 Garmin 摘要。部分裝置會提供開放水域 SWOLF，本平台不把它和泳池 SWOLF 混在一起比較，所以這裡只算泳池。')}` : emptyC('需要至少 2 次游泳紀錄。'))}
     ${card('划頻與配速', lapPts.length >= 4 ? `${srTable(lapPts)}${pnote('把每一組（50m 以上）依划頻分組，算出平均配速。同樣划頻下近 30 天比更早快（綠色）＝每一划更有效。划頻變快配速卻沒變快，可能是划水不夠完整。')}` : emptyC('需要有分組的游泳紀錄。'))}
     ${card('前後段效率', hv.length ? `<table class="tight"><tr><th>日期</th><th>前半</th><th>後半</th><th>變化</th></tr>${hv.slice(0, 8).map(a => { const n = AN(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${a.distance}m</span></td><td>${mmss(n.h1.pace)}${n.h1.swolf ? `<br><span class="muted">SWOLF ${n.h1.swolf}</span>` : ''}</td><td>${mmss(n.h2.pace)}${n.h2.swolf ? `<br><span class="muted">SWOLF ${n.h2.swolf}</span>` : ''}</td><td class="${n.h2.pace - n.h1.pace > 5 ? 'bad' : n.h2.pace - n.h1.pace > 2 ? 'warn' : 'good'}">${n.h2.pace >= n.h1.pace ? '+' : ''}${Math.round(n.h2.pace - n.h1.pace)} 秒</td></tr>`; }).join('')}</table>${pnote('把自由式的每一趟分成前後兩半比較（每 100m 配速）。226 要游 3.8K，後半掉速越少越好。')}` : emptyC('需要 400m 以上、有逐趟紀錄的游泳。'))}
     ${card('最快分段', `<table><tr><th>距離</th><th>最快</th><th>日期</th></tr>${['100', '400', '1000'].map(k => { const b = fs(k); return `<tr><td>${k}m</td><td>${b ? tStr(b.t) : '–'}</td><td>${b ? md(b.a.date) : '–'}</td></tr>`; }).join('')}</table>${pnote('Garmin 記錄的單次游泳中最快的一段。')}`)}
@@ -299,7 +299,7 @@ function progTile(name, s, unit, better, digits = 0, fmt) {
 function renderAbility() {
   const A = abilitySeries(), c = cfg();
   const css = A.bs('css'), lt = A.bs('runT');
-  const fs400 = byDate(S.acts.filter(a => a.sport === 'swim' && a.fs?.['400'])).map(a => ({ d: a.date, v: a.fs['400'] }));
+  const fs400 = byDate(S.acts.filter(a => a.sport === 'swim' && a.fs?.['400'] && okField(a, 'distance'))).map(a => ({ d: a.date, v: a.fs['400'] }));
   const fs400p = fs400.map(p => ({ d: p.d, v: p.v / 4 })).filter(p => p.v >= 60 && p.v <= 240);
   $('#proBody').innerHTML = `${card('能力進步', `<div class="tiles abil">
       ${progTile('FTP', A.fb, 'W', 1)}${progTile('W/kg', A.wkg, '', 1, 2)}
@@ -390,23 +390,32 @@ function reportData(P) {
   A.filter(a => AN(a)?.dec > 10).forEach(a => flags.push(`${md(a.date)}「${a.name}」心率解耦 ${AN(a).dec}%，後段心率飄高`));
   const low = W.filter(w => w.hrv && w.hrvLow && w.hrv < w.hrvLow); if (low.length) flags.push(`有 ${low.length} 天 HRV 低於平衡範圍`);
   bricks().filter(x => x.r.date >= P.s && x.r.date < P.e).forEach(x => flags.push(`${md(x.r.date)} 有騎跑轉換訓練`));
-  return { A, cur: tot(A), prev: tot(B), sp: MAIN4.map(s => [s, tot(A, s)]), planned, done, PS, prs, key, flags,
+  // 期間還沒結束（例如本週才星期二）：和「上週同期」比，另外列出上週完整的量，不拿不完整的一週去比完整的一週
+  const t = todayStr(), ongoing = P.e > t && P.s <= t, nDays = ongoing ? diffDays(P.s, t) + 1 : diffDays(P.s, P.e);
+  const sameEnd = ongoing ? (addDays(P.ps, nDays) < P.s ? addDays(P.ps, nDays) : P.s) : P.s, BS = S.acts.filter(a => a.date >= P.ps && a.date < sameEnd);
+  return { A, cur: tot(A), prev: tot(B), prevSame: tot(BS), ongoing, nDays, sameEnd, sp: MAIN4.map(s => [s, tot(A, s)]), planned, done, PS, prs, key, flags,
     hrv: mean2(W.map(w => w.hrv)), hrvB: mean2(WB.map(w => w.hrv)), rhr: mean2(W.map(w => w.rhr)), rhrB: mean2(WB.map(w => w.rhr)), sleep: mean2(W.map(w => w.sleepS)), sleepB: mean2(WB.map(w => w.sleepS)) };
 }
 function renderReport() {
-  const P = periodOf(), D = reportData(P);
-  const ch = (a, b) => a != null && b ? ` <span class="${a >= b ? 'good' : 'warn'}">${a >= b ? '▲' : '▼'}${Math.abs((a - b) / b * 100).toFixed(0)}%</span>` : '';
+  const P = periodOf(), D = reportData(P), wk = PRO.rep === 'week';
+  const unit = wk ? '週' : '月', prevName = wk ? '上週' : '上個月';
+  const prevShort = wk ? '上週' : '上月', sameLabel = D.ongoing ? `${prevShort}同期` : prevShort;
+  const base = D.ongoing ? D.prevSame : D.prev;
+  // 百分比旁邊寫清楚比的是哪一段；前一期是 0 就說沒有可比較的資料
+  const ch = (a, b) => a == null ? '' : !b ? `<span class="muted">${sameLabel}沒有訓練，無可比較資料</span>` : `<span class="${a >= b ? 'good' : 'warn'}">${a >= b ? '▲' : '▼'}${Math.abs((a - b) / b * 100).toFixed(0)}%</span><span class="muted"> vs ${sameLabel}</span>`;
+  const chAvg = (a, b) => a == null || !b ? '' : `<span class="${a >= b ? 'good' : 'warn'}">${a >= b ? '▲' : '▼'}${Math.abs((a - b) / b * 100).toFixed(0)}%</span><span class="muted"> vs ${prevName}平均</span>`; // 平均值不受天數影響，和完整的前一期比
+  const full = (v, f) => D.ongoing ? `<div class="h muted">${prevShort}整${unit}：${f(v)}</div>` : '';
   $('#proBody').innerHTML = `${chips('rep', [['week', '週報'], ['month', '月報']], PRO.rep)}
-    <div class="weeknav"><button data-pro-off="-1" aria-label="往前">‹</button><div class="wk">${P.name}<small>${P.label}</small></div><button data-pro-off="1" aria-label="往後" ${PRO.repOff >= 0 ? 'disabled' : ''}>›</button></div>
-    ${D.A.length ? `${card('訓練量', `<div class="tiles"><div class="tile"><div class="k">總時數</div><div class="v">${hrs(D.cur.t)}<small>時</small></div><div class="h">${ch(D.cur.t, D.prev.t)}<span class="muted"> vs 前期</span></div></div>
-        <div class="tile"><div class="k">訓練壓力</div><div class="v">${Math.round(D.cur.tss)}</div><div class="h">${ch(D.cur.tss, D.prev.tss)}</div></div>
+    <div class="weeknav"><button data-pro-off="-1" aria-label="往前">‹</button><div class="wk">${P.name}<small>${P.label}${D.ongoing ? ` · 截至今天（第 ${D.nDays} 天）<br>比較：${prevShort}同期 ${md(P.ps)}–${md(addDays(D.sameEnd, -1))}` : ''}</small></div><button data-pro-off="1" aria-label="往後" ${PRO.repOff >= 0 ? 'disabled' : ''}>›</button></div>
+    ${D.A.length ? `${card('訓練量', `<div class="tiles"><div class="tile"><div class="k">總時數</div><div class="v">${hrs(D.cur.t)}<small>時</small></div><div class="h">${ch(D.cur.t, base.t)}</div>${full(D.prev.t, v => hrs(v) + ' 時')}</div>
+        <div class="tile"><div class="k">訓練壓力</div><div class="v">${Math.round(D.cur.tss)}</div><div class="h">${ch(D.cur.tss, base.tss)}</div>${full(D.prev.tss, v => Math.round(v))}</div>
         <div class="tile"><div class="k">課表完成</div><div class="v">${D.PS.n ? `${D.PS.done}/${D.PS.n}` : '–'}<small>${D.PS.n ? ' 堂' : ''}</small></div><div class="h muted">${D.PS.n ? `${P.e > todayStr() ? `到今天 ${D.PS.due ? `${D.PS.dueDone}/${D.PS.due}` : '還沒有到期'}` : `完成率 ${wsTxt.pct(D.PS.done, D.PS.n)}`}` : '未排課'}</div></div></div>
       <table style="margin-top:12px"><tr><th>項目</th><th>次數</th><th>距離</th><th>時數</th></tr>${D.sp.filter(([, x]) => x.n).map(([s, x]) => `<tr><td><span style="color:${SPORTS[s].color}">●</span> ${SPORTS[s].name}</td><td>${x.n}</td><td>${s === 'strength' ? '–' : s === 'swim' ? x.d.toLocaleString() + ' m' : km(x.d) + ' km'}</td><td>${hrs(x.t)}</td></tr>`).join('')}</table>`)}
       ${card('進步與新紀錄', D.prs.length ? `<ul class="facts">${D.prs.map(x => `<li>🎉 ${x}</li>`).join('')}</ul>` : emptyC('這段期間沒有刷新紀錄。'))}
       ${card('重點訓練', D.key.map(a => actRow(a)).join(''), '訓練壓力最高')}
-      ${card('恢復', `<div class="tiles"><div class="tile"><div class="k">HRV</div><div class="v">${D.hrv?.toFixed(0) ?? '–'}<small>ms</small></div><div class="h">${ch(D.hrv, D.hrvB)}</div></div>
-        <div class="tile"><div class="k">安靜心率</div><div class="v">${D.rhr?.toFixed(0) ?? '–'}</div><div class="h muted">前期 ${D.rhrB?.toFixed(0) ?? '–'}</div></div>
-        <div class="tile"><div class="k">平均睡眠</div><div class="v">${D.sleep ? hm(D.sleep) : '–'}</div><div class="h muted">前期 ${D.sleepB ? hm(D.sleepB) : '–'}</div></div></div>
+      ${card('恢復', `<div class="tiles"><div class="tile"><div class="k">HRV</div><div class="v">${D.hrv?.toFixed(0) ?? '–'}<small>ms</small></div><div class="h">${chAvg(D.hrv, D.hrvB)}</div></div>
+        <div class="tile"><div class="k">安靜心率</div><div class="v">${D.rhr?.toFixed(0) ?? '–'}</div><div class="h muted">${prevName}平均 ${D.rhrB?.toFixed(0) ?? '–'}</div></div>
+        <div class="tile"><div class="k">平均睡眠</div><div class="v">${D.sleep ? hm(D.sleep) : '–'}</div><div class="h muted">${prevName}平均 ${D.sleepB ? hm(D.sleepB) : '–'}</div></div></div>
         ${D.flags.length ? `<ul class="facts" style="margin-top:10px">${D.flags.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`)}
       ${pnote('以上由網站根據 Garmin 數據自動整理。')}` : card('沒有訓練', emptyC('這段期間沒有訓練紀錄。'))}`;
 }
@@ -465,12 +474,15 @@ function proActDetail(a) {
     if (n?.h1 && n?.h2) h += `<h2 class="sh">前後半段</h2><table><tr><th></th><th>配速/100m</th><th>SWOLF</th><th>划頻</th></tr><tr><td>前半</td><td>${mmss(n.h1.pace)}</td><td>${n.h1.swolf ?? '–'}</td><td>${n.h1.rate ?? '–'}</td></tr><tr><td>後半</td><td>${mmss(n.h2.pace)}</td><td>${n.h2.swolf ?? '–'}</td><td>${n.h2.rate ?? '–'}</td></tr></table>`;
   }
   // 每一組
-  const L = (n?.laps || []).filter(l => l.t > 5);
-  if (L.length >= 2) {
+  const L0 = (n?.laps || []).filter(l => l.t > 5), L = L0.filter(l => !lapBad(a.sport, l)), LB = L0.filter(l => lapBad(a.sport, l));
+  if (L.length >= 2 || LB.length) {
     const head = a.sport === 'bike' ? '<th>時間</th><th>功率</th><th>心率</th><th>踏頻</th>' : a.sport === 'run' ? '<th>距離</th><th>配速</th><th>心率</th><th>步頻</th>' : '<th>距離</th><th>配速</th><th>心率</th><th>划數</th>';
     const cell = l => a.sport === 'bike' ? `<td>${mmss(l.t)}</td><td>${l.p ?? '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ?? '–'}</td>` : a.sport === 'run' ? `<td>${l.d ? km(l.d) : '–'}</td><td>${l.d ? mmss(l.t / l.d * 1000) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ? l.cad * 2 : '–'}</td>` : `<td>${l.d}m</td><td>${l.d ? mmss(l.t / l.d * 100) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.str ?? '–'}</td>`;
     const IN = { warmup: '熱身', cooldown: '緩和', rest: '休息', recovery: '恢復', interval: '', active: '' };
-    h += `<h2 class="sh">每一組 <small class="muted">${L.length} 組</small></h2><table class="tight laps"><tr><th>#</th>${head}</tr>${L.map((l, i) => `<tr class="${['rest', 'recovery', 'warmup', 'cooldown'].includes(l.int) ? 'muted' : ''}"><td>${i + 1}${IN[l.int] ? `<br><span class="muted">${IN[l.int]}</span>` : ''}</td>${cell(l)}</tr>`).join('')}</table>`;
+    const rows = list => list.map(l => `<tr class="${['rest', 'recovery', 'warmup', 'cooldown'].includes(l.int) ? 'muted' : ''}"><td>${L0.indexOf(l) + 1}${IN[l.int] ? `<br><span class="muted">${IN[l.int]}</span>` : ''}</td>${cell(l)}</tr>`).join('');
+    if (L.length) h += `<h2 class="sh" id="ad-laps">每一組 <small class="muted">${L.length} 組${LB.length ? `（另有 ${LB.length} 組異常，收在下面）` : ''}</small></h2><table class="tight laps"><tr><th>#</th>${head}</tr>${rows(L)}</table>`;
+    // 異常分段：距離和時間對不上的分段獨立收合，預設不展開，也不參加最快分段、配速趨勢、划頻、SWOLF、效率等分析（心率仍可看）
+    if (LB.length) h += `<details class="dq-laps"${L.length ? '' : ' id="ad-laps"'}><summary>異常分段 ${LB.length} 組 <small class="muted">距離和時間對不上，沒有算進任何分析</small></summary><table class="tight laps"><tr><th>#</th>${head}</tr>${rows(LB)}</table><p class="small muted" style="margin:6px 0 0">這些分段的距離、配速、划數不可信；心率是手錶另外量的，仍保留在心率區間裡。</p></details>`;
   }
   // 同課表比較
   const same = sameSessions(a);

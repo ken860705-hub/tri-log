@@ -27,11 +27,11 @@ function tile(r, wide) {
   if (p.sport === 'rest') return `<div class="cal-t cp-rest${wide ? ' item' : ''}" data-plan="${esc(p.id)}" data-act=""><span class="ct-s">休</span><span class="ct-n">${esc(p.title || '休息')}</span></div>`;
   const bad = !a && +p.mins > 720, m = a ? a.moving / 60 : okMin(p), t = Math.round(a ? tss(a) : planTss(p));
   return `<div class="cal-t cp-${c}${wide ? ' item' : ''}" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}" style="--sc:${s.hex}" title="${esc(p.title)}">
-    <span class="ct-s">${s.short}</span><span class="ct-n">${esc(p.title)}</span><span class="ct-m">${bad ? '<b class="bad-t" title="課表時間可能填錯">時間?</b>' : m ? hmin(m) : ''}${t ? `<i>${t}</i>` : ''}</span></div>`;
+    <span class="ct-s">${s.short}</span><span class="ct-n">${esc(p.title)}</span><span class="ct-m">${bad ? '<b class="bad-t" title="課表時間可能填錯">時間?</b>' : m ? hmin(m) : ''}${t ? `<i title="${a ? '實際' : '預估'} TSS">TSS ${t}${a ? '' : '<small>預估</small>'}</i>` : ''}</span></div>`;
 }
 function xtile(a, wide) {
   const s = SPORTS[a.sport] || SPORTS.other;
-  return `<div class="cal-t cp-x${wide ? ' item' : ''}" data-act="${a.id}" style="--sc:${s.hex}" title="${esc(a.name)}"><span class="ct-s">${s.short}</span><span class="ct-n">${esc(a.name)}</span><span class="ct-m">${hmin(a.moving / 60)}<i>${Math.round(tss(a))}</i></span></div>`;
+  return `<div class="cal-t cp-x${wide ? ' item' : ''}" data-act="${a.id}" style="--sc:${s.hex}" title="${esc(a.name)}"><span class="ct-s">${s.short}</span><span class="ct-n">${esc(a.name)}</span><span class="ct-m">${hmin(a.moving / 60)}<i title="實際 TSS">TSS ${Math.round(tss(a))}</i></span></div>`;
 }
 
 /* 每週合計（TrainingPeaks 右邊那一欄） */
@@ -108,7 +108,7 @@ renderPlan = function () {
       nav.outerHTML = `<div class="weeknav"><button data-mo="-1" aria-label="上個月">‹</button><div class="wk">${dt.getUTCFullYear()} 年 ${dt.getUTCMonth() + 1} 月<small>${M.n ? `完成 ${M.done}/${M.n} 堂 · ` : '未排課 · '}TSS ${Math.round(at)}${M.n ? ` / ${Math.round(pt)}` : ''}</small></div><button data-mo="1" aria-label="下個月">›</button></div>`;
       root.querySelector('.ptoday')?.remove();
       const pl = root.querySelector('.plist');
-      if (pl) pl.outerHTML = `<div class="card cal-card">${calGrid(weeks, { month: mon })}<div class="cp-legend"><span class="cp-g">照課表</span><span class="cp-y">差一點</span><span class="cp-r">沒完成</span><span class="cp-n">還沒練</span><span class="cp-x">課表外</span></div>${wide ? '' : '<p class="small muted" style="margin:6px 2px 0">點一下日期看當天內容。數字＝時數與 TSS。</p>'}</div>${!wide && S.calSel ? dayDetail(S.calSel) : ''}`;
+      if (pl) pl.outerHTML = `<div class="card cal-card">${calGrid(weeks, { month: mon })}<div class="cp-legend"><span class="cp-g">照課表</span><span class="cp-y">差一點</span><span class="cp-r">沒完成</span><span class="cp-n">還沒練</span><span class="cp-x">課表外</span></div>${wide ? '' : '<p class="small muted" style="margin:6px 2px 0">點一下日期看當天內容。每格寫的是時間和 TSS（沒練的是預估）。</p>'}</div>${!wide && S.calSel ? dayDetail(S.calSel) : ''}`;
       if (S.mo !== 0) root.querySelector('[data-wk="0"]')?.replaceWith(Object.assign(document.createElement('button'), { className: 'btn ghost', textContent: '回到本月', onclick: () => { S.mo = 0; S.calSel = null; renderPlan(); } }));
     }
   } catch (e) { console.error(e); }

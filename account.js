@@ -258,6 +258,20 @@ async function garminCallback() {
     say(hist ? '已連結 Garmin ✓ 過去的紀錄 Garmin 會陸續送來，通常幾分鐘內出現' : '已連結 Garmin ✓ 打開 Garmin Connect App 讓手錶同步一次，新的紀錄幾分鐘內就會出現');
   } catch (e) { say('Garmin 連結失敗：' + e.message); }
 }
+async function loadPerms(el, P) {
+  const t = el.querySelector('.g-perm'); if (!t) return;
+  t.textContent = '讀取中…';
+  try {
+    const p = await Promise.race([gApi('GET', '/wellness-api/rest/user/permissions'), new Promise((_, rej) => setTimeout(() => rej(new Error('Garmin 8 秒沒有回應')), 8000))]);
+    gOAuth.perms = Array.isArray(p) ? p : [];
+    setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }).catch(() => {});
+    t.textContent = gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : 'Garmin 回報沒有分享任何項目（請到 Garmin Connect 的「已連接的應用程式」打開分享）';
+  } catch (e) {
+    const relink = /授權過期|401|403/.test(e.message);
+    t.innerHTML = `讀不到（${escH(e.message)}） <button class="linkish" type="button" data-gperm>${relink ? '重新連結 Garmin' : '重試'}</button>`;
+    t.querySelector('[data-gperm]').onclick = () => relink ? garminConnect().catch(x => say(x.message)) : loadPerms(el, P);
+  }
+}
 function gPkceClear() {
   try { sessionStorage.removeItem(GPK); rawDel.call(localStorage, GPK); } catch {}
   if (gPkceCloud) { gPkceCloud = null; setDoc(ref('users', user.uid, 'private', 'keys'), { gpkce: deleteField() }, { merge: true }).catch(() => {}); }
@@ -294,8 +308,10 @@ function garminBlock(sh = $q('#sheet')) {
   const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
   if (!gOAuth?.refresh) return; // 還沒連結：用「資料同步」裡 Garmin 的「連結」按鈕
   const last = (() => { try { return JSON.parse(getLS(K.data) || 'null')?.syncedAt; } catch { return null; } })();
-  el.innerHTML = `<h2 style="font-size:15px;margin:0 0 6px">Garmin <small style="color:var(--good)">已連結 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">分享：${(gOAuth.perms || []).map(x => P[x] || x).join('、') || '讀取中'}${last ? `<br>上次同步：${new Date(last).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</p><div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
+  el.innerHTML = `<h2 style="font-size:15px;margin:0 0 6px">Garmin <small style="color:var(--good)">已連結 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">分享：<span class="g-perm">${Array.isArray(gOAuth.perms) && gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : '讀取中…'}</span>${last ? `<br>上次同步：${new Date(last).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</p><div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
   (sh.querySelector('h3') || sh.firstChild)?.after(el);
+  // 分享項目只在連結當下讀過一次；那次失敗或舊帳號沒存到，就在這裡真的去讀，最多等 8 秒，失敗顯示原因和重試
+  if (!(Array.isArray(gOAuth.perms) && gOAuth.perms.length)) loadPerms(el, P);
   $q('#gSyncNow')?.addEventListener('click', () => { window.closeSheet?.(); garminSync(); });
   $q('#gOff')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '確定中斷？'; return; } await garminDisconnect(); el.remove(); window.closeSheet?.(); window.load?.(); });
 }
@@ -643,7 +659,8 @@ async function openCoachHome(auto) {
 /* 設定分頁：外觀、資料同步、行事曆、能力基準、我的帳號（教練、學生、登出） */
 function renderSettingsTab() {
   ensureSettingsTab();
-  const el = $q('#tab-settings'); el.innerHTML = '<div class="card set-card" id="setA"></div><div class="card set-card" id="setB"></div>';
+  const el = $q('#tab-settings'); el.innerHTML = '<div class="card set-card" id="setA"></div><div class="card set-card" id="setB"></div><div class="ver-info small muted" id="verInfo">版本 ' + (window.APP_VERSION || '') + '</div>';
+  showVersion();
   const real = window.openSheet;
   try {
     window.openSheet = h => { $q('#setA').innerHTML = h; }; window.openAppSettings?.();
@@ -651,6 +668,14 @@ function renderSettingsTab() {
     window.openSheet = h => { $q('#setB').innerHTML = h; }; openAccount();
   } finally { window.openSheet = real; }
   const acHome = $q('#acHome'); if (acHome) acHome.onclick = () => openCoachHome();
+}
+/* 設定頁最下方：版本號、部署時間、Git Commit 短碼（version.json 由 Vercel 部署時產生） */
+let verCache = null;
+async function showVersion() {
+  const box = $q('#verInfo'); if (!box) return;
+  try { verCache = verCache || await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.json() : null); } catch { verCache = null; }
+  const v = verCache, t = v?.builtAt ? new Date(v.builtAt).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  box.innerHTML = `版本 <b>${escH(window.APP_VERSION || '')}</b>${v?.commit ? ` · Commit <code>${escH(v.commit)}</code>` : ''}${t ? ` · 部署 ${escH(t)}（台灣時間）` : ''}${v ? '' : ' · 部署資訊讀不到'}`;
 }
 let stuRendering = 0;
 async function renderStudentsTab() {
@@ -684,7 +709,7 @@ async function renderStudentsTab() {
         ${o.n ? `<div class="ch-sub muted">到今天 ${o.due ? `${o.dueDone}/${o.due} 堂` : '還沒有到期的課'}</div>` : ''}
         <div class="ch-g"><div><span class="k">最近訓練</span>${o.last ? `<b>${md(o.last.date)} ${escH(sp(o.last))} ${hm(o.last.moving / 60)}</b><small class="${ago > 3 ? 'warn' : 'muted'}">${ago === 0 ? '今天' : ago + ' 天前'}</small>` : '<b>–</b>'}</div>
           <div><span class="k">下一堂</span>${o.next ? `<b>${md(o.next.date)} ${escH(o.next.title)}</b><small class="muted">${escH([o.next.time, o.next.mins ? hm(o.next.mins) : ''].filter(Boolean).join(' · '))}</small>` : '<b class="warn">還沒排</b>'}</div>
-          <div><span class="k">體能 CTL</span><b>${Math.round(o.ctl)}</b></div><div><span class="k">狀態 TSB</span><b>${o.tsb > 0 ? '+' : ''}${Math.round(o.tsb)}</b></div></div>`;
+          <div><span class="k">體能 CTL</span><b>${o.ctl.toFixed(1)}</b></div><div><span class="k">狀態 TSB</span><b>${o.tsb > 0 ? '+' : ''}${o.tsb.toFixed(1)}</b><small class="muted">疲勞 ${o.atl.toFixed(1)}</small></div></div>`;
     } catch (e) { card.querySelector('small').textContent = '讀取失敗：' + (e.code || e.message); }
   }));
 }

@@ -1,31 +1,67 @@
+/* 網站版本：每次上線改這裡；部署時間和 Commit 由 Vercel 部署時寫進 version.json */
+const APP_VERSION = '2026.12.29-r2'; window.APP_VERSION = APP_VERSION;
+
 /* ===== 核心計算：全站共用的訓練區間、資料品質、強度（IF／TSS）、課表完成率 =====
    每一頁都從這裡拿數字，避免各頁各算各的、互相對不上。 */
 
 /* ---------- 能力基準的生效日期 ----------
-   每次修改能力基準都會留一筆紀錄（日期＋數值）。每一筆活動用「活動當天有效」的基準計算，
-   所以今天改了 FTP，以前的訓練壓力不會跟著全部改變。
-   第一次填的數值往前套用到所有舊紀錄；之後的修改只影響修改日以後。 */
-const BASE_KEYS = { ftp: 'ftp', css: 'css', runT: 'runT', lthr: 'lthr', maxHr: 'maxHr', runFtp: 'runFtp', bikeLthr: 'bikeLthr' };
+   每次修改能力基準都會留一筆紀錄（日期＋改了哪些數值）。每一筆活動、每一個閾值分開查：
+     歷史實際：活動當天或之前最近一次修改的數值（kind: 'hist'）
+     目前設定：最後一次修改以後的活動，用現在的設定（kind: 'set'）
+     回推估算：活動早於這個閾值的第一筆紀錄，只能拿第一筆往前套用，會明確標示（kind: 'backfill'）
+     手動設定、沒有修改紀錄：目前設定往前套用（kind: 'set0'）
+     資料不足：從來沒填，系統預設值不拿來計算強度（kind: 'default'）
+   Garmin 手錶裡記錄的 FTP／閾值心率只當參考顯示，不會自動拿來計算，也不覆寫你的設定。 */
+const BASE_DEF = {
+  ftp: { cfg: 'ftp', name: '自行車 FTP', fmt: v => `${v} W` },
+  css: { cfg: 'cssPer100m', name: '游泳 CSS', fmt: v => `${mmss(v)}/100m` },
+  runT: { cfg: 'runThresholdPace', name: '跑步閾值配速', fmt: v => `${mmss(v)}/km` },
+  runFtp: { cfg: 'runFtp', name: '跑步功率閾值', fmt: v => `${v} W`, opt: 1 },
+  lthr: { cfg: 'lthr', name: '跑步閾值心率', fmt: v => `${v} bpm` },
+  bikeLthr: { cfg: 'bikeLthr', name: '自行車閾值心率', fmt: v => `${v} bpm`, opt: 1 },
+  swimLthr: { cfg: 'swimLthr', name: '游泳閾值心率', fmt: v => `${v} bpm`, opt: 1 },
+  maxHr: { cfg: 'maxHr', name: '最大心率', fmt: v => `${v} bpm` },
+  weightKg: { cfg: 'weightKg', name: '體重', fmt: v => `${v} kg` },
+};
 let _cfgAtMemo = { sig: '', m: new Map() };
 function cfgAt(d) {
-  const c = cfg();
-  const H = (S.base || []).filter(x => x && x.date).sort((a, b) => a.date.localeCompare(b.date));
-  if (!d || !H.length) return { ...c, baseFrom: null };
-  const sig = [H.length, H.at(-1).date, c.ftp, c.css, c.runT, c.lthr, c.maxHr, c.runFtp, c.bikeLthr].join('|');
+  const c = cfg(), H = (S.base || []).filter(x => x && x.date).sort((a, b) => a.date.localeCompare(b.date));
+  const sig = [H.length, H.at(-1)?.date, JSON.stringify(c)].join('|');
   if (_cfgAtMemo.sig !== sig) _cfgAtMemo = { sig, m: new Map() };
-  if (_cfgAtMemo.m.has(d)) return _cfgAtMemo.m.get(d);
-  // 最後一次修改那天以後：就是現在的設定
-  let out;
-  if (d >= H.at(-1).date) out = { ...c, baseFrom: H.at(-1).date };
-  else {
-    const acc = {}; let from = H[0].date;
-    for (const x of H) { if (x.date > d && Object.keys(acc).length) break; for (const k in BASE_KEYS) if (x[k] != null && x[k] > 0) acc[k] = +x[k]; from = x.date; }
-    out = { ...c, ...acc, baseFrom: from };
-    out.cssPer100m = mmss(out.css); out.runThresholdPace = mmss(out.runT);
+  const key = d || '';
+  if (_cfgAtMemo.m.has(key)) return _cfgAtMemo.m.get(key);
+  const out = { ...c, src: {} };
+  for (const k in BASE_DEF) {
+    const def = BASE_DEF[k], cur = k === 'css' ? c.css : k === 'runT' ? c.runT : c[def.cfg];
+    const isDefault = !def.opt && (c.unset || []).includes(def.cfg), has = def.opt ? +cur > 0 : !isDefault;
+    const E = H.filter(x => +x[k] > 0);
+    let v = has ? +cur : def.opt ? null : +cur, kind, from = null;
+    if (!E.length) kind = has ? 'set0' : def.opt ? 'none' : 'default';
+    else if (!d || d >= E.at(-1).date) { from = E.at(-1).date; if (has) { kind = 'set'; } else { v = +E.at(-1)[k]; kind = 'hist'; } }
+    else if (d < E[0].date) { v = +E[0][k]; kind = 'backfill'; from = E[0].date; }
+    else { const e = [...E].reverse().find(x => x.date <= d); v = +e[k]; kind = 'hist'; from = e.date; }
+    out.src[k] = { v, kind, from };
+    if (v != null) { if (k === 'css') out.css = v; else if (k === 'runT') out.runT = v; else out[def.cfg] = v; }
   }
-  _cfgAtMemo.m.set(d, out);
+  out.cssPer100m = mmss(out.css); out.runThresholdPace = mmss(out.runT);
+  _cfgAtMemo.m.set(key, out);
   return out;
 }
+/* 某個閾值的來源說明，例如「12/27 第一次設定的 FTP 184 W 回推估算」 */
+function baseNote(c, k) {
+  const s = c.src?.[k], def = BASE_DEF[k]; if (!s) return '';
+  const day = x => x ? x.slice(5).replace('-', '/') : '';
+  const val = s.v != null ? def.fmt(s.v) : '';
+  return {
+    hist: `${day(s.from)} 起生效的${def.name} ${val}`,
+    set: `目前設定的${def.name} ${val}（${day(s.from)} 起）`,
+    backfill: `${def.name} ${val}（回推估算：這天比第一筆紀錄 ${day(s.from)} 早，用第一筆往前套用）`,
+    set0: `手動設定的${def.name} ${val}（沒有修改紀錄，往前套用）`,
+    default: `${def.name}還沒設定`,
+    none: `沒有設定${def.name}`,
+  }[s.kind] || '';
+}
+const baseOk = (c, k) => c.src?.[k] && !['default', 'none'].includes(c.src[k].kind) && c.src[k].v > 0;
 
 /* ---------- 訓練區間 ----------
    先用基準值算出「整數」邊界（瓦、秒），分類和顯示都用同一組邊界，
@@ -57,7 +93,8 @@ function zoneOf(kind, v, c = cfg()) {
 /* 給表格顯示用：每一區的範圍文字（和 zoneOf 用同一組邊界） */
 function zoneRows(kind, c = cfg()) {
   const e = zoneEdges(kind, c), N = ZONE_DEF[kind].names;
-  if (kind === 'power') return N.map((name, i) => ({ z: 'Z' + (i + 1), name, txt: i === 0 ? `0–${e[0] - 1} W` : i === N.length - 1 ? `${e[i - 1]} W 以上` : `${e[i - 1]}–${e[i] - 1} W`, pct: i === 0 ? `<${Math.round(ZONE_DEF.power.cut[0] * 100)}%` : i === N.length - 1 ? `>${Math.round(ZONE_DEF.power.cut[i - 1] * 100)}%` : `${Math.round(ZONE_DEF.power.cut[i - 1] * 100)}–${Math.round(ZONE_DEF.power.cut[i] * 100)}%` }));
+  if (kind === 'power') return N.map((name, i) => ({ z: 'Z' + (i + 1), name, txt: i === 0 ? `0–${e[0] - 1} W` : i === N.length - 1 ? `${e[i - 1]} W 以上（含）` : `${e[i - 1]}–${e[i] - 1} W`, pct: (P => i === 0 ? `<${P[0]}%` : i === N.length - 1 ? `≥${P[i - 1]}%` : `${P[i - 1]}–${P[i] - 1}%`)(ZONE_DEF.power.cut.map(x => Math.round(x * 100))) }));
+  // 百分比和瓦數同一個規則：每區包含下限、不含上限。例如 FTP 184：150% ＝ 276 W，276 W 算 Z7
   if (kind === 'hr') return N.map((name, i) => ({ z: 'Z' + (i + 1), name, txt: i === 0 ? `${e[1] - 1} 以下` : i === 4 ? `${e[4]} 以上` : `${e[i]}–${e[i + 1] - 1}` }));
   const u = kind === 'swim' ? '/100m' : '/km';
   return N.map((name, i) => ({ z: 'Z' + (i + 1), name, txt: i === 0 ? `${mmss(e[0])} 或更慢` : i === N.length - 1 ? `${mmss(e[i - 1] - 1)} 或更快` : `${mmss(e[i])}–${mmss(e[i - 1] - 1)}`, u }));
@@ -105,6 +142,8 @@ function dq(a) {
   if (_dq.size > 5000) _dq.clear();
   _dq.set(key, r); return r;
 }
+/* 單一分段（Garmin Lap）：速度不可能的分段（例如 5,000 m 只花 3 秒）不參加任何分析 */
+function lapBad(sport, l) { const v = l && l.d > 0 && l.t > 0 ? l.d / l.t : 0; return !!(DQ_MAX_SPEED[sport] && v > DQ_MAX_SPEED[sport]); }
 /* 統計用的安全取值：欄位有問題就當 0／不採用 */
 const okDist = a => { const q = dq(a); return q.skip || q.bad.distance ? 0 : (+a.distance || 0); };
 const okField = (a, f) => { const q = dq(a); return !q.skip && !q.bad[f]; };
@@ -125,31 +164,45 @@ function dqCountTxt(o, what = '') {
    游泳：平均速度 ÷ CSS（TSS 用三次方，游泳的阻力和速度關係比較陡）
    都沒有：用平均心率 ÷ 閾值心率估算 TSS；再沒有就用時間粗估。 */
 function intensity(a) {
-  const o = { if: null, ifSrc: '', ifWhy: '', tss: 0, tssSrc: '', capped: false, base: null };
+  const o = { if: null, ifSrc: '', ifWhy: '', tss: 0, tssSrc: '', tssNote: '', capped: false, base: '', ref: '' };
   if (!a) return o;
   const q = dq(a), c = cfgAt(a.date), h = (+a.moving || 0) / 3600, d = +a.distance || 0;
-  o.base = c.baseFrom;
   if (q.skip) { o.tssSrc = '不計算'; o.ifWhy = q.bad.time; return o; }
   const pw = !q.bad.power && (+a.np || +a.avgW) || 0, pwName = a.np ? 'NP' : '平均功率';
-  const set = (f, ifSrc, tssSrc, exp = 2) => { o.if = f; o.ifSrc = ifSrc; o.tss = h * f ** exp * 100; o.tssSrc = tssSrc; };
+  const set = (f, ifSrc, tssSrc, k, exp = 2) => { o.if = f; o.ifSrc = ifSrc; o.tss = h * f ** exp * 100; o.tssSrc = tssSrc; o.base = baseNote(c, k); };
+  const need = k => `${BASE_DEF[k].name}還沒設定，系統預設值不拿來算（資料不足）`;
   if (a.sport === 'bike') {
-    if (pw) set(pw / c.ftp, `${pwName} ${Math.round(pw)} W ÷ 自行車 FTP ${c.ftp} W`, '自行車功率');
-    else o.ifWhy = q.bad.power ? '功率資料有誤' : '這筆沒有功率';
+    if (!pw) o.ifWhy = q.bad.power ? '功率資料有誤' : '這筆沒有功率';
+    else if (!baseOk(c, 'ftp')) o.ifWhy = need('ftp');
+    else set(pw / c.ftp, `${pwName} ${Math.round(pw)} W ÷ 自行車 FTP ${c.ftp} W`, '自行車功率', 'ftp');
   } else if (a.sport === 'run') {
-    if (pw && c.runFtp) set(pw / c.runFtp, `跑步${pwName} ${Math.round(pw)} W ÷ 跑步功率閾值 ${c.runFtp} W`, '跑步功率');
-    else if (d > 0 && !q.bad.distance) set((d / a.moving) / (1000 / c.runT), `平均配速 ${mmss(a.moving / d * 1000)}/km 對照閾值配速 ${c.runThresholdPace}/km`, '跑步配速');
-    else o.ifWhy = q.bad.distance ? '距離資料有誤，配速不能用' : '這筆沒有距離';
-    if (pw && !c.runFtp && o.ifSrc) o.ifSrc += '（有跑步功率，但還沒設定跑步功率閾值，所以用配速）';
+    if (pw && baseOk(c, 'runFtp')) set(pw / c.runFtp, `跑步${pwName} ${Math.round(pw)} W ÷ 跑步功率閾值 ${c.runFtp} W`, '跑步功率', 'runFtp');
+    else if (!(d > 0) || q.bad.distance) o.ifWhy = q.bad.distance ? '距離資料有誤，配速不能用' : '這筆沒有距離';
+    else if (!baseOk(c, 'runT')) o.ifWhy = need('runT');
+    else set((d / a.moving) / (1000 / c.runT), `平均配速 ${mmss(a.moving / d * 1000)}/km 對照閾值配速 ${c.runThresholdPace}/km`, '跑步配速', 'runT');
+    if (pw && !baseOk(c, 'runFtp') && o.ifSrc) o.ifSrc += '（有跑步功率，但還沒設定跑步功率閾值，所以用配速）';
   } else if (a.sport === 'swim') {
-    if (d > 0 && !q.bad.distance) set((d / a.moving) / (100 / c.css), `平均配速 ${mmss(a.moving / d * 100)}/100m 對照 CSS ${c.cssPer100m}/100m`, '游泳配速（CSS）', 3);
-    else o.ifWhy = q.bad.distance ? '距離資料有誤，配速不能用' : '這筆沒有距離';
+    if (!(d > 0) || q.bad.distance) o.ifWhy = q.bad.distance ? '距離資料有誤，配速不能用' : '這筆沒有距離';
+    else if (!baseOk(c, 'css')) o.ifWhy = need('css');
+    else set((d / a.moving) / (100 / c.css), `平均配速 ${mmss(a.moving / d * 100)}/100m 對照 CSS ${c.cssPer100m}/100m`, '游泳配速（CSS）', 'css', 3);
   } else o.ifWhy = '這個項目沒有強度基準';
+  // 沒有功率／配速可用：用心率估算。每個運動優先用自己的閾值心率，沒有才借用跑步的，並寫清楚限制
   if (!o.tssSrc && a.avgHr && !q.bad.hr) {
-    const lt = a.sport === 'bike' && c.bikeLthr ? c.bikeLthr : c.lthr, f = a.avgHr / lt;
-    o.tss = h * f * f * 100; o.tssSrc = `心率估算（平均 ${a.avgHr} ÷ ${a.sport === 'bike' && c.bikeLthr ? '自行車' : ''}閾值心率 ${lt}）`;
+    const own = { bike: 'bikeLthr', swim: 'swimLthr' }[a.sport], k = own && baseOk(c, own) ? own : 'lthr';
+    if (baseOk(c, k)) {
+      const lt = k === 'lthr' ? c.lthr : c[k], f = a.avgHr / lt;
+      o.tss = h * f * f * 100; o.base = baseNote(c, k);
+      o.tssSrc = `心率估算（平均 ${a.avgHr} ÷ ${BASE_DEF[k].name} ${lt}）`;
+      if (own && k === 'lthr') o.tssNote = a.sport === 'swim' ? '沒有設定游泳閾值心率，借用跑步閾值心率。游泳時心率通常比跑步低 10 次左右，這樣估算的 TSS 可能偏低；可以在能力基準填游泳閾值心率。' : '沒有設定自行車閾值心率，借用跑步閾值心率。騎車心率通常比跑步低一些，TSS 可能偏低。';
+    }
   }
-  if (!o.tssSrc) { o.tss = h * (a.sport === 'strength' ? 30 : 50); o.tssSrc = '時間粗估（沒有功率、配速或心率）'; }
+  if (!o.tssSrc) { o.tss = h * (a.sport === 'strength' ? 30 : 50); o.tssSrc = '時間粗估（沒有可用的功率、配速、心率或閾值）'; }
   if (o.tss > h * 150) { o.tss = h * 150; o.capped = true; } // 每小時最多 150，避免單筆錯誤拉爆體能曲線
+  // 手錶裡當時記錄的閾值（Garmin，只供參考，不拿來計算）
+  const an = S.an?.[a.id], rf = [];
+  if (an?.ftp && a.sport === 'bike') rf.push(`FTP ${an.ftp} W`);
+  if (an?.lthr) rf.push(`閾值心率 ${an.lthr}`);
+  if (rf.length) o.ref = `當時手錶裡的設定：${rf.join('、')}（Garmin 記錄，只供參考，沒有拿來計算）`;
   return o;
 }
 const ifLabel = sp => ({ bike: '自行車 IF', run: '跑步 IF', swim: '游泳 IF' })[sp] || 'IF';
