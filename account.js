@@ -737,7 +737,7 @@ async function openAccount() {
     const b = $q('#acInvite'); b.disabled = true;
     try {
       const code = await makeInvite(), url = `https://tri.kangyuzt.com/beta/?invite=${code}`;
-      const msg = `我在 TRI LOG 邀請你當我的教練。點下面的連結、用 Google 登入，就能看我的訓練數據、幫我排課表：\n\n${url}\n\n（7 天內有效）`;
+      const msg = window.LANG === 'en' ? `I'm inviting you to be my coach on TRI LOG. Open the link below and sign in with Google to see my training data and plan my sessions:\n\n${url}\n\n(valid for 7 days)` : `我在 TRI LOG 邀請你當我的教練。點下面的連結、用 Google 登入，就能看我的訓練數據、幫我排課表：\n\n${url}\n\n（7 天內有效）`;
       window.openSheet(`<h3>邀請我的教練</h3><p class="small muted" style="line-height:1.7;margin:0 0 8px">這是讓教練看<b>你</b>的資料用的。如果你是教練，這個不用按，要請學生產生後傳給你。</p><div class="ac-code">${code}</div><p class="small muted" style="line-height:1.7">7 天內有效。把下面這段傳給你的教練：</p><div class="note" style="white-space:pre-wrap;word-break:break-all">${escH(msg)}</div>
         <div class="row-btns"><button class="btn" id="acCopy">複製訊息</button><button class="btn ghost" id="acShare">分享</button><button class="btn ghost" data-close>關閉</button></div>`);
       $q('#acCopy').onclick = () => navigator.clipboard.writeText(msg).then(() => say('已複製'), () => say('複製失敗，請長按選取'));

@@ -373,7 +373,7 @@ footer a { color: var(--mute); }
     if (btn) { btn.setAttribute('aria-label', l === 'en' ? '切換成中文' : 'Switch to English'); btn.querySelector('.lb').textContent = l === 'en' ? '中' : 'EN'; }
     try { localStorage.setItem(KEY, l); } catch (e) {}
   }
-  if (btn) btn.onclick = function () { set(lang === 'en' ? 'zh-Hant' : 'en'); };
+  if (btn) btn.onclick = function () { set(lang === 'en' ? 'zh-Hant' : 'en'); try { localStorage.setItem('trilog.uiLang', lang); } catch (e) {} }; // 按地球切換＝自己選的，登入後的系統也跟著用
   set(lang);
 })();
 // App 下載／加到主畫面的引導

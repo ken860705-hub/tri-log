@@ -142,7 +142,7 @@ renderHome = function () {
   _renderHome();
   try {
     _pmcCharts.forEach(c => c.destroy()); _pmcCharts = [];
-    const card = [...document.querySelectorAll('#tab-home .card')].find(c => c.querySelector('h2')?.textContent.startsWith('體能狀態'));
+    const card = [...document.querySelectorAll('#tab-home .card')].find(c => /^(體能狀態|Fitness & form)/.test(c.querySelector('h2')?.textContent || ''));
     const ser = pmcSeries(); if (!card || !ser || !window.Chart) return;
     card.querySelector('h2').insertAdjacentHTML('afterend', `<div class="pmc-seg">${[[42, '6 週'], [90, '3 個月'], [180, '6 個月'], [365, '1 年']].map(([k, n]) => `<button data-pmc="${k}" class="chip-btn${S.pmcR === k ? ' on' : ''}">${n}</button>`).join('')}</div>
       ${legend([['體能 CTL', '#338ced', 1], ['疲勞 ATL', '#d6457e', 1], ['狀態 TSB', '#d28e05', 1], ['虛線＝照課表推估', '#9c9c9c', 1]])}
