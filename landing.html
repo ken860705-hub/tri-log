@@ -188,6 +188,38 @@ footer a { color: #C9CBCF; }
   .story p { font-size: 16.5px; }
   .end { padding: 64px 0; }
 }
+
+/* App 下載／加到主畫面 */
+.apps { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.app-btn { flex: 1 1 150px; max-width: 240px; display: inline-flex; align-items: center; gap: 12px; padding: 10px 18px 10px 14px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+.app-btn:hover { border-color: var(--ink); }
+.app-btn svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.app-btn b { display: block; font-size: 15px; line-height: 1.2; }
+.app-btn small { display: block; font-size: 12px; color: var(--mute); }
+.app-btn.mine { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.apps.dark { justify-content: flex-start; }
+.end .app-btn { background: transparent; color: #fff; border-color: rgba(255,255,255,.28); }
+.end .app-btn small { color: rgba(255,255,255,.62); }
+.end .app-btn:hover, .end .app-btn.mine { border-color: #fff; box-shadow: none; }
+html.standalone .apps { display: none; }
+.guide { width: min(440px, calc(100vw - 32px)); border: 0; border-radius: 16px; padding: 24px 22px 20px; color: var(--ink); background: var(--surface); }
+.guide::backdrop { background: rgba(9,10,12,.55); }
+.g-top { display: flex; gap: 14px; align-items: flex-start; }
+.g-top img { border-radius: 10px; flex: none; }
+.guide h3 { margin: 0; font-size: 18px; line-height: 1.35; }
+.g-top p { margin: 4px 0 0; font-size: 13px; color: var(--mute); line-height: 1.6; }
+.guide ol { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; }
+.guide li { display: flex; gap: 12px; align-items: center; font-size: 15px; line-height: 1.55; }
+.guide li small { color: var(--mute); font-size: 12px; }
+.g-ic { width: 40px; height: 40px; border-radius: 10px; background: var(--paper); display: grid; place-items: center; flex: none; }
+.g-ic svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.g-ic svg circle { fill: var(--ink); stroke: none; }
+.guide li > .g-ic:last-child { margin-left: auto; }
+.g-num { font-family: var(--num, inherit); font-weight: 700; font-size: 17px; }
+.g-warn { margin: 14px 0 0; padding: 10px 12px; border-radius: 10px; background: #FFF4D6; font-size: 13px; line-height: 1.6; }
+.g-small { margin: 14px 0 0; font-size: 12px; color: var(--mute); line-height: 1.6; }
+.guide .btn { width: 100%; justify-content: center; margin-top: 14px; }
+.guide .g-again { margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -216,6 +248,10 @@ footer a { color: #C9CBCF; }
     <a class="btn line" href="#coach"><span data-l="zh">我是教練</span><span data-l="en">I’m a coach</span></a>
   </div>
   <p class="note"><span data-l="zh">免費使用。Garmin 一鍵連結自動同步，其他手錶可以上傳 .fit 檔。</span><span data-l="en">Free to use. Garmin connects in one tap and syncs on its own; other watches can upload .fit files.</span></p>
+  <div class="apps">
+    <button class="app-btn" data-guide="android"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/></svg><span><b><span data-l="zh">Android App</span><span data-l="en">Android app</span></b><small><span data-l="zh">下載安裝</span><span data-l="en">Download and install</span></small></span></button>
+    <button class="app-btn" data-guide="ios"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span><b>iPhone</b><small><span data-l="zh">加到主畫面</span><span data-l="en">Add to Home Screen</span></small></span></button>
+  </div>
   <div class="stage">
     <div class="desk"><div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>tri.kangyuzt.com</span></div>
       <img src="img/site-dash.jpg" width="1600" height="1000" alt="TRI LOG 電腦版總覽：比賽倒數、今日恢復、今日課表"></div>
@@ -328,8 +364,36 @@ footer a { color: #C9CBCF; }
 <section class="end"><div class="wrap">
   <div><img src="brand/trilog-logo-white.svg" width="150" height="39" alt="trilog"><h2><span data-l="zh">下場訓練，從這裡開始</span><span data-l="en">Start your next session here</span></h2></div>
   <a class="btn main" href="/beta"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 38.2 44 33 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span data-l="zh">使用 Google 帳號開始</span><span data-l="en">Start with Google</span></a>
+  <div class="apps dark">
+    <button class="app-btn" data-guide="android"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7.5v7M9 11.5l3 3 3-3"/><path d="M10.5 18.5h3"/></svg><span><b><span data-l="zh">Android App</span><span data-l="en">Android app</span></b><small><span data-l="zh">下載安裝</span><span data-l="en">Download and install</span></small></span></button>
+    <button class="app-btn" data-guide="ios"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg><span><b>iPhone</b><small><span data-l="zh">加到主畫面</span><span data-l="en">Add to Home Screen</span></small></span></button>
+  </div>
 </div></section>
 </main>
+<dialog class="guide" id="guide-ios" aria-labelledby="gi-h">
+  <div class="g-top"><img src="brand/trilog-icon.svg" width="44" height="44" alt=""><div><h3 id="gi-h"><span data-l="zh">把 TRI LOG 加到 iPhone 主畫面</span><span data-l="en">Add TRI LOG to your iPhone Home Screen</span></h3><p><span data-l="zh">加好之後從主畫面打開，就像 App 一樣，不會看到網址列。</span><span data-l="en">Open it from the Home Screen and it works like an app, without the address bar.</span></p></div></div>
+  <p class="g-warn" hidden><span data-l="zh">你現在在 LINE、IG 或 FB 裡面。請先點右上角「⋯」，選「用 Safari 開啟」，再照下面做。</span><span data-l="en">You’re inside LINE, Instagram or Facebook. Tap “⋯” at the top right, choose “Open in Safari”, then follow the steps.</span></p>
+  <ol>
+    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg></span><span><span data-l="zh">在 Safari 點網址列旁的 <b>⋯</b>，再點 <b>分享</b>。<br><small>較舊的 iOS：直接點下方的分享鈕</small></span><span data-l="en">In Safari, tap <b>⋯</b> next to the address bar, then <b>Share</b>.<br><small>Older iOS: tap the Share button at the bottom</small></span></span><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg></span></li>
+    <li><span class="g-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span><span><span data-l="zh">往下滑，點 <b>加入主畫面</b>。</span><span data-l="en">Scroll down and tap <b>Add to Home Screen</b>.</span></span></li>
+    <li><span class="g-ic g-num">✓</span><span><span data-l="zh">「網頁 App」開關保持開啟，點右上角 <b>新增</b>。</span><span data-l="en">Keep “Open as Web App” on and tap <b>Add</b>.</span></span></li>
+    <li><span class="g-ic"><img src="brand/trilog-icon.svg" width="26" height="26" alt=""></span><span><span data-l="zh">回到主畫面，點 <b>TRI LOG</b> 圖示，用 Google 帳號登入。</span><span data-l="en">Go to your Home Screen, tap <b>TRI LOG</b> and sign in with Google.</span></span></li>
+  </ol>
+  <button class="btn main g-close"><span data-l="zh">知道了</span><span data-l="en">Got it</span></button>
+</dialog>
+<dialog class="guide" id="guide-android" aria-labelledby="ga-h">
+  <div class="g-top"><img src="brand/trilog-icon.svg" width="44" height="44" alt=""><div><h3 id="ga-h"><span data-l="zh">安裝 TRI LOG Android App</span><span data-l="en">Install the TRI LOG Android app</span></h3><p><span data-l="zh">檔案正在下載（TRI-LOG.apk，不到 1 MB）。</span><span data-l="en">The file is downloading (TRI-LOG.apk, under 1 MB).</span></p></div></div>
+  <p class="g-warn" hidden><span data-l="zh">你現在在 LINE、IG 或 FB 裡面，可能下載不了。請先點右上角「⋯」，選「用瀏覽器開啟」。</span><span data-l="en">You’re inside LINE, Instagram or Facebook and the download may not work. Tap “⋯” at the top right and choose “Open in browser”.</span></p>
+  <ol>
+    <li><span class="g-ic g-num">1</span><span><span data-l="zh">下載完成後，點通知列或「下載」裡的 <b>TRI-LOG.apk</b>。</span><span data-l="en">When it finishes, tap <b>TRI-LOG.apk</b> in the notification or in Downloads.</span></span></li>
+    <li><span class="g-ic g-num">2</span><span><span data-l="zh">如果手機問要不要允許安裝，點 <b>設定</b>，打開「允許來自這個來源」，再按返回。</span><span data-l="en">If your phone asks for permission, tap <b>Settings</b>, turn on “Allow from this source” and go back.</span></span></li>
+    <li><span class="g-ic g-num">3</span><span><span data-l="zh">點 <b>安裝</b>，裝好後點 <b>開啟</b>，用 Google 帳號登入。</span><span data-l="en">Tap <b>Install</b>, then <b>Open</b> and sign in with Google.</span></span></li>
+  </ol>
+  <p class="g-small"><span data-l="zh">目前還沒上架 Google Play，所以手機會提醒這是外部來源的 App。安裝檔由 TRI LOG 官方網站提供。</span><span data-l="en">The app isn’t on Google Play yet, so your phone will say it comes from an outside source. The file is provided by the official TRI LOG site.</span></p>
+  <a class="btn line g-again" href="/app/trilog.apk" download="TRI-LOG.apk"><span data-l="zh">沒有開始下載？再按一次</span><span data-l="en">Download didn’t start? Tap again</span></a>
+  <button class="btn main g-close"><span data-l="zh">知道了</span><span data-l="en">Got it</span></button>
+</dialog>
+
 
 <footer><div class="wrap">
   <span><span data-l="zh">巧巧的有限公司</span><span data-l="en">Qiao Qiao Co., Ltd.</span></span>
@@ -377,6 +441,26 @@ footer a { color: #C9CBCF; }
   var go = function () { box.classList.add('on'); };
   if (!('IntersectionObserver' in window)) return go();
   var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { go(); io.disconnect(); } }, { threshold: .35 }); io.observe(box);
+})();
+
+// App 下載／加到主畫面的引導
+(function () {
+  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), android = /Android/i.test(ua);
+  var inApp = /FBAN|FBAV|Instagram|Line\/|MicroMessenger/i.test(ua);
+  if (navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches)) document.documentElement.classList.add('standalone');
+  document.querySelectorAll('[data-guide]').forEach(function (b) {
+    if ((ios && b.dataset.guide === 'ios') || (android && b.dataset.guide === 'android')) { b.classList.add('mine'); b.parentNode.insertBefore(b, b.parentNode.firstChild); }
+    b.onclick = function () {
+      var d = document.getElementById('guide-' + b.dataset.guide); if (!d) return;
+      d.querySelector('.g-warn').hidden = !inApp;
+      if (b.dataset.guide === 'android' && !inApp) { var a = document.createElement('a'); a.href = '/app/trilog.apk'; a.download = 'TRI-LOG.apk'; document.body.appendChild(a); a.click(); a.remove(); }
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+    };
+  });
+  document.querySelectorAll('.guide').forEach(function (d) {
+    d.querySelector('.g-close').onclick = function () { d.close ? d.close() : d.removeAttribute('open'); };
+    d.addEventListener('click', function (e) { if (e.target === d) d.close(); });
+  });
 })();
 </script>
 </body>

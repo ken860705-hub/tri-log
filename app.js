@@ -421,7 +421,8 @@ function installBanner() {
   const k = devKind();
   if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，登入狀態和資料常常不保存。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
   if (k === 'pc') return '';
-  const how = k === 'ios' ? '點 Safari 下方的分享鈕 <b>⬆︎</b> →「<b>加入主畫面</b>」' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
+  if (k === 'android') return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>下載 TRI LOG Android App</b><br>裝好之後從桌面的 TRI LOG 圖示打開，就不用再開瀏覽器。<div style="margin-top:8px"><a class="btn" href="/app/trilog.apk" download="TRI-LOG.apk" style="text-decoration:none">下載 App</a></div></div>`;
+  const how = k === 'ios' ? '點網址列旁的「<b>⋯</b>」→「<b>分享</b>」→「<b>加入主畫面</b>」（較舊的 iOS 直接點下方的分享鈕）' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
   return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>加到主畫面，像 App 一樣打開</b><br>${how}。之後從主畫面的 TRI LOG 圖示打開就好。</div>`;
 }
 function renderHome() {
