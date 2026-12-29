@@ -61,17 +61,19 @@ function baselineHints() {
   const rides = S.acts.filter(a => a.sport === 'bike' && a.date >= addDays(t, -56) && an[a.id]?.pc?.['1200']);
   if (rides.length) {
     const best = rides.reduce((m, a) => an[a.id].pc['1200'] > (m ? an[m.id].pc['1200'] : 0) ? a : m, null), p20 = an[best.id].pc['1200'], est = Math.round(p20 * 0.95);
-    if (est >= c.ftp + 3) out.push({ k: 'ftp', v: est, t: `FTP 可能進步了：${md(best.date)}「${best.name}」最佳 20 分鐘 ${p20}W，推算 FTP 約 <b>${est}W</b>（目前設定 ${c.ftp}W）。` });
+    if (c.unset.includes('ftp')) out.push({ k: 'ftp', v: est, t: `你還沒填 FTP。從${md(best.date)}「${best.name}」最佳 20 分鐘 ${p20}W 推算，FTP 約 <b>${est}W</b>。` });
+    else if (est >= c.ftp + 3) out.push({ k: 'ftp', v: est, t: `FTP 可能進步了：${md(best.date)}「${best.name}」最佳 20 分鐘 ${p20}W，推算 FTP 約 <b>${est}W</b>（目前設定 ${c.ftp}W）。` });
   }
   // 最大心率：只看跑步和自行車，取一年內第 3 高的值（避免心率帶或手錶偶爾亂跳的單一數字）
   const hrs = S.acts.filter(a => ['run', 'bike'].includes(a.sport) && a.date >= addDays(t, -365) && a.maxHr && a.maxHr < 230).sort((a, b) => b.maxHr - a.maxHr), mx = hrs[2];
-  if (mx && mx.maxHr > (c.maxHr || 0)) out.push({ k: 'maxHr', v: mx.maxHr, t: `最大心率可能比設定高：一年內至少 3 次訓練達到 <b>${mx.maxHr}</b> 以上（最近一次 ${md(hrs.slice(0, 3).sort((a, b) => b.date.localeCompare(a.date))[0].date)}），目前設定 ${c.maxHr}。更新後心率區間會更準。` });
+  if (mx && c.unset.includes('maxHr')) out.push({ k: 'maxHr', v: mx.maxHr, t: `你還沒填最大心率。一年內至少 3 次訓練達到 <b>${mx.maxHr}</b> 以上，可以先用這個數字。` });
+  else if (mx && mx.maxHr > (c.maxHr || 0)) out.push({ k: 'maxHr', v: mx.maxHr, t: `最大心率可能比設定高：一年內至少 3 次訓練達到 <b>${mx.maxHr}</b> 以上（最近一次 ${md(hrs.slice(0, 3).sort((a, b) => b.date.localeCompare(a.date))[0].date)}），目前設定 ${c.maxHr}。更新後心率區間會更準。` });
   return out;
 }
 function baselineCard() {
   const h = baselineHints(); if (!h.length || mode() === 'coach' || mode() === 'visitor' || window.ACCT_STUDENT) return '';
-  return `<div class="card hint-card"><h2>📈 能力基準可以更新</h2>${h.map(x => `<div class="hint-row"><div>${x.t}</div><button class="btn" data-base="${x.k}" data-v="${x.v}">更新</button></div>`).join('')}
-    <p class="small muted" style="margin:6px 0 0">FTP 用最佳 20 分鐘功率 × 0.95 推算，跟正式 FTP 測試會有些差距。只會在數字變高時提醒。</p></div>`;
+  return `<div class="card hint-card"><h2>📈 ${h.some(x => cfg().unset.includes(x.k)) ? '從你的紀錄推算能力基準' : '能力基準可以更新'}</h2>${h.map(x => `<div class="hint-row"><div>${x.t}</div><button class="btn" data-base="${x.k}" data-v="${x.v}">${cfg().unset.includes(x.k) ? '用這個' : '更新'}</button></div>`).join('')}
+    <p class="small muted" style="margin:6px 0 0">FTP 用最佳 20 分鐘功率 × 0.95 推算，跟正式 FTP 測試會有些差距。已經填過的只會在數字變高時提醒；還沒填的會從你的紀錄推算。</p></div>`;
 }
 async function applyBaseline(k, v) {
   const patch = { [k]: +v }, snap = { date: todayStr(), [k]: +v };

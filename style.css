@@ -851,3 +851,7 @@ tr.me td { background: color-mix(in srgb, var(--brand-lime) 12%, transparent); }
 .ch-h b { font-size: 13px; min-width: 40px; }
 .ch-h span { font-size: 11px; color: var(--text-secondary); }
 .ch-h em { font-style: normal; font-family: var(--num); font-size: 18px; font-weight: 700; color: var(--text-primary); margin-right: 4px; }
+
+/* 能力基準：還沒填、用預設值的格子 */
+.tile.dflt .v{opacity:.55}
+.dflt-tag{color:var(--warn);font-weight:700;margin-left:4px}

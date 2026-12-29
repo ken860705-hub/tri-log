@@ -523,23 +523,47 @@ function drawProj() {
       plugins: { tooltip: { filter: i => i.raw != null, callbacks: { label: i => ` ${['過去', '照近 4 週的量', '每週 +3', '每週 +5'][i.datasetIndex]}：${i.raw}` } } } } });
 }
 
-/* ---------- 目標頁：補給計畫 ---------- */
+/* ---------- 目標頁：補給計畫（依自己的主要賽事和 FTP） ---------- */
+const FUEL = { // 比賽騎乘強度（FTP 的百分比）和每小時碳水，依賽事距離
+  '226': { p: [0.68, 0.75], carb: '60–90', h: '226 常見建議' },
+  '113': { p: [0.75, 0.82], carb: '60–90', h: '113 常見建議' },
+  '51': { p: [0.83, 0.9], carb: '30–60', h: '51.5 常見建議' },
+  '25': { p: [0.88, 0.95], carb: '0–30', h: '比賽短，喝運動飲料就夠' },
+};
 function fuelCard() {
-  const c = cfg(), rides = byDate(S.acts.filter(a => a.sport === 'bike' && a.moving >= 5400 && kjOf(a))).reverse().slice(0, 8);
+  const c = cfg(), mr = mainRace(), rt = mr ? raceType(mr) : null, F = FUEL[rt?.[0]] || null;
+  const rides = byDate(S.acts.filter(a => a.sport === 'bike' && a.moving >= 5400 && kjOf(a))).reverse().slice(0, 8);
   const runs = byDate(S.acts.filter(a => a.sport === 'run' && a.moving >= 5400 && a.cal)).reverse().slice(0, 4);
-  const lo = Math.round(c.ftp * 0.68), hi = Math.round(c.ftp * 0.75);
+  const noFtp = c.unset.includes('ftp'), self = !window.ACCT_STUDENT && mode() !== 'coach';
   const rows = rides.map(a => { const h = a.moving / 3600, kj = kjOf(a); return `<tr data-act="${esc(a.id)}" class="tap"><td>${md(a.date)}<br><span class="muted">${dur(a.moving)}</span></td><td>${Math.round(kj / h)}</td><td>${Math.round(kj)}</td><td>${Math.round(h * 60)}–${Math.round(h * 90)} g</td></tr>`; }).join('');
   const avgKjh = rides.length ? rides.reduce((s, a) => s + kjOf(a) / (a.moving / 3600), 0) / rides.length : null;
-  return `<div class="card"><h2>補給計畫 <small>依你的騎乘做功</small></h2>
-    <div class="tiles sm">
-      <div class="tile"><div class="k">比賽騎乘功率</div><div class="v">${lo}–${hi}<small>W</small></div><div class="h muted">FTP ${c.ftp} 的 68–75%</div></div>
-      <div class="tile"><div class="k">每小時消耗</div><div class="v">${Math.round(lo * 3.6)}–${Math.round(hi * 3.6)}<small>大卡</small></div><div class="h muted">≈ 每小時 kJ</div></div>
-      <div class="tile"><div class="k">每小時碳水</div><div class="v">60–90<small>g</small></div><div class="h muted">226 常見建議</div></div></div>
-    <ul class="facts" style="margin-top:12px">
-      <li>騎車時每小時補 <b>60–90 g 碳水</b>（例如 1 包能量膠約 20–25 g、500 ml 運動飲料約 30–40 g），每 15–20 分鐘補一次，不要等餓了才補。</li>
-      <li>水分每小時約 <b>500–750 ml</b>，熱天更多；鈉每小時約 <b>300–600 mg</b>。台東 4 月可能很熱，流汗量要在長騎時先測。</li>
-      <li>身體一次能吸收的碳水有限，超過 60 g/h 最好用葡萄糖＋果糖混合的產品。腸胃要靠練習適應，<b>比賽前的長騎都要照比賽的補給練</b>。</li>
-      ${runs.length ? `<li>你的長跑每小時大約消耗 ${Math.round(mean2(runs.map(a => a.cal / (a.moving / 3600))))} 大卡（Garmin 估算），跑步時腸胃比較敏感，碳水通常抓 40–60 g/h。</li>` : ''}</ul>
-    ${rides.length ? `<h2 class="sh">長騎練習紀錄 <small class="muted">90 分鐘以上</small></h2><table class="tight"><tr><th>日期</th><th>kJ/小時</th><th>總 kJ</th><th>該補碳水</th></tr>${rows}</table>${pnote(`你最近長騎平均每小時做功 ${Math.round(avgKjh)} kJ。kJ 做功大約等於身體消耗的大卡（人體效率約 20–25%）。`)}` : pnote('還沒有 90 分鐘以上、有功率的騎乘。')}
+  let tiles;
+  if (F) {
+    const lo = Math.round(c.ftp * F.p[0]), hi = Math.round(c.ftp * F.p[1]), pct = `${Math.round(F.p[0] * 100)}–${Math.round(F.p[1] * 100)}%`;
+    tiles = noFtp
+      ? `<div class="tile"><div class="k">比賽騎乘功率</div><div class="v">–</div><div class="h muted">FTP 的 ${pct}${self ? '<br><button class="link" id="fuelFtp">先填你的 FTP</button>' : '（學生還沒填 FTP）'}</div></div>
+         <div class="tile"><div class="k">每小時消耗</div><div class="v">–</div><div class="h muted">填 FTP 後計算</div></div>`
+      : `<div class="tile"><div class="k">比賽騎乘功率</div><div class="v">${lo}–${hi}<small>W</small></div><div class="h muted">FTP ${c.ftp} 的 ${pct}</div></div>
+         <div class="tile"><div class="k">每小時消耗</div><div class="v">${Math.round(lo * 3.6)}–${Math.round(hi * 3.6)}<small>大卡</small></div><div class="h muted">≈ 每小時 kJ</div></div>`;
+    tiles += `<div class="tile"><div class="k">每小時碳水</div><div class="v">${F.carb}<small>g</small></div><div class="h muted">${F.h}</div></div>`;
+  } else {
+    tiles = `<div class="tile"><div class="k">每小時碳水</div><div class="v">60–90<small>g</small></div><div class="h muted">騎 2 小時以上</div></div>
+      <div class="tile"><div class="k">每小時水分</div><div class="v">500–750<small>ml</small></div><div class="h muted">熱天更多</div></div>
+      <div class="tile"><div class="k">每小時鈉</div><div class="v">300–600<small>mg</small></div><div class="h muted">流汗多的人取高</div></div>`;
+  }
+  const short = rt?.[0] === '25', mid = rt?.[0] === '51', m = mr?.date ? +mr.date.slice(5, 7) : null;
+  const tips = [
+    short ? '短距離比賽大多 1.5 小時內結束，比賽中喝幾口運動飲料就夠；賽前 2–3 小時吃好一餐、比賽前喝足水比較重要。'
+      : `騎車時每小時補 <b>${mid ? '30–60' : '60–90'} g 碳水</b>（例如 1 包能量膠約 20–25 g、500 ml 運動飲料約 30–40 g），每 15–20 分鐘補一次，不要等餓了才補。`,
+    `水分每小時約 <b>500–750 ml</b>，熱天更多；鈉每小時約 <b>300–600 mg</b>。${mr && m ? `${esc(mr.name)}在 ${m} 月，` : ''}長騎時騎前騎後各量一次體重，就知道自己每小時流多少汗。`,
+    short ? '' : '身體一次能吸收的碳水有限，超過 60 g/h 最好用葡萄糖＋果糖混合的產品。腸胃要靠練習適應，<b>比賽前的長騎都要照比賽的補給練</b>。',
+    runs.length ? `你的長跑每小時大約消耗 ${Math.round(mean2(runs.map(a => a.cal / (a.moving / 3600))))} 大卡（Garmin 估算），跑步時腸胃比較敏感，碳水通常抓 40–60 g/h。` : '',
+  ].filter(Boolean);
+  setTimeout(() => { const b = document.getElementById('fuelFtp'); if (b) b.onclick = () => openSettings(); }, 0);
+  return `<div class="card"><h2>補給計畫 <small>${mr ? esc(mr.name) : '長騎一般建議'}</small></h2>
+    <div class="tiles sm">${tiles}</div>
+    <ul class="facts" style="margin-top:12px">${tips.map(t => `<li>${t}</li>`).join('')}</ul>
+    ${!mr && self ? pnote('加入你的主要賽事，這裡會依比賽距離算出騎乘功率和補給量。') : ''}
+    ${rides.length ? `<h2 class="sh">長騎練習紀錄 <small class="muted">90 分鐘以上</small></h2><table class="tight"><tr><th>日期</th><th>kJ/小時</th><th>總 kJ</th><th>該補碳水</th></tr>${rows}</table>${pnote(`最近長騎平均每小時做功 ${Math.round(avgKjh)} kJ。kJ 做功大約等於身體消耗的大卡（人體效率約 20–25%）。`)}` : pnote('還沒有 90 分鐘以上、有功率的騎乘。')}
     ${pnote('以上是運動營養的一般建議，實際需求因人而異；有腸胃或健康問題請諮詢運動營養師或醫師。')}</div>`;
 }

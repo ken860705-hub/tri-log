@@ -35,12 +35,15 @@ const dur = s => { const t = Math.round(s / 60), h = Math.floor(t / 60), m = t %
 const hrs = s => (s / 3600).toFixed(1);
 const km = m => (m / 1000).toFixed(m >= 10000 ? 0 : 1);
 
+const CFG_DEF = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170 };
 function cfg() {
   const ok = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== '' && v != null && !(typeof v === 'number' && (!Number.isFinite(v) || v <= 0))));
-  const c = { weightKg: 65, ftp: 200, cssPer100m: '2:00', runThresholdPace: '5:00', maxHr: 190, lthr: 170, races: [], ...ok(S.cfg), ...ok(window.ACCT_STUDENT ? window.ACCT_SET || {} : store.get(LS_SET, {})) };
-  if (!/^\d{1,2}:\d{2}$/.test(c.cssPer100m)) c.cssPer100m = '2:00';
-  if (!/^\d{1,2}:\d{2}$/.test(c.runThresholdPace)) c.runThresholdPace = '5:00';
+  const own = { ...ok(S.cfg), ...ok(window.ACCT_STUDENT ? window.ACCT_SET || {} : store.get(LS_SET, {})) };
+  const c = { ...CFG_DEF, races: [], ...own };
+  if (!/^\d{1,2}:\d{2}$/.test(c.cssPer100m)) { c.cssPer100m = CFG_DEF.cssPer100m; delete own.cssPer100m; }
+  if (!/^\d{1,2}:\d{2}$/.test(c.runThresholdPace)) { c.runThresholdPace = CFG_DEF.runThresholdPace; delete own.runThresholdPace; }
   c.css = toSec(c.cssPer100m); c.runT = toSec(c.runThresholdPace);
+  c.unset = Object.keys(CFG_DEF).filter(k => !(k in own)); // 還沒填、正在用預設值的項目
   return c;
 }
 /* 心率區間：儲備心率（Karvonen）＝安靜心率＋%×（最大心率−安靜心率） */
@@ -63,7 +66,7 @@ function mainRace() { const c = cfg(), t = todayStr(), rs = c.races || []; retur
 const RACE_TYPES = [['226', '三鐵 226（全程）', 'tri', ['3.8K', '180K', '42.2K']], ['113', '三鐵 113（半程）', 'tri', ['1.9K', '90K', '21.1K']], ['51', '三鐵 51.5（標準）', 'tri', ['1.5K', '40K', '10K']], ['25', '三鐵 25.75（短距離）', 'tri', ['750m', '20K', '5K']],
   ['42', '全程馬拉松', 'run', ['42.195K']], ['21', '半程馬拉松', 'run', ['21.0975K']], ['10', '10K 路跑', 'run', ['10K']], ['5', '5K 路跑', 'run', ['5K']], ['trail', '越野跑', 'run', null],
   ['bike', '自行車賽', 'bike', null], ['swim', '游泳／公開水域', 'swim', null], ['other', '其他', 'other', null]];
-const raceType = r => RACE_TYPES.find(x => x[0] === r?.type) || (/226|ironman|full/i.test(r?.name || '') ? RACE_TYPES[0] : /113|70\.3/i.test(r?.name || '') ? RACE_TYPES[1] : /馬拉松|marathon/i.test(r?.name || '') ? (/半|half/i.test(r.name) ? RACE_TYPES[5] : RACE_TYPES[4]) : RACE_TYPES[11]);
+const raceType = r => RACE_TYPES.find(x => x[0] === r?.type) || (/113|70\.3/i.test(r?.name || '') ? RACE_TYPES[1] : /226|ironman|full/i.test(r?.name || '') ? RACE_TYPES[0] : /馬拉松|marathon/i.test(r?.name || '') ? (/半|half/i.test(r.name) ? RACE_TYPES[5] : RACE_TYPES[4]) : RACE_TYPES[11]);
 const RACE_ICON = { tri: '鐵', run: '跑', bike: '騎', swim: '游', other: '賽' };
 const canEditRaces = () => mode() !== 'coach' && !window.ACCT_STUDENT;
 async function saveRaces(races) {
@@ -420,7 +423,7 @@ function installBanner() {
   if (isStandalone() || store.get('trilog.a2hsHide', false)) return '';
   const k = devKind();
   if (inAppBrowser()) return `<div class="banner a2hs"><b>請改用${k === 'android' ? ' Chrome' : ' Safari'} 打開</b><br>在 LINE、IG、FB 裡打開的網頁常常不保存資料，登入狀態和資料常常不保存。點右上角「⋯」→「用瀏覽器開啟」。</div>`;
-  if (k === 'pc') return '';
+  return ''; // 首頁保持乾淨：加到主畫面、下載 App 的說明放在首頁介紹（tri.kangyuzt.com）
   if (k === 'android') return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>下載 TRI LOG Android App</b><br>裝好之後從桌面的 TRI LOG 圖示打開，就不用再開瀏覽器。<div style="margin-top:8px"><a class="btn" href="/app/trilog.apk" download="TRI-LOG.apk" style="text-decoration:none">下載 App</a></div></div>`;
   const how = k === 'ios' ? '點網址列旁的「<b>⋯</b>」→「<b>分享</b>」→「<b>加入主畫面</b>」（較舊的 iOS 直接點下方的分享鈕）' : '點 Chrome 右上角「<b>⋮</b>」→「<b>加到主畫面</b>」或「<b>安裝應用程式</b>」';
   return `<div class="banner a2hs"><button class="a2hs-x" id="a2hsX" aria-label="關閉">✕</button><b>加到主畫面，像 App 一樣打開</b><br>${how}。之後從主畫面的 TRI LOG 圖示打開就好。</div>`;
@@ -483,23 +486,12 @@ function renderHome() {
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
-  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${gWaitCard()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
+  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
     ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
-  $('#gWaitSync')?.addEventListener('click', () => syncNow());
-  $('#gWaitUp')?.addEventListener('click', () => openWatchPicker('garmin'));
-}
-// 帳號版剛連結 Garmin、還沒有任何紀錄：告訴使用者下一步做什麼
-function gWaitCard() {
-  if (!window.ACCT_BETA || window.ACCT_STUDENT || mode() === 'coach' || !gLinked() || gKey() || S.acts.length) return '';
-  let hist = false; try { hist = Date.now() - +(localStorage.getItem('trilog.gHist') || 0) < 2 * 864e5; } catch {}
-  return `<div class="card" id="gWait"><h2>Garmin 已連結 ✓</h2>
-    <p class="small" style="line-height:1.8;margin:0">打開手機上的 <b>Garmin Connect App</b>，讓手錶同步一次。新的訓練、睡眠、HRV 通常幾分鐘內就會出現在這裡。</p>
-    <p class="small muted" style="line-height:1.8;margin:8px 0 0">${hist ? '過去的紀錄 Garmin 也會陸續送來。' : '連結以前的舊紀錄 Garmin 不會自動送來，需要的話可以從 Garmin Connect 網站匯出再上傳。'}</p>
-    <div class="row-btns"><button class="btn" id="gWaitSync">立即同步</button>${hist ? '' : '<button class="btn ghost" id="gWaitUp">上傳舊紀錄</button>'}</div></div>`;
 }
 
 /* ---------- 課表 ---------- */
@@ -956,7 +948,7 @@ function renderLog() {
   }
   const btns = [['all', '全部'], ...MAIN4.map(s => [s, SPORTS[s].name])].map(([k, n]) => `<button data-filter="${k}" class="${f === k ? 'on' : ''}">${n}</button>`).join('');
   const tot = list.reduce((s, a) => s + a.moving, 0);
-  $('#tab-log').innerHTML = `${sampleBanner()}${mode() === 'garmin' && !S.meta.ownerLinked && !window.ACCT_STUDENT ? '<button class="btn ghost" id="logImport" style="width:100%;margin-bottom:10px">⌚ 上傳手錶檔案（COROS、Polar、Apple Watch…）</button>' : ''}<div class="filters">${btns}</div>
+  $('#tab-log').innerHTML = `${sampleBanner()}${mode() === 'garmin' && fileSrc() && !gKey() && !gLinked() && !S.meta.ownerLinked && !window.ACCT_STUDENT ? '<button class="btn ghost" id="logImport" style="width:100%;margin-bottom:10px">⌚ 上傳手錶檔案（COROS、Polar、Apple Watch…）</button>' : ''}<div class="filters">${btns}</div>
     <div class="card"><h2>訓練紀錄 <small>${list.length} 筆 · ${hrs(tot)} 小時</small></h2>${html || '<div class="empty">沒有紀錄。</div>'}</div>`;
 }
 
@@ -1254,22 +1246,23 @@ function renderGoal() {
   const swim = [['CSS +15 秒以上', 15, null, '恢復'], ['CSS +8～12 秒', 8, 12, '有氧'], ['CSS +3～6 秒', 3, 6, '節奏'], ['CSS ±2 秒', -2, 2, '閾值'], ['比 CSS 快 3 秒以上', null, -3, '速度']];
   const zt = (rows, f) => `<table>${rows.map((r, i) => `<tr><td><span class="zone-name">${r[2] === '甜蜜點' ? 'SS' : 'Z' + (r[2] === '甜蜜點' ? '' : i + 1 - (i > 3 && rows.length > 6 ? 1 : 0))}</span>${r[2]}</td><td>${f(r, i)}</td></tr>`).join('')}</table>`;
   const wkg = (c.ftp / c.weightKg).toFixed(2);
+  const dft = k => c.unset.includes(k) ? ' dflt' : '', dfl = k => c.unset.includes(k) ? ' <b class="dflt-tag">預設</b>' : '';
 
   $('#tab-goal').innerHTML = `
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">賽事目標</h2>${ed ? '<button class="btn ghost" id="addRace" style="padding:6px 12px;font-size:13px">＋ 新增賽事</button>' : ''}</div>${races}</div>
     ${prepCard()}${['tri', 'bike'].includes(raceType(mr)[2]) || !mr ? fuelCard() : ''}
-    <div class="card"><h2>目前能力基準</h2>
+    <div class="card"><h2>目前能力基準</h2>${c.unset.length ? `<div class="note" style="margin:0 0 10px;line-height:1.7;border-color:var(--warn)">標<b style="color:var(--warn)">「預設」</b>的是系統預設值，不是${window.ACCT_STUDENT ? '學生' : '你'}的數字。${window.ACCT_STUDENT ? '請學生填上自己的' : '填上你自己的'}，功率和配速區間、課表強度、補給建議才會準。</div>` : ''}
       <div class="tiles">
-        <div class="tile"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m</div></div>
-        <div class="tile"><div class="k">自行車 FTP</div><div class="v">${c.ftp}</div><div class="h muted">W · ${wkg} W/kg</div></div>
-        <div class="tile"><div class="k">跑步閾值</div><div class="v">${c.runThresholdPace}</div><div class="h muted">/km</div></div>
+        <div class="tile${dft('cssPer100m')}"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m${dfl('cssPer100m')}</div></div>
+        <div class="tile${dft('ftp')}"><div class="k">自行車 FTP</div><div class="v">${c.ftp}</div><div class="h muted">W${c.unset.includes('ftp') || c.unset.includes('weightKg') ? '' : ` · ${wkg} W/kg`}${dfl('ftp')}</div></div>
+        <div class="tile${dft('runThresholdPace')}"><div class="k">跑步閾值</div><div class="v">${c.runThresholdPace}</div><div class="h muted">/km${dfl('runThresholdPace')}</div></div>
       </div>
       <div class="tiles" style="margin-top:8px">
-        <div class="tile"><div class="k">最大心率</div><div class="v">${c.maxHr}</div></div>
-        <div class="tile"><div class="k">閾值心率</div><div class="v">${c.lthr}</div></div>
-        <div class="tile"><div class="k">體重</div><div class="v">${c.weightKg}</div><div class="h muted">kg</div></div>
+        <div class="tile${dft('maxHr')}"><div class="k">最大心率</div><div class="v">${c.maxHr}</div><div class="h muted">${dfl('maxHr')}</div></div>
+        <div class="tile${dft('lthr')}"><div class="k">閾值心率</div><div class="v">${c.lthr}</div><div class="h muted">${dfl('lthr')}</div></div>
+        <div class="tile${dft('weightKg')}"><div class="k">體重</div><div class="v">${c.weightKg}</div><div class="h muted">kg${dfl('weightKg')}</div></div>
       </div>
-      ${mode() === 'coach' ? '' : '<div class="row-btns"><button class="btn ghost" id="editSet">修改數值</button></div>'}</div>
+      ${mode() === 'coach' || window.ACCT_STUDENT ? '' : `<div class="row-btns"><button class="btn${c.unset.length ? '' : ' ghost'}" id="editSet">${c.unset.length ? '填我的數值' : '修改數值'}</button></div>`}</div>
     <div class="two">
       <div class="card"><h2>自行車功率區間 <small>FTP ${c.ftp} W</small></h2>${zt(pw, r => `${r[0] ? Math.round(c.ftp * r[0]) : 0}–${Math.round(c.ftp * r[1])} W`)}</div>
       <div class="card"><h2>跑步配速區間 <small>閾值 ${c.runThresholdPace}/km</small></h2>${zt(run, r => r[0] && r[1] ? `${mmss(c.runT * r[0])}–${mmss(c.runT * r[1])}` : r[0] ? `慢於 ${mmss(c.runT * r[0])}` : `快於 ${mmss(c.runT * r[1])}`)}</div>
@@ -1288,7 +1281,7 @@ function renderGoal() {
 
 function openSettings(first) {
   const c = cfg(), r = mainRace() || {};
-  const f = (k, label, v, type = 'text') => `<label>${label}<input name="${k}" value="${esc(v)}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : ''}></label>`;
+  const f = (k, label, v, type = 'text') => `<label>${label}<input name="${k}" value="${c.unset.includes(k) ? '' : esc(v)}" placeholder="${c.unset.includes(k) ? '還沒填（預設 ' + esc(CFG_DEF[k]) + '）' : ''}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : ''}></label>`;
   openSheet(`<h3>${first ? '同步完成！填一下你的能力基準' : '修改能力基準'}</h3>${first ? '<p class="small muted" style="line-height:1.6">這些數字用來計算訓練強度和區間，不確定可以先跳過，之後到「目標」頁再改。</p>' : ''}<p class="small muted">${ghCfg() ? '會存到 GitHub，所有裝置都一樣。' : mode() === 'garmin' ? '會存在這支手機。' : '目前只存在這支手機；到下方連上 GitHub 後，所有裝置都會一樣。'}</p>
     <form class="form" id="setForm">
       ${f('cssPer100m', '游泳 CSS（分:秒/100m）', c.cssPer100m)}${f('ftp', '自行車 FTP（W）', c.ftp, 'number')}
@@ -1316,7 +1309,7 @@ function openSettings(first) {
       try { S.base = await ghSaveJson('data/baselines.json', pushHist, '記錄能力基準歷史'); } catch { store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); }
       try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, ...next }), '更新能力基準'); localStorage.removeItem(LS_SET); toast('已存到 GitHub'); }
       catch (e) { store.set(LS_SET, next); toast(e.message + '，先存在這支手機'); }
-    } else { store.set(LS_SET, next); store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); S.base = store.get(LS_BASE, []); toast('已存在這支手機'); }
+    } else { store.set(LS_SET, next); store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); S.base = store.get(LS_BASE, []); toast(window.ACCT_BETA ? '已儲存到你的帳號' : '已存在這支手機'); }
     closeSheet(); renderAll();
   };
   $('#resetSet').onclick = () => { localStorage.removeItem(LS_SET); closeSheet(); renderAll(); };
