@@ -521,8 +521,8 @@ function renderHome() {
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
-  $('#cfPlan')?.addEventListener('click', () => { document.querySelector('nav.bottom [data-tab="plan"]')?.click(); });
-  $('#cfBack')?.addEventListener('click', () => { sessionStorage.setItem('trilog.chSeen', '1'); location.reload(); });
+  $('#cfPlan')?.addEventListener('click', () => window.goSection ? window.goSection('plan') : document.querySelector('nav.bottom [data-tab="plan"]')?.click());
+  $('#cfBack')?.addEventListener('click', () => window.ACCT_BACK_SELF ? window.ACCT_BACK_SELF() : location.reload());
 }
 
 /* ---------- 課表 ---------- */

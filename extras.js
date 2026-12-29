@@ -205,4 +205,4 @@ async function renderAttach(ref) {
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-base]'); if (b) { b.disabled = true; applyBaseline(b.dataset.base, b.dataset.v); }
 });
-window.addEventListener('load', () => setTimeout(addGear, 300));
+window.addEventListener('load', () => setTimeout(() => { if (!window.ACCT_BETA) addGear(); }, 300)); // 帳號版：設定在下方「設定」分頁

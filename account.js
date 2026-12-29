@@ -288,8 +288,8 @@ async function garminDisconnect() {
   gOAuth = null; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: deleteField() }, { merge: true }).catch(() => {});
   say('已中斷 Garmin 連接');
 }
-function garminBlock() {
-  const sh = $q('#sheet'); if (!sh || $q('#gOfficial')) return;
+function garminBlock(sh = $q('#sheet')) {
+  if (!sh || $q('#gOfficial')) return;
   const P = { ACTIVITY_EXPORT: '活動', HEALTH_EXPORT: '健康', WORKOUT_IMPORT: '課表傳到手錶', COURSE_IMPORT: '路線', MCT_EXPORT: '生理期' };
   const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
   if (!gOAuth?.refresh) return; // 還沒連結：用「資料同步」裡 Garmin 的「連結」按鈕
@@ -516,7 +516,7 @@ async function viewStudent(l) {
   const pub = { siteTitle: S.cfg?.siteTitle, proxyUrl: S.cfg?.proxyUrl, races: [] };
   applyData(pub, P(gd.acts) || [], plan, { garminSyncedAt: gd.syncedAt, browser: true }, P(gd.well) || [], { an, base: P(data.baseHist) || [] });
   S.statusText = `教練模式 · 正在看 ${window.ACCT_STUDENT.name} 的數據`; $q('#syncInfo').textContent = S.statusText;
-  $q('#stuBar')?.remove(); ensureStudentsTab();
+  $q('#stuBar')?.remove(); ensureStudentsTab(); syncNav();
   window.closeSheet?.();
   if (!(P(gd.acts) || []).length) say(`${window.ACCT_STUDENT.name} 的帳號裡還沒有訓練紀錄。請他打開 TRI LOG，讓 Garmin 同步一次就會出現。`);
 }
@@ -584,15 +584,72 @@ function stuSummary(l, u, g, pl) {
 /* ---------- 教練：下方「學生」分頁（學生清單） ---------- */
 const STU_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.9-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.2 4 1.6 4.5 4.4"/></svg>';
 function ensureStudentsTab() {
+  ensureSettingsTab();
   if (!$q('#tab-students')) $q('main')?.insertAdjacentHTML('beforeend', '<section id="tab-students" class="tab"></section>');
-  if (!$q('nav.bottom [data-tab="students"]')) $q('nav.bottom')?.insertAdjacentHTML('beforeend', `<button data-tab="students">${STU_ICON}學生</button>`);
+  if (!$q('nav.bottom [data-tab="students"]')) $q('nav.bottom')?.insertAdjacentHTML('beforeend', `<button data-tab="students">${STU_ICON}學生</button><button data-tab="self">${ME_ICON}自己</button>`);
 }
-const showTab = name => document.querySelector(`nav.bottom [data-tab="${name}"]`)?.click();
-document.addEventListener('click', e => { if (e.target.closest('nav.bottom [data-tab="students"]')) renderStudentsTab(); });
+/* ---------- 下方分頁：一般選手「總覽 課表 紀錄 分析 目標 設定」；有學生的教練「學生 自己 設定」，自己／學生的頁面用上方小分頁切換 ---------- */
+const SET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+const ME_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>';
+const SUBS = [['home', '總覽'], ['plan', '課表'], ['log', '紀錄'], ['stats', '分析'], ['goal', '目標']];
+function ensureSettingsTab() {
+  if (!$q('#tab-settings')) $q('main')?.insertAdjacentHTML('beforeend', '<section id="tab-settings" class="tab"></section>');
+  if (!$q('nav.bottom [data-tab="settings"]')) $q('nav.bottom')?.insertAdjacentHTML('beforeend', `<button data-tab="settings">${SET_ICON}設定</button>`);
+  if (!$q('#subnav')) $q('header.top')?.insertAdjacentHTML('afterend', '<div id="subnav" role="tablist"></div>');
+}
+function curSection() { return document.querySelector('main .tab.active')?.id?.slice(4) || 'home'; }
+function syncNav() {
+  const coach = !!window.ACCT_COACH, sec = curSection(), sub = SUBS.some(([k]) => k === sec);
+  document.body.classList.toggle('coach-nav', coach);
+  document.body.classList.toggle('sub-on', coach && sub);
+  if (!coach) return;
+  document.body.style.setProperty('--subtop', ($q('header.top')?.offsetHeight || 64) + 'px');
+  const key = sub ? (window.ACCT_STUDENT ? 'students' : 'self') : sec;
+  document.querySelectorAll('nav.bottom button').forEach(b => b.classList.toggle('active', b.dataset.tab === key));
+  const list = window.ACCT_STUDENT ? [SUBS[1], SUBS[0], ...SUBS.slice(2)] : SUBS; // 看學生時課表排第一
+  $q('#subnav').innerHTML = list.map(([k, n]) => `<button data-sub="${k}" class="${k === sec ? 'on' : ''}">${n}</button>`).join('');
+}
+let lastOwnSub = 'home';
+window.goSection = function goSection(name) {
+  if (!window.ACCT_COACH) { document.querySelector(`nav.bottom [data-tab="${name}"]`)?.click(); return; }
+  document.querySelectorAll('main .tab').forEach(s => s.classList.toggle('active', s.id === 'tab-' + name));
+  if (!window.ACCT_STUDENT && SUBS.some(([k]) => k === name)) lastOwnSub = name;
+  syncNav();
+  if (name === 'stats') window.renderStats?.();
+  if (name === 'students') renderStudentsTab();
+  if (name === 'settings') renderSettingsTab();
+  window.scrollTo(0, 0);
+};
+window.ACCT_BACK_SELF = () => backToSelf().then(() => goSection('home'));
+async function backToSelf() { // 不用重新整理：把畫面換回自己的資料
+  window.ACCT_STUDENT = null; window.ACCT_SET = null; window.ACCT_FEEL = null;
+  document.body.classList.remove('coach-view');
+  await window.load?.();
+}
+document.addEventListener('click', e => {
+  const s = e.target.closest('#subnav [data-sub]'); if (s) return goSection(s.dataset.sub);
+  const b = e.target.closest('nav.bottom button'); if (!b) return;
+  const t = b.dataset.tab;
+  if (t === 'settings') { if (window.ACCT_COACH) goSection('settings'); else renderSettingsTab(); }
+  else if (t === 'students') goSection('students');
+  else if (t === 'self') { if (window.ACCT_STUDENT) backToSelf().then(() => goSection('home')); else goSection(lastOwnSub); }
+});
 async function openCoachHome(auto) {
   const studs = await myLinks('coach').catch(() => null);
   if (!studs?.length) { if (!auto) say(studs ? '還沒有學生。請學生在他的 TRI LOG 產生邀請連結傳給你。' : '學生名單讀取失敗，請稍後再試'); return; }
-  ensureStudentsTab(); window.closeSheet?.(); showTab('students');
+  ensureStudentsTab(); window.closeSheet?.(); goSection('students');
+}
+/* 設定分頁：外觀、資料同步、行事曆、能力基準、我的帳號（教練、學生、登出） */
+function renderSettingsTab() {
+  ensureSettingsTab();
+  const el = $q('#tab-settings'); el.innerHTML = '<div class="card set-card" id="setA"></div><div class="card set-card" id="setB"></div>';
+  const real = window.openSheet;
+  try {
+    window.openSheet = h => { $q('#setA').innerHTML = h; }; window.openAppSettings?.();
+    garminBlock($q('#setA'));
+    window.openSheet = h => { $q('#setB').innerHTML = h; }; openAccount();
+  } finally { window.openSheet = real; }
+  const acHome = $q('#acHome'); if (acHome) acHome.onclick = () => openCoachHome();
 }
 let stuRendering = 0;
 async function renderStudentsTab() {
@@ -604,16 +661,14 @@ async function renderStudentsTab() {
   if (!studs) { el.innerHTML = '<div class="card"><div class="empty">學生名單讀取失敗。<button class="btn ghost" id="stRetry" style="margin-left:8px">重試</button></div></div>'; $q('#stRetry').onclick = renderStudentsTab; return; }
   const cur = window.ACCT_STUDENT?.uid;
   el.innerHTML = `<div class="st-top"><h1>我的學生 <small>${studs.length} 位</small></h1></div>
-    <button class="st-me" id="stMe"><span class="ch-av me">${escH((user.displayName || '我')[0])}</span><span class="st-me-t"><b>我自己</b><small>${cur ? '回到我自己的紀錄' : '看我自己的紀錄'}</small></span><span class="cl-go">${cur ? '回到我自己' : '總覽'} →</span></button>
     <div class="ch-list">${studs.map(l => `<div class="ch-card${l.student === cur ? ' on' : ''}" data-chs="${escH(l.id)}"><div class="ch-body"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></div>
-      <div class="ch-act"><button class="btn ghost" data-chv="${escH(l.id)}">${l.student === cur ? '正在看 · 回總覽' : '看他的紀錄'}</button><button class="btn" data-chp="${escH(l.id)}">排課表</button></div></div>`).join('')}</div>
+      <div class="ch-act"><button class="btn" data-chp="${escH(l.id)}">${l.student === cur ? '正在看 · ' : ''}看課表、排課</button><button class="btn ghost" data-chv="${escH(l.id)}">總覽</button></div></div>`).join('')}</div>
     <p class="small muted" style="margin-top:14px;line-height:1.6">完成度：綠＝照課表、黃＝差一點、紅＝沒完成。<br>要新增學生：請學生在他自己的 TRI LOG 產生邀請連結傳給你，你點連結就加進來了。</p>`;
-  $q('#stMe').onclick = () => { if (cur) { sessionStorage.setItem('trilog.chSeen', '1'); location.reload(); } else showTab('home'); };
-  const open = (id, tab) => { const l = studs.find(x => x.id === id); if (!l) return; if (l.student === cur) return showTab(tab);
-    viewStudent(l).then(() => { showTab(tab); if (tab === 'plan') setTimeout(() => window.scrollTo(0, 0), 0); }).catch(e => say('讀取失敗：' + (e.code || e.message))); };
+  const open = (id, tab) => { const l = studs.find(x => x.id === id); if (!l) return; if (l.student === cur) return goSection(tab);
+    viewStudent(l).then(() => goSection(tab)).catch(e => say('讀取失敗：' + (e.code || e.message))); };
   el.querySelectorAll('[data-chv]').forEach(b => b.onclick = () => open(b.dataset.chv, 'home'));
   el.querySelectorAll('[data-chp]').forEach(b => b.onclick = () => open(b.dataset.chp, 'plan'));
-  el.querySelectorAll('.ch-body').forEach(b => b.onclick = () => open(b.parentElement.dataset.chs, 'home'));
+  el.querySelectorAll('.ch-body').forEach(b => b.onclick = () => open(b.parentElement.dataset.chs, 'plan'));
   const SP2 = typeof SPORTS !== 'undefined' ? SPORTS : {};
   await Promise.all(studs.map(async l => {
     const card = el.querySelector(`[data-chs="${CSS.escape(l.id)}"] .ch-body`);
@@ -768,6 +823,15 @@ body.ch-open { overflow: hidden; }
 .coach-line .cl-ic{display:grid;place-items:center;width:20px;height:20px;flex:none}.coach-line .cl-ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.coach-line .cl-t{flex:1}.coach-line .cl-t b{font-weight:700}
 .coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
 .coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--text-secondary)}
+/* 下方分頁的順序；教練：學生、自己、設定 */
+nav.bottom [data-tab="students"]{order:20}nav.bottom [data-tab="self"]{order:21}nav.bottom [data-tab="settings"]{order:22}
+body.coach-nav nav.bottom [data-tab="home"],body.coach-nav nav.bottom [data-tab="plan"],body.coach-nav nav.bottom [data-tab="log"],body.coach-nav nav.bottom [data-tab="stats"],body.coach-nav nav.bottom [data-tab="goal"]{display:none}
+#subnav{display:none}
+body.sub-on #subnav{display:flex;gap:6px;position:sticky;top:var(--subtop,64px);z-index:5;padding:8px 12px;background:var(--bg);border-bottom:1px solid var(--line);overflow-x:auto}
+#subnav button{flex:1;min-width:58px;border:0;border-radius:999px;padding:7px 10px;font-size:13px;font-weight:700;background:var(--surface-2);color:var(--text-secondary);white-space:nowrap}
+#subnav button.on{background:var(--brand-lime);color:var(--on-lime)}
+#tab-settings .set-card{padding-top:6px}#tab-settings .grab,#tab-settings [data-close]{display:none}
+#tab-settings h3{font-size:20px;margin:10px 0 12px}
 #tab-students .st-top h1{font-size:22px;margin:6px 2px 12px}#tab-students .st-top small{font-size:13px;color:var(--text-secondary);font-weight:600}
 .st-me{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface-1);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;color:var(--text-primary)}
 .st-me .st-me-t{flex:1;display:flex;flex-direction:column;line-height:1.35}.st-me small{color:var(--text-secondary);font-size:12px}
@@ -840,8 +904,9 @@ function setCoaches(list) { myCoaches = list.map(l => l.coachName || '教練'); 
 function setStudents(list) { myStudents = list.map(l => l.studentName || '學生'); saveLinksCache(); coachMode(); coachLine(); }
 function coachMode() {
   const on = myStudents.length > 0, was = !!window.ACCT_COACH; window.ACCT_COACH = on;
-  if (on) ensureStudentsTab(); else $q('nav.bottom [data-tab="students"]')?.remove();
-  if (on !== was) window.renderAll?.();
+  if (on) ensureStudentsTab(); else { $q('nav.bottom [data-tab="students"]')?.remove(); $q('nav.bottom [data-tab="self"]')?.remove(); }
+  if (on !== was) { window.renderAll?.(); if (on && !['students', 'settings'].includes(curSection()) && !window.ACCT_STUDENT) goSection(curSection()); }
+  syncNav();
 }
 async function loadLinks(tries = 0) {
   try {
@@ -857,6 +922,7 @@ function coachLine() {
   const home = $q('#tab-home'); if (!home || myCoaches === null) return;
   $q('#coachLine')?.remove(); $q('#stuLine')?.remove();
   if (window.ACCT_STUDENT) return; // 教練正在看學生時不顯示
+  if (!myCoaches.length && !linkErr) return; // 還沒有教練：邀請教練在「設定」
   if (linkErr && !myCoaches.length && !myStudents.length) {
     home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line none"><span class="cl-t">教練和學生名單讀取失敗</span><span class="cl-go">重試</span></button>`);
     $q('#coachLine').onclick = () => { linkErr = false; $q('#coachLine').querySelector('.cl-t').textContent = '讀取中…'; loadLinks(2); };
@@ -864,8 +930,8 @@ function coachLine() {
   }
   const has = myCoaches.length;
   home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line${has ? '' : ' none'}"><span class="cl-ic" aria-hidden="true">${has ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>'}</span><span class="cl-t">${has ? `我的教練：<b>${myCoaches.map(escH).join('、')}</b>` : '目前尚未有教練'}</span><span class="cl-go">${has ? '管理' : '邀請教練'}</span></button>`);
-  $q('#coachLine').onclick = () => openAccount();
-  if (myStudents.length) { // 教練自己也是選手：首頁就看得到學生入口
+  $q('#coachLine').onclick = () => goSection('settings');
+  if (false && myStudents.length) { // 學生入口改在下方「學生」
     $q('#coachLine').insertAdjacentHTML('afterend', `<button id="stuLine" class="coach-line"><span class="cl-ic" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.9-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.2 4 1.6 4.5 4.4"/></svg></span><span class="cl-t">我的學生：<b>${myStudents.slice(0, 3).map(escH).join('、')}${myStudents.length > 3 ? ` 等 ${myStudents.length} 位` : ''}</b></span><span class="cl-go">看學生</span></button>`);
     $q('#stuLine').onclick = () => openCoachHome();
   }
@@ -910,7 +976,7 @@ onAuthStateChanged(auth, async u => {
   const pullP = pull().catch(e => { console.warn('讀取雲端資料失敗', e); ready = true; }).finally(() => { pulled = true; });
   await Promise.race([pullP, new Promise(r => setTimeout(r, 6000))]);
   $q('#acct')?.remove();
-  accountButton();
+  ensureSettingsTab();
   hookCoachWrites();
   if (!pulled) window.setSync?.('正在讀取雲端資料…');
   window.__acctResolve();
