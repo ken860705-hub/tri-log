@@ -483,12 +483,23 @@ function renderHome() {
       <p class="small muted" style="margin:8px 0 0;line-height:1.6">依 Garmin 的時間、功率、配速、心率估算（TSS 模型），僅供參考。${fit.length < 42 ? `目前只有 ${fit.length} 天數據，CTL 會偏低。` : ''}${S.acts.some(badDistance) ? '有幾筆距離明顯有誤的紀錄，已改用心率估算。' : ''}</p>`;
   }
 
-  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
+  $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${gWaitCard()}${feelPrompt()}${hero}${recoveryCard()}${riskCard()}${baselineCard()}
     <div class="card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div>
     ${weatherCard()}
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
+  $('#gWaitSync')?.addEventListener('click', () => syncNow());
+  $('#gWaitUp')?.addEventListener('click', () => openWatchPicker('garmin'));
+}
+// 帳號版剛連結 Garmin、還沒有任何紀錄：告訴使用者下一步做什麼
+function gWaitCard() {
+  if (!window.ACCT_BETA || window.ACCT_STUDENT || mode() === 'coach' || !gLinked() || gKey() || S.acts.length) return '';
+  let hist = false; try { hist = Date.now() - +(localStorage.getItem('trilog.gHist') || 0) < 2 * 864e5; } catch {}
+  return `<div class="card" id="gWait"><h2>Garmin 已連結 ✓</h2>
+    <p class="small" style="line-height:1.8;margin:0">打開手機上的 <b>Garmin Connect App</b>，讓手錶同步一次。新的訓練、睡眠、HRV 通常幾分鐘內就會出現在這裡。</p>
+    <p class="small muted" style="line-height:1.8;margin:8px 0 0">${hist ? '過去的紀錄 Garmin 也會陸續送來。' : '連結以前的舊紀錄 Garmin 不會自動送來，需要的話可以從 Garmin Connect 網站匯出再上傳。'}</p>
+    <div class="row-btns"><button class="btn" id="gWaitSync">立即同步</button>${hist ? '' : '<button class="btn ghost" id="gWaitUp">上傳舊紀錄</button>'}</div></div>`;
 }
 
 /* ---------- 課表 ---------- */

@@ -2,6 +2,10 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<script>
+// 從 LINE 打開時改用手機的瀏覽器開（LINE 官方參數 openExternalBrowser=1）
+(function(){var u=navigator.userAgent;if(/ Line\//i.test(u)&&!/openExternalBrowser=1/.test(location.search)){var s=location.search?location.search+"&":"?";location.replace(location.pathname+s+"openExternalBrowser=1"+location.hash);}})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F5F5F2">
 <title>TRI LOG｜每一次訓練，都算數。</title>
@@ -318,7 +322,7 @@ html.standalone .apps { display: none; }
   <h2><span data-l="zh">你的手錶，大多都能用</span><span data-l="en">Works with the watch you already have</span></h2>
   <p><span data-l="zh">Garmin 按一次「連結」就會自動同步；其他品牌從手錶 App 匯出 .fit 檔上傳，分析一樣完整。</span><span data-l="en">Garmin connects with one tap and syncs on its own. Other brands export a .fit file from their app and upload it, with the same analysis.</span></p>
   <div class="dev">
-    <div><h3><span data-l="zh">自動同步</span><span data-l="en">Automatic sync</span></h3><div class="names"><span>Garmin</span></div><p><span data-l="zh">活動、睡眠、HRV、靜止心率、Body Battery。連結時可以一起帶入過去 6 個月的紀錄。</span><span data-l="en">Activities, sleep, HRV, resting heart rate, Body Battery. Up to 6 months of history when you connect.</span></p></div>
+    <div><h3><span data-l="zh">自動同步</span><span data-l="en">Automatic sync</span></h3><div class="names"><span>Garmin</span></div><p><span data-l="zh">活動、睡眠、HRV、靜止心率、Body Battery。連結一次，之後每次手錶同步就自動進來。</span><span data-l="en">Activities, sleep, HRV, resting heart rate, Body Battery. Connect once and every watch sync comes in automatically.</span></p></div>
     <div><h3><span data-l="zh">上傳 .fit 檔</span><span data-l="en">Upload .fit files</span></h3><div class="names"><span>COROS</span><span>Polar</span><span>Suunto</span><span>Wahoo</span><span>Zwift</span></div><p><span data-l="zh">Apple Watch 可以用 HealthFit 匯出 .fit 再上傳。</span><span data-l="en">Apple Watch works through HealthFit export.</span></p></div>
     <div><h3><span data-l="zh">匯出課表</span><span data-l="en">Export your plan</span></h3><div class="names"><span>Zwift .zwo</span><span><span data-l="zh">行事曆</span><span data-l="en">Calendar</span> .ics</span></div><p><span data-l="zh">自行車課表下載成 Zwift 檔；之後的課表可以加進 iPhone 或 Google 行事曆。</span><span data-l="en">Download bike sessions for Zwift, or add upcoming sessions to iPhone or Google Calendar.</span></p></div>
   </div>

@@ -5,11 +5,13 @@ const WATCHES = [
   ['coros', 'COROS', `<ol><li>打開 COROS App →「我的」→ 點一筆運動紀錄</li><li>右上角「⋯」→「匯出」→ 選 <b>.fit</b></li><li>存到「檔案」，回來按下面的「選擇檔案」</li></ol><p>也可以在電腦打開 COROS Training Hub，一次匯出很多筆。</p>`, 'COROS 一鍵連結要先向 COROS 申請 API，申請通過後就不用自己上傳。'],
   ['polar', 'Polar', `<ol><li>用瀏覽器打開 <b>flow.polar.com</b> 登入</li><li>點一筆訓練 → 右下角「匯出課程」→ 選 <b>FIT</b></li><li>回來按下面的「選擇檔案」</li></ol>`, 'Polar 一鍵連結要先建立 Polar AccessLink 應用程式（免費），建好後就不用自己上傳。'],
   ['apple', 'Apple Watch', `<ol><li>在 iPhone 安裝 <b>HealthFit</b> App（付費 App）</li><li>選一筆體能訓練 →「匯出」→ 選 <b>FIT</b> → 存到「檔案」</li><li>回來按下面的「選擇檔案」</li></ol><p>Apple 沒有開放網站直接讀取健康資料，只能先匯出檔案。</p>`, ''],
+  ['garmin', 'Garmin 舊紀錄', `<ol><li>用瀏覽器打開 <b>connect.garmin.com</b> 登入</li><li>點一筆活動 → 右上角齒輪 →「匯出原始檔」（Export Original），會下載一個 .zip</li><li>回來按下面的「選擇檔案」，.zip 直接選就可以</li></ol><p>連結 Garmin 之後的新紀錄會自動同步，不用上傳；這裡只用來補連結以前的舊紀錄。</p>`, ''],
   ['other', 'Suunto、Wahoo、其他', `<ol><li>在手錶的 App 或網站找到「匯出」→ 選 <b>.fit</b></li><li>回來按下面的「選擇檔案」</li></ol><p>大部分手錶和碼錶都能匯出 FIT 檔。</p>`, ''],
 ];
-function openWatchPicker() {
-  openSheet(`<div class="grab"></div><h3>用其他手錶</h3><p class="small muted" style="line-height:1.7">不是 Garmin 也可以用：把手錶的運動檔案（.fit）上傳，網站一樣會幫你分析功率、配速、心率區間、路線地圖。</p>
-    <div class="wpick">${WATCHES.map(([k, n]) => `<button data-watch="${k}">${n}</button>`).join('')}</div>
+function openWatchPicker(pre) {
+  const gOld = pre === 'garmin';
+  openSheet(`<div class="grab"></div><h3>${gOld ? '上傳 Garmin 舊紀錄' : '用其他手錶'}</h3><p class="small muted" style="line-height:1.7">${gOld ? '把 Garmin 的運動檔案（.fit 或 .zip）上傳，網站一樣會幫你分析功率、配速、心率區間、路線地圖。' : '不是 Garmin 也可以用：把手錶的運動檔案（.fit）上傳，網站一樣會幫你分析功率、配速、心率區間、路線地圖。'}</p>
+    <div class="wpick">${WATCHES.filter(([k]) => gOld ? k === 'garmin' : k !== 'garmin').map(([k, n]) => `<button data-watch="${k}">${n}</button>`).join('')}</div>
     <div id="wHow" class="note" style="margin-top:12px;line-height:1.8">先選你的手錶，這裡會說明怎麼匯出。</div>
     <div class="row-btns"><button class="btn" id="wPick">選擇檔案（可以一次選很多個）</button><button class="btn ghost" data-close>關閉</button></div>
     <input type="file" id="wFile" accept=".fit,.FIT,.zip,application/octet-stream" multiple hidden>
@@ -20,6 +22,7 @@ function openWatchPicker() {
     const w = WATCHES.find(x => x[0] === b.dataset.watch);
     $('#wHow').innerHTML = w[2] + (w[3] ? `<p class="small" style="color:#f0c46a">⏳ ${w[3]}</p>` : '');
   });
+  if (gOld) document.querySelector('[data-watch="garmin"]')?.click();
   $('#wPick').onclick = () => $('#wFile').click();
   $('#wFile').onchange = e => importFiles([...e.target.files]);
 }

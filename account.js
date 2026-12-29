@@ -65,7 +65,11 @@ async function pushGarmin() { if (deleting) return;
 
 /* ---------- 登入後：取回雲端資料 ---------- */
 async function pull() {
-  const [u, k, pl] = await Promise.all([getDoc(ref('users', user.uid)), getDoc(ref('users', user.uid, 'private', 'keys')), getDoc(ref('users', user.uid, 'shared', 'plan'))]);
+  await loadAnCache(); // 這支手機上存的分析結果（最多等 3 秒）
+  const needG = !getLS(K.data), needAn = !Object.keys(window.ACCT_AN || {}).length;
+  // 需要的雲端資料一次一起讀（以前一份一份讀，網路慢的時候會等很久）
+  const [u, k, pl, g, ans] = await Promise.all([getDoc(ref('users', user.uid)), getDoc(ref('users', user.uid, 'private', 'keys')), getDoc(ref('users', user.uid, 'shared', 'plan')),
+    needG ? getDoc(ref('users', user.uid, 'shared', 'garmin')).catch(() => null) : null, needAn ? getDocs(collection(db, 'users', user.uid, 'an')).catch(() => null) : null]);
   const data = u.exists() ? u.data().data || {} : {};
   let needProfile = !u.exists(), needKey = false;
   for (const key of PROFILE_KEYS) { const c = data[key.replace('trilog.', '')]; if (c != null) rawSet.call(localStorage, key, c); else if (getLS(key) != null) needProfile = true; }
@@ -81,26 +85,21 @@ async function pull() {
   if (cloudPlan != null) { rawSet.call(localStorage, K.plan, cloudPlan); lastPlanJson = cloudPlan; }
   else if (oldPlan) rawSet.call(localStorage, K.plan, oldPlan);
   ready = true;
-  if (needProfile) await pushProfile();
-  if (needKey) await pushKey();
-  if (cloudPlan == null && getLS(K.plan)) await pushPlan();
-  if ('garminKey' in data || 'manualPlan' in data) await updateDoc(ref('users', user.uid), { 'data.garminKey': deleteField(), 'data.manualPlan': deleteField() }).catch(() => {});
+  // 寫回雲端：在背景做，不讓畫面等
+  (async () => {
+    if (needProfile) await pushProfile();
+    if (needKey) await pushKey();
+    if (cloudPlan == null && getLS(K.plan)) await pushPlan();
+    if ('garminKey' in data || 'manualPlan' in data) await updateDoc(ref('users', user.uid), { 'data.garminKey': deleteField(), 'data.manualPlan': deleteField() }).catch(() => {});
+  })().catch(e => console.warn('寫回雲端失敗', e));
   // 教練在別的地方改了課表 → 這裡馬上更新
   onSnapshot(ref('users', user.uid, 'shared', 'plan'), s => {
     if (!s.exists() || window.ACCT_STUDENT) return; const j = s.data().items;
     if (j != null && j !== getLS(K.plan)) { lastPlanJson = j; rawSet.call(localStorage, K.plan, j); window.renderAll?.(); }
   }, () => {});
-  await loadAnCache();
   // 換新手機：從雲端取回訓練紀錄和分析結果（上傳手錶檔案的人沒有 Garmin 可以重新同步）
-  if (!getLS(K.data)) {
-    const g = await getDoc(ref('users', user.uid, 'shared', 'garmin')).catch(() => null);
-    if (g?.exists()) { const d = g.data(); rawSet.call(localStorage, K.data, JSON.stringify({ acts: JSON.parse(d.acts || '[]'), well: JSON.parse(d.well || '[]'), syncedAt: d.syncedAt, v: 3 })); }
-  }
-  if (!Object.keys(window.ACCT_AN).length) {
-    const ans = await getDocs(collection(db, 'users', user.uid, 'an')).catch(() => null);
-    ans?.forEach(d => { try { window.ACCT_AN[d.id] = JSON.parse(d.data().j); } catch {} });
-    if (ans?.size) await saveAnCache();
-  }
+  if (g?.exists() && !getLS(K.data)) { try { const d = g.data(); rawSet.call(localStorage, K.data, JSON.stringify({ acts: JSON.parse(d.acts || '[]'), well: JSON.parse(d.well || '[]'), syncedAt: d.syncedAt, v: 3 })); } catch (e) { console.warn(e); } }
+  if (ans?.size) { ans.forEach(d => { try { window.ACCT_AN[d.id] = JSON.parse(d.data().j); } catch {} }); saveAnCache(); }
 }
 
 
@@ -149,17 +148,18 @@ async function gApi(method, path, body) {
 window.ACCT_GARMIN = { connected: () => !!gOAuth?.refresh, api: gApi, connect: () => garminConnect().catch(e => say(e.message)), link: () => garminLinkSheet(), sync: full => garminSync({ full }) };
 const LS_GLINK = 'trilog.gLink', LS_GCUR = 'trilog.gCursor', LS_GFILES = 'trilog.gFiles';
 function setLinked(on) { try { on ? rawSet.call(localStorage, LS_GLINK, '1') : rawDel.call(localStorage, LS_GLINK); } catch {} }
-/* 連結前先提醒：Garmin 那一頁要打開「歷史資料」，過去的紀錄才會一起過來 */
+/* 連結前先說明 Garmin 那一頁會看到什麼（開關、「未驗證的 app」提示） */
 function garminLinkSheet() {
   if (!user) return say('請先登入');
   const row = (t, hot) => `<div class="gl-row${hot ? ' hot' : ''}"><span>${t}${hot ? '<span class="gl-tag">記得打開</span>' : ''}</span><span class="gl-sw"></span></div>`;
   window.openSheet(`<h3>連結 Garmin</h3>
     <p class="small muted" style="line-height:1.7;margin:0">下一頁會打開 Garmin Connect。請確認這幾項都是<b>開啟</b>的，再按「同意」：</p>
     <div class="gl-h">從 Garmin 分享到 TRI LOG</div>
-    <div class="gl-perm">${row('活動')}${row('每日健康數據')}${row('歷史資料', 1)}</div>
+    <div class="gl-perm">${row('活動')}${row('每日健康數據')}</div>
     <div class="gl-h">從 TRI LOG 分享到 Garmin</div>
     <div class="gl-perm">${row('訓練（課表傳到手錶）')}</div>
-    <p class="small muted" style="line-height:1.7">打開「歷史資料」，過去 6 個月的訓練、睡眠和 HRV 才會一起帶過來。</p>
+    <p class="small muted" style="line-height:1.7">如果最上面出現「未驗證的 app」，意思是 TRI LOG 還沒經過 Garmin 審核，不影響連結，往下滑按「同意」就可以。</p>
+    <p class="small muted" style="line-height:1.7">連結之後，每次手錶同步到 Garmin Connect，訓練、睡眠、HRV 就會自動出現在這裡。</p>
     <div class="row-btns"><button class="btn" id="glGo">繼續</button><button class="btn ghost" data-close>取消</button></div>`);
   $q('#glGo').onclick = e => { e.target.disabled = true; e.target.textContent = '前往 Garmin…'; garminConnect().catch(err => { e.target.disabled = false; e.target.textContent = '繼續'; say(err.message); }); };
 }
@@ -217,10 +217,20 @@ async function garminSync({ full = false, quiet = false } = {}) {
   } catch (e) { window.setSync?.(null); if (!quiet) say(e.message); return false; }
   finally { gSyncing = false; }
 }
-/* 剛連結好：跟 Garmin 要過去 6 個月的紀錄，Garmin 會在幾分鐘內陸續送來，這段時間每隔一陣子拉一次 */
+/* 剛連結好：試著跟 Garmin 要過去的紀錄。Garmin 的開發者方案不一定提供，所以看它有沒有接受，再告訴使用者。
+   之後幾分鐘內每隔一陣子拉一次（手錶剛同步的新紀錄也會這時候進來） */
+const LS_GHIST = 'trilog.gHist';
 async function garminBackfill() {
-  try { const tok = await gAccess(); await fetch(GW() + '/garmin/backfill', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 180 }) }); } catch (e) { console.warn('backfill', e); }
+  let ok = false;
+  try {
+    const tok = await gAccess();
+    const r = await fetch(GW() + '/garmin/backfill', { method: 'POST', headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ days: 180 }) });
+    const j = await r.json().catch(() => ({}));
+    ok = r.ok && Object.values(j.status || {}).flat().some(c => (c >= 200 && c < 300) || c === 409);
+  } catch (e) { console.warn('backfill', e); }
+  try { ok ? rawSet.call(localStorage, LS_GHIST, String(Date.now())) : rawDel.call(localStorage, LS_GHIST); } catch {}
   [20, 60, 120, 240, 480, 900].forEach(s => setTimeout(() => garminSync({ quiet: true }), s * 1000));
+  return ok;
 }
 async function garminCallback() {
   const q = new URLSearchParams(location.search); if (!q.has('code') && !q.has('error')) return;
@@ -239,11 +249,13 @@ async function garminCallback() {
     await saveGOAuth(j);
     try { const u = await gApi('GET', '/wellness-api/rest/user/id'); gOAuth.userId = u?.userId || null; const p = await gApi('GET', '/wellness-api/rest/user/permissions'); gOAuth.perms = Array.isArray(p) ? p : []; await setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }); } catch (e) { console.warn(e); }
     setLinked(true);
-    say('已連結 Garmin ✓ 正在取回過去 6 個月的紀錄，幾分鐘內會陸續出現');
+    say('已連結 Garmin ✓');
     $q('#welcome') && ($q('#welcome').dataset.ready = '');
     await window.load?.();
     garminSync({ quiet: true });
-    garminBackfill();
+    const hist = await garminBackfill();
+    window.renderAll?.();
+    say(hist ? '已連結 Garmin ✓ 過去的紀錄 Garmin 會陸續送來，通常幾分鐘內出現' : '已連結 Garmin ✓ 打開 Garmin Connect App 讓手錶同步一次，新的紀錄幾分鐘內就會出現');
   } catch (e) { say('Garmin 連結失敗：' + e.message); }
 }
 function gPkceClear() {
@@ -388,7 +400,7 @@ window.ACCT_MIGRATE = async (R, c) => {
 };
 
 /* ---------- 在手機上分析手錶檔案（和網站主人用的同一套程式） ---------- */
-const kv = (mode, fn) => new Promise(res => { try { const r = indexedDB.open('trilog-an', 1); r.onupgradeneeded = () => r.result.createObjectStore('an'); r.onsuccess = () => { const tx = r.result.transaction('an', mode), st = tx.objectStore('an'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
+const kv = (mode, fn) => new Promise(res => { setTimeout(() => res(null), 3000); try { const r = indexedDB.open('trilog-an', 1); r.onupgradeneeded = () => r.result.createObjectStore('an'); r.onsuccess = () => { const tx = r.result.transaction('an', mode), st = tx.objectStore('an'), q = fn(st); tx.oncomplete = () => res(q?.result); tx.onerror = () => res(null); }; r.onerror = () => res(null); } catch { res(null); } });
 async function loadAnCache() { window.ACCT_UID = user.uid; window.ACCT_AN = await kv('readonly', st => st.get(user.uid)) || {}; }
 // 照片與 PDF：另外存一份在自己的帳號（每個檔案 700KB 以內），換手機或教練也看得到
 const b64 = blob => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(String(fr.result).split(',')[1]); fr.readAsDataURL(blob); });
@@ -717,6 +729,9 @@ body:has(#sheet.open) #stuBar{display:none}
 document.head.insertAdjacentHTML('beforeend', `<style>${css}</style>`);
 const G_ICON = '<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function showLogin(msg = '') {
+  // IG、FB、LINE 裡的瀏覽器：Google 不允許在裡面登入
+  const ua = navigator.userAgent;
+  if (!msg && /FBAN|FBAV|Instagram|Messenger| Line\//i.test(ua)) msg = `你現在是在 ${/Instagram/i.test(ua) ? 'IG' : / Line\//i.test(ua) ? 'LINE' : 'FB'} 裡打開，Google 不允許在這裡登入。請點右上角「⋯」，選「用瀏覽器開啟」（iPhone 是 Safari，Android 是 Chrome）。`;
   let el = $q('#acct'); if (!el) { el = document.createElement('div'); el.id = 'acct'; document.body.appendChild(el); }
   el.innerHTML = `<div class="box">
     <h1 class="acct-logo"><img class="logo-on-dark" src="brand/trilog-logo-white.svg" width="150" height="39" alt="trilog"><img class="logo-on-light" src="brand/trilog-logo.svg" width="150" height="39" alt="trilog"></h1>
@@ -778,12 +793,22 @@ onAuthStateChanged(auth, async u => {
   if (!u) { ready = false; return showLogin(/[?&]code=/.test(location.search) ? 'Garmin 已同意 ✓ 請用剛才的 Google 帳號登入，登入後會自動完成連結' : ''); }
   if (started) return;
   started = true;
-  try { await pull(); } catch (e) { console.warn('讀取雲端資料失敗', e); ready = true; }
+  // 先等雲端資料；網路很慢時最多等 6 秒就先打開畫面（用這支手機上的資料），雲端讀完再更新
+  let pulled = false;
+  const pullP = pull().catch(e => { console.warn('讀取雲端資料失敗', e); ready = true; }).finally(() => { pulled = true; });
+  await Promise.race([pullP, new Promise(r => setTimeout(r, 6000))]);
   $q('#acct')?.remove();
   accountButton();
   hookCoachWrites();
+  if (!pulled) window.setSync?.('正在讀取雲端資料…');
   window.__acctResolve();
-  hookSettings(); hookPlanDetail(); hookHomeCoach(); garminCallback().catch(e => console.warn(e));
+  hookSettings(); hookPlanDetail(); hookHomeCoach();
+  if (!pulled) {
+    await pullP;
+    window.setSync?.(null);
+    await window.ACCOUNT_READY; await window.load?.();
+  }
+  garminCallback().catch(e => console.warn(e));
   if (gOAuth?.refresh && !location.search.includes('code=')) setTimeout(() => garminSync({ quiet: true }), 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (gOAuth?.refresh) { if (Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); } else garminRecheck(); });
   window.addEventListener('pageshow', e => { if (e.persisted) garminRecheck(); });
