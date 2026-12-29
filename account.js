@@ -516,7 +516,7 @@ async function viewStudent(l) {
   const pub = { siteTitle: S.cfg?.siteTitle, proxyUrl: S.cfg?.proxyUrl, races: [] };
   applyData(pub, P(gd.acts) || [], plan, { garminSyncedAt: gd.syncedAt, browser: true }, P(gd.well) || [], { an, base: P(data.baseHist) || [] });
   S.statusText = `教練模式 · 正在看 ${window.ACCT_STUDENT.name} 的數據`; $q('#syncInfo').textContent = S.statusText;
-  studentBar();
+  $q('#stuBar')?.remove(); ensureStudentsTab();
   window.closeSheet?.();
   if (!(P(gd.acts) || []).length) say(`${window.ACCT_STUDENT.name} 的帳號裡還沒有訓練紀錄。請他打開 TRI LOG，讓 Garmin 同步一次就會出現。`);
 }
@@ -581,18 +581,42 @@ function stuSummary(l, u, g, pl) {
   } finally { [window.ACCT_STUDENT, window.ACCT_SET] = keep; }
   return o;
 }
+/* ---------- 教練：下方「學生」分頁（學生清單） ---------- */
+const STU_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3 19c.6-3 2.9-4.6 6-4.6s5.4 1.6 6 4.6"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.6c2.4.2 4 1.6 4.5 4.4"/></svg>';
+function ensureStudentsTab() {
+  if (!$q('#tab-students')) $q('main')?.insertAdjacentHTML('beforeend', '<section id="tab-students" class="tab"></section>');
+  if (!$q('nav.bottom [data-tab="students"]')) $q('nav.bottom')?.insertAdjacentHTML('beforeend', `<button data-tab="students">${STU_ICON}學生</button>`);
+}
+const showTab = name => document.querySelector(`nav.bottom [data-tab="${name}"]`)?.click();
+document.addEventListener('click', e => { if (e.target.closest('nav.bottom [data-tab="students"]')) renderStudentsTab(); });
 async function openCoachHome(auto) {
-  const studs = await myLinks('coach').catch(() => []);
-  if (!studs.length) { if (!auto) say('還沒有學生。請學生產生邀請碼給你。'); return; }
-  let el = $q('#coachHome'); if (!el) { el = document.createElement('div'); el.id = 'coachHome'; document.body.appendChild(el); }
-  el.innerHTML = `<div class="ch-in"><div class="ch-logo"><img class="logo-on-dark" src="brand/trilog-logo-white.svg" width="115" height="30" alt="trilog"><img class="logo-on-light" src="brand/trilog-logo.svg" width="115" height="30" alt="trilog"></div><div class="ch-top"><h1>我的學生 <small>${studs.length} 位</small></h1><button class="btn ghost" id="chMe">看我自己 →</button></div><div class="ch-list">${studs.map(l => `<button class="ch-card" data-chs="${escH(l.id)}"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></button>`).join('')}</div>
-    <p class="small muted" style="margin-top:14px;line-height:1.6">點學生進去看他的紀錄、幫他排課表。完成度：綠＝照課表、黃＝差一點、紅＝沒完成。</p></div>`;
-  document.body.classList.add('ch-open');
-  $q('#chMe').onclick = () => { el.remove(); document.body.classList.remove('ch-open'); };
-  el.querySelectorAll('[data-chs]').forEach(b => b.onclick = () => { const l = studs.find(x => x.id === b.dataset.chs); el.remove(); document.body.classList.remove('ch-open'); viewStudent(l).catch(e => say('讀取失敗：' + (e.code || e.message))); });
+  const studs = await myLinks('coach').catch(() => null);
+  if (!studs?.length) { if (!auto) say(studs ? '還沒有學生。請學生在他的 TRI LOG 產生邀請連結傳給你。' : '學生名單讀取失敗，請稍後再試'); return; }
+  ensureStudentsTab(); window.closeSheet?.(); showTab('students');
+}
+let stuRendering = 0;
+async function renderStudentsTab() {
+  ensureStudentsTab();
+  const el = $q('#tab-students'), my = ++stuRendering;
+  if (!el.innerHTML) el.innerHTML = '<div class="card"><div class="empty">讀取學生中…</div></div>';
+  const studs = await myLinks('coach').catch(() => null);
+  if (my !== stuRendering) return;
+  if (!studs) { el.innerHTML = '<div class="card"><div class="empty">學生名單讀取失敗。<button class="btn ghost" id="stRetry" style="margin-left:8px">重試</button></div></div>'; $q('#stRetry').onclick = renderStudentsTab; return; }
+  const cur = window.ACCT_STUDENT?.uid;
+  el.innerHTML = `<div class="st-top"><h1>我的學生 <small>${studs.length} 位</small></h1></div>
+    <button class="st-me" id="stMe"><span class="ch-av me">${escH((user.displayName || '我')[0])}</span><span class="st-me-t"><b>我自己</b><small>${cur ? '回到我自己的紀錄' : '看我自己的紀錄'}</small></span><span class="cl-go">${cur ? '回到我自己' : '總覽'} →</span></button>
+    <div class="ch-list">${studs.map(l => `<div class="ch-card${l.student === cur ? ' on' : ''}" data-chs="${escH(l.id)}"><div class="ch-body"><div class="ch-h"><span class="ch-av">${escH((l.studentName || '學')[0])}</span><b>${escH(l.studentName || '學生')}</b><small class="muted">讀取中…</small></div></div>
+      <div class="ch-act"><button class="btn ghost" data-chv="${escH(l.id)}">${l.student === cur ? '正在看 · 回總覽' : '看他的紀錄'}</button><button class="btn" data-chp="${escH(l.id)}">排課表</button></div></div>`).join('')}</div>
+    <p class="small muted" style="margin-top:14px;line-height:1.6">完成度：綠＝照課表、黃＝差一點、紅＝沒完成。<br>要新增學生：請學生在他自己的 TRI LOG 產生邀請連結傳給你，你點連結就加進來了。</p>`;
+  $q('#stMe').onclick = () => { if (cur) { sessionStorage.setItem('trilog.chSeen', '1'); location.reload(); } else showTab('home'); };
+  const open = (id, tab) => { const l = studs.find(x => x.id === id); if (!l) return; if (l.student === cur) return showTab(tab);
+    viewStudent(l).then(() => { showTab(tab); if (tab === 'plan') setTimeout(() => window.scrollTo(0, 0), 0); }).catch(e => say('讀取失敗：' + (e.code || e.message))); };
+  el.querySelectorAll('[data-chv]').forEach(b => b.onclick = () => open(b.dataset.chv, 'home'));
+  el.querySelectorAll('[data-chp]').forEach(b => b.onclick = () => open(b.dataset.chp, 'plan'));
+  el.querySelectorAll('.ch-body').forEach(b => b.onclick = () => open(b.parentElement.dataset.chs, 'home'));
   const SP2 = typeof SPORTS !== 'undefined' ? SPORTS : {};
   await Promise.all(studs.map(async l => {
-    const card = el.querySelector(`[data-chs="${CSS.escape(l.id)}"]`);
+    const card = el.querySelector(`[data-chs="${CSS.escape(l.id)}"] .ch-body`);
     try {
       const s = l.student, [u, g, pl] = await Promise.all([getDoc(ref('users', s)), getDoc(ref('users', s, 'shared', 'garmin')), getDoc(ref('users', s, 'shared', 'plan'))]);
       const o = stuSummary(l, u, g, pl), w = x => o.n ? x / o.n * 100 : 0;
@@ -744,6 +768,12 @@ body.ch-open { overflow: hidden; }
 .coach-line .cl-ic{display:grid;place-items:center;width:20px;height:20px;flex:none}.coach-line .cl-ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.coach-line .cl-t{flex:1}.coach-line .cl-t b{font-weight:700}
 .coach-line .cl-go{font-size:12px;color:var(--accent);font-weight:700;white-space:nowrap}
 .coach-line.none .cl-t{color:var(--text-secondary)}.coach-line.none .cl-ic{color:var(--text-secondary)}
+#tab-students .st-top h1{font-size:22px;margin:6px 2px 12px}#tab-students .st-top small{font-size:13px;color:var(--text-secondary);font-weight:600}
+.st-me{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface-1);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;color:var(--text-primary)}
+.st-me .st-me-t{flex:1;display:flex;flex-direction:column;line-height:1.35}.st-me small{color:var(--text-secondary);font-size:12px}
+.st-me .cl-go{font-size:12px;font-weight:700;color:var(--text-secondary);white-space:nowrap}.ch-av.me{background:var(--surface-2)}
+#tab-students .ch-card{display:block;cursor:default}#tab-students .ch-card.on{border-color:#5B6CFF;box-shadow:inset 0 3px 0 #5B6CFF}
+#tab-students .ch-body{cursor:pointer}#tab-students .ch-act{display:flex;gap:8px;margin-top:12px}#tab-students .ch-act .btn{flex:1}
 #stuBar{position:fixed;left:12px;right:12px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:40;background:var(--ink);color:var(--on-ink);border-radius:10px;padding:10px 12px;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between;}
 #stuBar>span:first-child::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#C5F800;margin-right:8px;vertical-align:1px}
 body:has(#sheet.open) #stuBar{display:none}
@@ -807,7 +837,12 @@ let myCoaches = null, myStudents = [], linkErr = false;
 const LS_LINKS = () => 'trilog.links.' + user.uid;
 function saveLinksCache() { try { rawSet.call(localStorage, LS_LINKS(), JSON.stringify({ c: myCoaches || [], s: myStudents })); } catch {} }
 function setCoaches(list) { myCoaches = list.map(l => l.coachName || '教練'); linkErr = false; saveLinksCache(); coachLine(); }
-function setStudents(list) { myStudents = list.map(l => l.studentName || '學生'); saveLinksCache(); coachLine(); }
+function setStudents(list) { myStudents = list.map(l => l.studentName || '學生'); saveLinksCache(); coachMode(); coachLine(); }
+function coachMode() {
+  const on = myStudents.length > 0, was = !!window.ACCT_COACH; window.ACCT_COACH = on;
+  if (on) ensureStudentsTab(); else $q('nav.bottom [data-tab="students"]')?.remove();
+  if (on !== was) window.renderAll?.();
+}
 async function loadLinks(tries = 0) {
   try {
     const [cs, ss] = await Promise.all([myLinks('student'), myLinks('coach')]);
@@ -821,7 +856,7 @@ async function loadLinks(tries = 0) {
 function coachLine() {
   const home = $q('#tab-home'); if (!home || myCoaches === null) return;
   $q('#coachLine')?.remove(); $q('#stuLine')?.remove();
-  if (window.ACCT_STUDENT || $q('#stuBar')) return; // 教練正在看學生時不顯示
+  if (window.ACCT_STUDENT) return; // 教練正在看學生時不顯示
   if (linkErr && !myCoaches.length && !myStudents.length) {
     home.insertAdjacentHTML('afterbegin', `<button id="coachLine" class="coach-line none"><span class="cl-t">教練和學生名單讀取失敗</span><span class="cl-go">重試</span></button>`);
     $q('#coachLine').onclick = () => { linkErr = false; $q('#coachLine').querySelector('.cl-t').textContent = '讀取中…'; loadLinks(2); };
@@ -838,7 +873,7 @@ function coachLine() {
 function hookHomeCoach() {
   const o = window.renderHome; if (typeof o !== 'function' || o.__c) return;
   const w = function (...a) { const r = o.apply(this, a); coachLine(); return r; }; w.__c = 1; window.renderHome = w;
-  try { const c = JSON.parse(localStorage.getItem(LS_LINKS()) || 'null'); if (c) { myCoaches = c.c || []; myStudents = c.s || []; coachLine(); } } catch {}
+  try { const c = JSON.parse(localStorage.getItem(LS_LINKS()) || 'null'); if (c) { myCoaches = c.c || []; myStudents = c.s || []; coachMode(); coachLine(); } } catch {}
   loadLinks();
 }
 /* 學生傳來的邀請連結（?invite=邀請碼）：登入後直接加入，跳到「我的學生」清單，點學生才看他的數據 */
@@ -891,7 +926,7 @@ onAuthStateChanged(auth, async u => {
   if (gOAuth?.refresh && !location.search.includes('code=')) setTimeout(() => garminSync({ quiet: true }), 1500);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (gOAuth?.refresh) { if (Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); } else garminRecheck(); });
   window.addEventListener('pageshow', e => { if (e.persisted) garminRecheck(); });
-  setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
+  setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen') && window.ACCT_COACH && typeof mode === 'function' && mode() === 'visitor') { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
   if (new URLSearchParams(location.search).get('delete') === '1') { history.replaceState(null, '', location.pathname); sessionStorage.setItem('trilog.chSeen', '1'); setTimeout(openDeleteAccount, 1500); }
 });

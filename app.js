@@ -450,7 +450,7 @@ function coachFocusCard() {
   const feels = S.acts.filter(a => a.date >= addDays(t, -6) && feelOf(a.id)?.r).slice(0, 3).map(a => { const f = feelOf(a.id); return `<div class="cf-feel"><span class="rpe-chip" style="background:${rpeColor(f.r)}">RPE ${f.r}</span> ${md(a.date)} ${esc(a.name)}${f.n ? `<span class="muted">「${esc(f.n)}」</span>` : ''}</div>`; }).join('');
   const next = allPlan().filter(p => p.sport !== 'rest' && (p.date > t || p.date === t && !dayView(t).rows.find(x => x.p.id === p.id)?.a)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
   const w = k => n ? k / n * 100 : 0;
-  return `<div class="card coach-focus"><div class="cf-h"><span class="cf-av">${esc((st.name || '學')[0])}</span><div class="cf-who"><b>${esc(st.name)}</b><small>教練模式 · 能力基準只能看</small></div><button class="btn" id="cfPlan">排課表</button></div>
+  return `<div class="card coach-focus"><div class="cf-h"><span class="cf-av">${esc((st.name || '學')[0])}</span><div class="cf-who"><b>${esc(st.name)}</b><small>教練模式 · 能力基準只能看 · <button class="link cf-back" id="cfBack">回到我自己</button></small></div><button class="btn" id="cfPlan">排課表</button></div>
     <div class="cf-row"><span class="k">本週到今天</span><span class="ch-bar"><i class="g" style="width:${w(g)}%"></i><i class="y" style="width:${w(y)}%"></i><i class="r" style="width:${w(r)}%"></i></span><b>${g + y}/${n} 完成</b></div>
     <div class="cf-line">${miss.length ? `<span style="color:var(--bad)">沒練</span>　${miss.slice(0, 4).map(p => `${md(p.date)} ${esc(p.title)}`).join('、')}${miss.length > 4 ? ` 等 ${miss.length} 堂` : ''}` : n ? '<span style="color:var(--good)">●</span> 到今天為止都有練' : allWeek ? '這週的課還沒開始' : '<span style="color:var(--warn)">●</span> 這週還沒排課表'}</div>
     <div class="cf-line"><span class="cf-st ${state[1]}">${state[0]}</span>${L ? `　體能 ${Math.round(L.ctl)} · 疲勞 ${Math.round(L.atl)} · 狀態 ${tsb > 0 ? '+' : ''}${Math.round(tsb)}` : ''}</div>
@@ -521,7 +521,8 @@ function renderHome() {
     <div class="card">${weekTitle}<div class="prog">${prog || '<div class="empty">本週還沒有訓練紀錄。</div>'}</div></div>
     <div class="card"><h2>體能狀態</h2>${fitHtml}</div>
     <div class="card"><h2>最近訓練</h2>${S.acts.slice(0, 5).map(a => actRow(a)).join('') || '<div class="empty">還沒有紀錄。</div>'}</div>`;
-  $('#cfPlan')?.addEventListener('click', () => { document.querySelector('nav.bottom [data-tab="plan"]')?.click(); setTimeout(() => openPlanForm(), 50); });
+  $('#cfPlan')?.addEventListener('click', () => { document.querySelector('nav.bottom [data-tab="plan"]')?.click(); });
+  $('#cfBack')?.addEventListener('click', () => { sessionStorage.setItem('trilog.chSeen', '1'); location.reload(); });
 }
 
 /* ---------- 課表 ---------- */
@@ -541,12 +542,13 @@ function renderPlan() {
     planned += real.length; done += v.rows.filter(x => x.a).length;
     const wt = wxTips(S.wx?.days?.[d], v.rows.flatMap(x => [x.p.sport, ...(x.p.alt || [])]), v.rows.map(x => x.p));
     const tips = real.length && wt.length ? `<div class="wx-warn">${wt.slice(0, d === t ? 2 : 1).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : '';
-    const body = v.rows.map(sess).join('') + v.extra.map(extraRow).join('');
+    const add = window.ACCT_STUDENT && d >= t ? `<button class="padd" data-padd="${d}">＋ ${d === t ? '今天' : `${md(d)}（${wday(d)}）`}加一堂</button>` : '';
+    const body = v.rows.map(sess).join('') + v.extra.map(extraRow).join('') + add;
     if (d === t) {
       const nx = [...Array(6)].map((_, k) => addDays(t, k + 1)).map(x => [x, dayView(x).rows.filter(r => r.st !== 'rest')]).find(([, r]) => r.length);
       const nxw = nx ? wxTips(S.wx?.days?.[nx[0]], nx[1].map(r => r.p.sport), nx[1].map(r => r.p))[0] : null;
       hero = `<div class="card ptoday"><div class="pt-h"><span>今天 ${md(d)}（${wday(d)}）</span>${wxMini(d)}</div>
-        ${real.length || v.extra.length ? body : `<div class="pt-rest">休息日 😴<small>好好恢復，睡飽吃好</small></div>${v.extra.length ? '' : ''}`}
+        ${real.length || v.extra.length ? body : `<div class="pt-rest">休息日 😴<small>好好恢復，睡飽吃好</small></div>${add}`}
         ${tips}
         ${nx ? `<div class="pt-next">${nx[0] === addDays(t, 1) ? '明天' : `${md(nx[0])}（${wday(nx[0])}）`} ${esc([nx[1][0].p.time, (SPORTS[nx[1][0].p.sport] || SPORTS.other).short + ' · ' + nx[1][0].p.title].filter(Boolean).join(' '))}${nxw ? `<br>${nxw[1]}` : ''}</div>` : ''}</div>`;
       continue;
@@ -554,21 +556,24 @@ function renderPlan() {
     const sp = [...new Set([...real.map(x => x.p.sport), ...v.extra.map(a => a.sport)])].map(k => (SPORTS[k] || SPORTS.other).hex || '#7a7f88');
     const stripe = sp.length ? (sp.length === 1 ? sp[0] : `linear-gradient(${sp.map((c, j) => `${c} ${j / sp.length * 100}% ${(j + 1) / sp.length * 100}%`).join(',')})`) : '#3a3e45';
     html += `<div class="prow ${d < t ? 'past' : ''}"><div class="pd">${wday(d)}<b>${+d.slice(8)}</b></div><div class="pstripe" style="background:${stripe}"></div>
-      <div class="pbody">${body || `<div class="prest">${weekPlans ? '休息' : '沒有課表'}</div>`}${tips}</div><div class="pwx">${wxMini(d)}</div></div>`;
+      <div class="pbody">${v.rows.length || v.extra.length ? body : `<div class="prest">${weekPlans ? '休息' : '沒有課表'}</div>${add}`}${tips}</div><div class="pwx">${wxMini(d)}</div></div>`;
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
   const localN = store.get(LS_PLAN, []).length;
   const upBanner = !localN || mode() === 'coach' || window.ACCT_BETA ? '' : ghCfg() // 帳號版：課表存在帳號裡，教練本來就看得到
     ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>只存在手機裡，教練看不到。<div style="margin-top:8px"><button class="btn" id="upLocal">上傳到 GitHub，讓教練也看得到</button></div></div>`
     : S.meta.ownerLinked ? `<div class="banner">這支手機有 <b>${localN} 筆課表</b>還沒上傳，<b>教練看不到</b>。轉送站更新後會自動上傳；等不及的話，也可以用 GitHub 登入一次（網站主人登入）上傳。<div style="margin-top:8px"><button class="btn" id="upLogin">網站主人登入</button></div></div>` : '';
-  $('#tab-plan').innerHTML = `${upBanner}${sampleBanner()}
+  const stu = window.ACCT_STUDENT;
+  const coachTop = stu ? `<div class="card coach-plan"><h2>幫 ${esc(stu.name)} 排課表</h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">排好他馬上看得到。也可以直接點下面某一天的「＋ 加一堂」。</p>
+      <div class="row-btns" style="margin:0"><button class="btn" id="addPlan">＋ 新增一堂</button><button class="btn ghost" id="pastePlan">📋 貼上 LINE 課表</button></div></div>` : '';
+  $('#tab-plan').innerHTML = `${upBanner}${sampleBanner()}${coachTop}
     <div class="weeknav"><button data-wk="-1" aria-label="上一週">‹</button>
       <div class="wk">${label}<small>${md(ws)} – ${md(addDays(ws, 6))} · 完成 ${done}/${planned}</small></div>
       <button data-wk="1" aria-label="下一週">›</button></div>
     ${hero}<div class="card plist">${html}</div>
-    <div class="card"><h2>${mode() === 'coach' ? '幫學生排課表' : '新增教練課表'}</h2>
+    ${stu ? (S.week !== 0 ? '<div class="row-btns"><button class="btn ghost" data-wk="0">回到本週</button></div>' : '') : `<div class="card"><h2>${mode() === 'coach' ? '幫學生排課表' : '新增教練課表'}</h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'coach' ? '新增的課表學生馬上看得到。' : '把教練在 LINE 行事曆的課表填進來，說明可以直接複製貼上。'}練完、手錶同步後會自動標成完成。${mode() === 'owner' ? '' : mode() === 'coach' ? '<br>教練模式：新增的課表會直接存進學生的課表。' : mode() === 'garmin' ? '<br>課表會存在這支手機。' : '<br>目前只會存在這支手機，到「目標」頁連上 GitHub 後，所有裝置都看得到。'}</p>
-      <button class="btn" id="pastePlan">📋 貼上 LINE 課表</button><button class="btn ghost" id="addPlan">＋ 手動新增</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`;
+      <button class="btn" id="pastePlan">📋 貼上 LINE 課表</button><button class="btn ghost" id="addPlan">＋ 手動新增</button> ${S.week !== 0 ? '<button class="btn ghost" data-wk="0">回到本週</button>' : ''}</div>`}`;
 }
 
 /* 課表存到 GitHub（data/plan.json），所有裝置都看得到 */
@@ -1557,7 +1562,7 @@ async function startGarmin(v, btn) {
   if (ok && first) openSettings(true);
 }
 function renderWelcome() {
-  const w = $('#welcome'), show = mode() === 'visitor' && !window.ACCT_STUDENT;
+  const w = $('#welcome'), show = mode() === 'visitor' && !window.ACCT_STUDENT && !window.ACCT_COACH; // 教練（有學生）直接進網站，下方有「學生」
   document.body.classList.toggle('welcoming', show);
   if (show) document.body.classList.add('booted');
   w.hidden = !show;
@@ -1798,6 +1803,7 @@ document.addEventListener('click', e => {
   if (e.target.closest('#addRace')) return openRaceForm();
   const rr = e.target.closest('[data-race]'); if (rr) return openRaceForm(+rr.dataset.race);
   if (e.target.id === 'addPlan') return openPlanForm();
+  const pa = e.target.closest('[data-padd]'); if (pa) return openPlanForm(null, { date: pa.dataset.padd });
   if (e.target.id === 'upLogin') return openOwnerSetup();
   if (e.target.id === 'upLocal') return (async () => { const b = e.target; b.disabled = true; b.textContent = '上傳中…';
     try { const items = store.get(LS_PLAN, []).map(x => ({ ...x, src: 'manual' })); S.plan = await ghSavePlan(list => [...list.filter(x => !items.some(p => p.id === x.id)), ...items]); store.set(LS_PLAN, []); toast(`已上傳 ${items.length} 筆，教練看得到了`); renderAll(); }
