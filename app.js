@@ -636,7 +636,7 @@ function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、
 }
 function woSvg(sport, w, opt = {}) {
   const s = woSegs(sport, w); if (!s.length) return '';
-  const act = opt.act?.v || opt.act, W = 340, H = opt.h || 120, T = Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
+  const act = opt.act?.v || opt.act, W = 340, H = opt.h || 120, T = opt.T || Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
   const X = m => m / T * W, Y = p => H - Math.min(p, M) / M * H;
   let o = '', x = 0;
   o += `<line x1="0" x2="${W}" y1="${Y(100)}" y2="${Y(100)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(100) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">${sport === 'bike' ? `FTP ${cfg().ftp}W` : sport === 'run' ? `閾值 ${cfg().runThresholdPace}` : sport === 'swim' ? `CSS ${cfg().cssPer100m}` : '閾值'}</text>`;
@@ -647,9 +647,25 @@ function woSvg(sport, w, opt = {}) {
     x += gw;
   }
   if (act) { const r = Math.max(1, Math.round(act.length / 140)), sm = act.map((v, i) => { const q = act.slice(Math.max(0, i - r), i + r + 1).filter(x => x != null); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; }); const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v).toFixed(1)}`).join(' '); o += `<polyline points="${pts}" fill="none" stroke="#111418" stroke-width="4" stroke-linejoin="round" opacity=".8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`; }
-  o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
-  return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
+  if (!opt.noAxis) o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
+  return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + (opt.noAxis ? 4 : 16)}" preserveAspectRatio="none">${o}</svg>`;
 }
+/* 心率山坡圖：跟課表方塊圖用同一條時間軸，看每一組心率怎麼爬上去 */
+const HR_HEX = '#ef5b73';
+function woHrSeries(a) { const hs = a && S.an?.[a.id]?.hs; if (!hs?.some(x => x > 30)) return null; const r = Math.max(1, Math.round(hs.length / 160)); let last = null; return hs.map((_, i) => { const q = hs.slice(Math.max(0, i - r), i + r + 1).filter(x => x > 30); const v = q.length ? q.reduce((x, y) => x + y, 0) / q.length : last; last = v; return v; }); }
+function woHrRange(sm) { const ok = sm.filter(x => x != null), lo = Math.max(40, Math.floor((Math.min(...ok) - 8) / 10) * 10); return [lo, Math.max(Math.ceil((Math.max(...ok) + 4) / 10) * 10, lo + 40)]; }
+function woHrSvg(a, T) {
+  const sm = woHrSeries(a); if (!sm) return '';
+  const W = 340, H = 76, [lo, hi] = woHrRange(sm), c = cfg(), X = m => m / T * W, Y = h => H - (C0(h, lo, hi) - lo) / (hi - lo) * H;
+  const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v ?? lo).toFixed(1)}`);
+  let o = `<polygon points="${X(.5 / 4).toFixed(1)},${H} ${pts.join(' ')} ${X((sm.length - .5) / 4).toFixed(1)},${H}" fill="${HR_HEX}" fill-opacity=".28"/><polyline points="${pts.join(' ')}" fill="none" stroke="${HR_HEX}" stroke-width="1.6" stroke-linejoin="round"/>`;
+  if (c.lthr > lo && c.lthr < hi) o += `<line x1="0" x2="${W}" y1="${Y(c.lthr)}" y2="${Y(c.lthr)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(c.lthr) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">閾值心率 ${c.lthr}</text>`;
+  o += `<text x="2" y="10" fill="#9c9c9c" font-size="10">${hi}</text><text x="2" y="${H - 3}" fill="#9c9c9c" font-size="10">${lo}</text>`;
+  o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
+  return `<svg class="wo-svg wo-hr" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
+}
+const C0 = (v, a, b) => Math.min(b, Math.max(a, v));
+function woT(sport, w, act, a) { const hs = a && S.an?.[a.id]?.hs; return Math.max(woSegs(sport, w).reduce((x, g) => x + g.d, 0), act?.v ? act.v.length / 4 : 0, hs?.length ? hs.length / 4 : 0); }
 const WO_LEG = `<div class="wo-leg"><span><i style="background:#7a7f88"></i>恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>無氧</span>`;
 function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len 格（每格 15 秒），回傳每段平均
   if (!len || arr.length < len) return [];
@@ -673,9 +689,11 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
       cells.push(['達標組數', `${ok}/${+w.sets}`]);
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率', `${a.np}W`]);
   }
-  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140 })}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>
+  const hrs = a ? woHrSeries(a) : null, T = woT(p.sport, w, act, a);
+  const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${a.avgHr ? `<span>平均 ${a.avgHr}</span>` : ''}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
+  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-    ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際曲線要等下一次自動同步分析完才會出現。</p>' : ''}
+    ${a && !act && ['bike', 'run'].includes(p.sport) ? '<p class="small muted">實際功率和心率曲線，要等手錶檔案分析完才會出現；同步後稍等一下再打開。</p>' : ''}
     ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
 }
 /* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */
@@ -904,7 +922,7 @@ function openAct(id, planId) {
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" id="shareAct">分享貼圖</button><button class="btn ghost" data-close>關閉</button></div>`);
   wireFeel(a); renderAttach('a:' + a.id);
   if (S.an?.[a.id]?.route) drawRoute(a);
-  $('#shareAct').onclick = () => openShare(a.id);
+  $('#shareAct').onclick = () => openShare(a.id, p?.id);
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>

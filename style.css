@@ -449,6 +449,7 @@ table.phase td:first-child { white-space: nowrap; width: 70px; } table.phase td:
 /* 課表強度圖 */
 .wo-svg { display: block; width: 100%; height: auto; margin-top: 10px; }
 .wo-card { margin-top: 12px; }
+.wo-svg.wo-hr { margin-top: 2px; }
 .wo-leg { display: flex; flex-wrap: wrap; gap: 8px; font-size: 10px; color: var(--text-secondary); margin-top: 6px; }
 .wo-leg i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
 .wo-kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
