@@ -1,5 +1,5 @@
 /* 網站版本：每次上線改這裡；部署時間和 Commit 由 Vercel 部署時寫進 version.json */
-const APP_VERSION = '2026.12.29-r6'; window.APP_VERSION = APP_VERSION;
+const APP_VERSION = '2026.12.30-r1'; window.APP_VERSION = APP_VERSION;
 
 /* ===== 核心計算：全站共用的訓練區間、資料品質、強度（IF／TSS）、課表完成率 =====
    每一頁都從這裡拿數字，避免各頁各算各的、互相對不上。 */

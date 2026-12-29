@@ -1647,3 +1647,16 @@ IG 限動：按「複製」→ 打開 IG 限動選好照片 → 點文字框長�
 語言	Language
 高 {0}，{1}	{0} higher — {1}
 低 {0}，{1}	{0} lower — {1}
+組間休息	Rest between sets
+主課配速	Main set pace
+預估時間	Est. time
+約 {0} 分	about {0} min
+{0}/{1} 組	{0}/{1} sets
+偏慢	Slow
+偏快	Fast
+距離不足	Short
+Z5 速度	Z5 Speed
+每一組照順序對手錶的分圈（距離和課表差 12% 以內）。配速比目標慢 2 秒以上算偏慢；比目標快 4 秒以上算偏快（也算達標）。	Each set is matched in order to your watch laps (distance within 12% of the plan). 2+ seconds slower than target counts as slow; 4+ seconds faster counts as fast (still on target).
+手錶的分圈對不上課表每一組的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。	Your watch laps don't match the planned set distances (for example, one lap for the whole swim). Next time press lap after each set, or use your watch's pool interval mode, to compare set by set.
+手錶檔案分析完、有分圈資料後，這裡會逐組比對配速。	Once the watch file is analyzed and has laps, each set is compared here.
+圖是從課表內容讀出來的：高度和顏色是配速對照你的 CSS {0}（越高越快），寬度是預估時間；沒寫配速的段落用 CSS 估算。	The chart is read from the session text: height and color show pace against your CSS {0} (higher = faster), width is estimated time; parts without a pace are estimated from CSS.

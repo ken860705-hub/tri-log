@@ -683,6 +683,83 @@ function woSegs(sport, w) {
   if (+w.cd) s.push({ d: +w.cd, a: 65, b: 42 });
   return s;
 }
+/* ---------- 文字寫的游泳課表：從標題和內容讀出暖身、主課每一組（距離、配速、器材）、組間休息、緩和 ----------
+   例：「400*4 間歇30秒／暖身200m 空裝 輕鬆／400m 第一組 呼吸管 2:10／…／緩和200m」。只讀不存，原本的課表內容不變 */
+const SWIM_SEC = x => { const m = String(x).match(/(\d{1,2}):([0-5]\d)/); return m ? +m[1] * 60 + +m[2] : null; };
+function woFromText(p) {
+  if (!p || p.wo || p.sport !== 'swim') return null;
+  const txt = [p.title, p.note].filter(Boolean).join('\n'); if (!txt) return null;
+  const hd = txt.match(/(?<![\d/:])(\d{2,4})\s*(?:m|公尺|米)?\s*[*xX×]\s*(\d{1,2})(?![\d:])/) || null, hd2 = !hd && txt.match(/(?<![\d/:])(\d{1,2})\s*[*xX×]\s*(\d{2,4})\s*(?:m|公尺|米)?(?![\d:])/);
+  let sets = hd ? +hd[2] : hd2 ? +hd2[1] : null, setM = hd ? +hd[1] : hd2 ? +hd2[2] : null;
+  if (setM && setM < 25) { [sets, setM] = [setM, sets]; }
+  const RR = /(?:間歇|間休|組間休息?|休息|休|rest)\s*(\d+(?:\.\d+)?)\s*(秒|s|sec|分鐘|分|min)/i, rr = txt.match(RR);
+  const rest = rr ? Math.round(+rr[1] * (/分|min/i.test(rr[2]) ? 60 : 1)) : null;
+  const steps = [];
+  for (const raw of txt.split(/\n+/)) {
+    const line = raw.trim(), m = line.match(/(?<![\d/:])(\d{2,4})\s*(?:m|M|公尺|米)(?![a-zA-Z])/);
+    if (!m) continue;
+    const d = +m[1]; if (d < 25 || d > 5000) continue;
+    const k = /暖身|熱身|warm/i.test(line) ? 'wu' : /緩和|收操|cool/i.test(line) ? 'cd' : 'work';
+    const pc = line.match(/(\d{1,2}:[0-5]\d)(?:\s*[–~\-－～]\s*(\d{1,2}:[0-5]\d))?/);
+    let pace = pc ? [SWIM_SEC(pc[1]), SWIM_SEC(pc[2] || pc[1])].sort((x, y) => x - y) : null;
+    if (pace && (pace[0] < 50 || pace[1] > 240)) pace = null;
+    const rep = line.match(/(\d{1,2})\s*[*xX×]\s*\d{2,4}|\d{2,4}\s*(?:m|公尺)?\s*[*xX×]\s*(\d{1,2})(?![\d:])/), n = rep ? +(rep[1] || rep[2]) : 1;
+    const tag = line.replace(rep?.[0] || '\u0000', '').replace(m[0], '').replace(pc?.[0] || '\u0000', '').replace(RR, '').replace(/第\s*[一二三四五六七八九十\d]+\s*(組|趟)|暖身|熱身|緩和|收操|主課|[：:、，,]|(^|\s)(m|公尺|米)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 12);
+    for (let i = 0; i < Math.min(n, 20); i++) steps.push({ k, m: d, pace, tag, easy: /輕鬆|easy|放鬆/i.test(line) });
+  }
+  let work = steps.filter(x => x.k === 'work');
+  if (!work.length && sets && setM) { const at = steps.findIndex(x => x.k === 'cd'), gp = txt.match(/(\d{1,2}:[0-5]\d)(?:\s*[–~\-－～]\s*(\d{1,2}:[0-5]\d))?/), g = gp ? [SWIM_SEC(gp[1]), SWIM_SEC(gp[2] || gp[1])].sort((x, y) => x - y) : null; const add = Array.from({ length: sets }, () => ({ k: 'work', m: setM, pace: g && g[0] >= 50 && g[1] <= 240 ? g : null, tag: '', easy: false })); steps.splice(at < 0 ? steps.length : at, 0, ...add); work = add; }
+  else if (sets && work.length === 1 && sets > 1) { const i = steps.indexOf(work[0]); steps.splice(i + 1, 0, ...Array.from({ length: sets - 1 }, () => ({ ...work[0] }))); work = steps.filter(x => x.k === 'work'); }
+  if (!work.length) return null;
+  return { txt: 1, steps, rest, sets: work.length, setM: setM || work[0].m, totalM: steps.reduce((x, y) => x + y.m, 0) };
+}
+const SWIM_PCT = [[25, 40], [13, 55], [7, 75], [3, 90], [-2, 105], [-8, 120], [-20, 135]]; // CSS ＋幾秒 → 和功率圖同一套高度／顏色（Z1–Z5 邊界一樣）
+function swimPct(pace, css) { const off = pace - css; if (off >= SWIM_PCT[0][0]) return SWIM_PCT[0][1]; for (let i = 1; i < SWIM_PCT.length; i++) { const [x0, y0] = SWIM_PCT[i - 1], [x1, y1] = SWIM_PCT[i]; if (off >= x1) return y0 + (y1 - y0) * (x0 - off) / (x0 - x1); } return 135; }
+function swimStepPace(x, css) { return x.pace ? (x.pace[0] + x.pace[1]) / 2 : x.k === 'work' && !x.easy ? css : css + 18; }
+function woSegsTxt(t, c = cfg()) {
+  const s = [], work = t.steps.filter(x => x.k === 'work');
+  t.steps.forEach(x => {
+    const pace = swimStepPace(x, c.css), pct = swimPct(pace, c.css), d = x.m / 100 * pace / 60;
+    s.push({ d, a: pct, b: pct, on: x.k === 'work' ? 1 : 0, lab: x.pace ? (x.pace[0] === x.pace[1] ? mmss(x.pace[0]) : `${mmss(x.pace[0])}–${mmss(x.pace[1])}`) : x.easy ? '輕鬆' : '', tag: x.tag && x.tag !== '輕鬆' ? x.tag.replace(/\s*輕鬆\s*/, ' ').trim() : '', m: x.m });
+    if (x.k === 'work' && t.rest && x !== work[work.length - 1]) s.push({ d: t.rest / 60, a: 30, b: 30, rest: 1 });
+  });
+  return s;
+}
+/* 練完：用手錶的分圈（Garmin 泳池的每一段）對主課每一組 */
+function swimSets(t, a) {
+  const laps = (S.an?.[a.id]?.laps || []).filter(l => l.d > 0 && l.t > 0), work = t.steps.filter(x => x.k === 'work');
+  const out = []; let j = 0;
+  for (const st of work) {
+    while (j < laps.length && Math.abs(laps[j].d - st.m) > st.m * .12) j++;
+    if (j >= laps.length) break;
+    const l = laps[j++], pace = l.t / l.d * 100;
+    const v = !st.pace ? 'done' : pace > st.pace[1] + 2 ? 'slow' : pace < st.pace[0] - 4 ? 'fast' : 'ok';
+    out.push({ st, l, pace, v: l.d < st.m * .9 ? 'short' : v });
+  }
+  return { out, laps: laps.length };
+}
+function swimTxtCard(p, t, a) {
+  const c = a ? cfgAt(a.date) : cfg(), segs = woSegsTxt(t, c), T = segs.reduce((x, g) => x + g.d, 0), work = t.steps.filter(x => x.k === 'work');
+  const pr = work.filter(x => x.pace), lo = pr.length ? Math.min(...pr.map(x => x.pace[0])) : null, hi = pr.length ? Math.max(...pr.map(x => x.pace[1])) : null;
+  const cells = [['總距離', `${t.totalM.toLocaleString()} m`], ['主課', `${t.sets} × ${t.setM} m`]];
+  if (t.rest) cells.push(['組間休息', t.rest >= 60 ? `${+(t.rest / 60).toFixed(1)} 分` : `${t.rest} 秒`]);
+  if (lo) cells.push(['主課配速', `${lo === hi ? mmss(lo) : `${mmss(lo)}–${mmss(hi)}`} /100m`]);
+  cells.push(['預估時間', `約 ${Math.round(T)} 分`]);
+  let table = '';
+  if (a) {
+    const R = swimSets(t, a);
+    if (R.out.length) {
+      const V = { ok: ['達標', ''], slow: ['偏慢', 'miss'], fast: ['偏快', ''], short: ['距離不足', 'miss'], done: ['完成', ''] };
+      cells.push(['辨識組數', `${R.out.length}/${t.sets} 組`]);
+      if (pr.length) cells.push(['達標組數', `${R.out.filter(x => x.v === 'ok' || x.v === 'fast').length}/${t.sets}`]);
+      table = `<div class="wo-sets-wrap"><table class="tight wo-sets"><tr><th>組</th><th>距離</th><th>時間</th><th>配速/100m</th><th>目標</th><th>判定</th></tr>${R.out.map((x, k) => `<tr class="${V[x.v][1]}"><td>${k + 1}${x.st.tag ? `<br><small class="muted">${esc(x.st.tag)}</small>` : ''}</td><td>${x.l.d} m</td><td>${mmss(x.l.t)}</td><td><b>${mmss(x.pace)}</b></td><td>${x.st.pace ? (x.st.pace[0] === x.st.pace[1] ? mmss(x.st.pace[0]) : `${mmss(x.st.pace[0])}–${mmss(x.st.pace[1])}`) : '—'}</td><td><b>${V[x.v][0]}</b>${x.l.hr ? `<br><small class="muted">♥ ${x.l.hr}</small>` : ''}</td></tr>`).join('')}</table></div>
+        <p class="small muted">每一組照順序對手錶的分圈（距離和課表差 12% 以內）。配速比目標慢 2 秒以上算偏慢；比目標快 4 秒以上算偏快（也算達標）。</p>`;
+    } else table = `<p class="small muted">${R.laps ? '手錶的分圈對不上課表每一組的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。' : '手錶檔案分析完、有分圈資料後，這裡會逐組比對配速。'}</p>`;
+  }
+  return `<div class="wo-card">${woSvg('swim', {}, { segs, h: 140, T, lab: 1 })}<div class="wo-leg">${[['#7a7f88', 'Z1 恢復'], ['#338ced', 'Z2 有氧'], ['#0aac23', 'Z3 節奏'], ['#d9b300', 'Z4 閾值'], ['#e76624', 'Z5 速度']].map(([c2, n]) => `<span><i style="background:${c2}"></i>${n}</span>`).join('')}</div></div>
+    <div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>${table}
+    <p class="small muted">圖是從課表內容讀出來的：高度和顏色是配速對照你的 CSS ${c.cssPer100m}（越高越快），寬度是預估時間；沒寫配速的段落用 CSS 估算。</p>`;
+}
 function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、跑步 %閾值速度）；沒有功率計時改用心率
   const an = a && S.an?.[a.id], c = a ? cfgAt(a.date) : cfg();
   if (sport === 'bike' && an?.ps?.length && an.hasPower !== false && an.ps.some(x => x > 0)) return { v: an.ps.map(x => x / c.ftp * 100), k: '實際功率' };
@@ -704,6 +781,11 @@ function woSvg(sport, w, opt = {}) {
     const gw = X(g.d);
     if (g.a !== g.b) { const n = 6; for (let k = 0; k < n; k++) { const p = g.a + (g.b - g.a) * (k + .5) / n; o += `<rect x="${(x + gw * k / n).toFixed(1)}" y="${Y(p).toFixed(1)}" width="${(gw / n + .4).toFixed(1)}" height="${(H - Y(p)).toFixed(1)}" fill="${WO_ZC(p)}"/>`; } }
     else o += `<rect x="${(x + .6).toFixed(1)}" y="${Y(g.a).toFixed(1)}" width="${Math.max(1, gw - 1.2).toFixed(1)}" height="${(H - Y(g.a)).toFixed(1)}" rx="2" fill="${WO_ZC(g.a)}"/>`;
+    if (opt.lab && !g.rest) {
+      if (g.lab && gw > 26) o += `<text x="${(x + gw / 2).toFixed(1)}" y="${(Y(g.a) - 5).toFixed(1)}" fill="#cfd2d6" font-size="${gw > 60 ? 10 : 8.5}" text-anchor="middle">${esc(g.lab)}</text>`;
+      if (g.m && gw > 24) o += `<text x="${(x + gw / 2).toFixed(1)}" y="${(H - 6).toFixed(1)}" fill="#fff" font-size="9.5" font-weight="700" text-anchor="middle">${g.m}</text>`;
+      if (g.tag && gw > 40 && H - Y(g.a) > 34) o += `<text x="${(x + gw / 2).toFixed(1)}" y="${(H - 19).toFixed(1)}" fill="rgba(255,255,255,.85)" font-size="9" text-anchor="middle">${esc(g.tag.slice(0, 6))}</text>`;
+    }
     x += gw;
   }
   if (act) { const r = Math.max(1, Math.round(act.length / 140)), sm = act.map((v, i) => { const q = act.slice(Math.max(0, i - r), i + r + 1).filter(x => x != null); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; }); const pts = sm.map((v, i) => `${X((i + .5) / 4).toFixed(1)},${Y(v).toFixed(1)}`).join(' '); o += `<polyline points="${pts}" fill="none" stroke="#111418" stroke-width="4" stroke-linejoin="round" opacity=".8"/><polyline points="${pts}" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>`; }
@@ -861,7 +943,7 @@ function woFitNote(a) { // 還沒有實際曲線：說明原因，帳號版可�
   return `<p class="small muted" style="line-height:1.6">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '實際功率和心率曲線，要等手錶檔案分析完才會出現。'}</p>${btn}`;
 }
 function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實際線與達標組數
-  if (!p?.wo) return '';
+  if (!p?.wo) { const t = woFromText(p); return t ? swimTxtCard(p, t, a) : ''; }
   const act = woActual(p.sport, a), c = cfg(), w = p.wo, cells = [];
   const { note } = woCalc(p.sport, w), tgt = (note.split('\n').find(l => l.includes('@')) || '').split('@')[1]?.split('（')[0]?.trim();
   if (tgt) cells.push(['主課目標', tgt]);
