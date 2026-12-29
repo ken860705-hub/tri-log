@@ -108,6 +108,7 @@ function analyzeBike(m, rows, act) {
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.ps = series(pw);
+  out.et = mv.filter((_, i) => i % 15 === 0).map(r => r.t - rows[0].t); // 每 15 秒那一格開始時的「經過時間」（含暫停），課表比對顯示時間用
   if (mv.some(r => r.hr)) { const h = mv.map(r => r.hr ?? 0), o = []; for (let i = 0; i < h.length; i += 15) { const c = h.slice(i, i + 15).filter(x => x > 0); o.push(c.length ? Math.round(c.reduce((a, b) => a + b, 0) / c.length) : 0); } out.hs = o; out.hv = 2; } // 心率和功率用同一段時間，圖才對得齊
   out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100))); // 速度（cm/s），活動圖表用
   if (mv.some(r => r.cad)) out.cs = series(mv.map(r => r.cad ?? 0)); // 踏頻
@@ -143,6 +144,7 @@ function analyzeRun(m, rows, act) {
   out.best = Object.fromEntries([[1000, '1k'], [5000, '5k'], [10000, '10k'], [21097, 'half'], [42195, 'full']].filter(([D]) => dist >= D).map(([D, k]) => [k, bestDist(z, D)]).filter(([, v]) => v));
   out.hrBins = bins(mv, r => r.v, 180);
   out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100)));
+  out.et = mv.filter((_, i) => i % 15 === 0).map(r => r.t - rows[0].t);
   out.laps = lapsOf(m, 'run');
   return out;
 }

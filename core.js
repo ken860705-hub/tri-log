@@ -1,5 +1,5 @@
 /* 網站版本：每次上線改這裡；部署時間和 Commit 由 Vercel 部署時寫進 version.json */
-const APP_VERSION = '2026.12.29-r2'; window.APP_VERSION = APP_VERSION;
+const APP_VERSION = '2026.12.29-r3'; window.APP_VERSION = APP_VERSION;
 
 /* ===== 核心計算：全站共用的訓練區間、資料品質、強度（IF／TSS）、課表完成率 =====
    每一頁都從這裡拿數字，避免各頁各算各的、互相對不上。 */
@@ -268,6 +268,13 @@ function savedWhere(k) {
    休息日、沒戴錶的日子都算 0；從第一筆紀錄那天由 0 開始，前 6 週 CTL 會偏低。
    全站（總覽、教練的學生清單、體能圖、預測）都用這一個函式。 */
 const PMC_TC = { ctl: 42, atl: 7 };
+/* 顯示規則（全站一樣）：底層一律用完整小數計算；畫面上每個數字各自四捨五入，
+   TSB 是用完整小數相減後才四捨五入，所以和「已經四捨五入的 CTL − ATL」可能差 0.1 或 1，這時候用「≈」標示 */
+const pmcSgn = (x, d) => { const r = Math.abs(x).toFixed(d); return +r === 0 ? r : (x >= 0 ? '+' : '−') + r; };
+function pmcFmt(x, d = 1) {
+  const c = +x.ctl.toFixed(d), a = +x.atl.toFixed(d), t = x.ctl - x.atl, eq = Math.abs((c - a) - +t.toFixed(d)) < 1e-9;
+  return { ctl: x.ctl.toFixed(d), atl: x.atl.toFixed(d), tsb: pmcSgn(t, d), op: eq ? '＝' : '≈' };
+}
 function pmcRun(daily, start, end, init = { ctl: 0, atl: 0 }) {
   const out = []; let { ctl, atl } = init;
   for (let d = start; d <= end; d = addDays(d, 1)) {

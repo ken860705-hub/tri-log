@@ -938,3 +938,12 @@ tr.me td { background: color-mix(in srgb, var(--brand-lime) 12%, transparent); }
 #ad-sum, #ad-plan, #ad-chart, #ad-adv, #ad-feel, #ad-att, #ad-laps { scroll-margin-top: 56px; }
 .ver-info { text-align: center; margin: 4px 0 24px; line-height: 1.7; }
 .ver-info code { font-size: 12px; }
+.wo-sets-wrap { overflow-x: auto; margin-top: 10px; }
+.wo-sets td, .wo-sets th { white-space: nowrap; font-size: 12px; }
+.wo-sets td.good { color: var(--good); font-weight: 700; }
+.wo-sets td.warn { color: var(--warn); font-weight: 700; }
+.gst { display: grid; gap: 6px; font-size: 13px; }
+.gst > div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line); padding-bottom: 6px; }
+.gst span { color: var(--text-secondary); flex: none; }
+.gst b { text-align: right; font-weight: 600; }
+.gst small.warn { color: var(--warn); }

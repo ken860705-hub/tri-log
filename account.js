@@ -176,9 +176,14 @@ function gHAct(x) {
 }
 const gHm2 = (sec, off) => sec ? gLocal(sec, off).slice(11, 16) : null;
 let gSyncing = false, gSyncAt = 0;
+/* 同步紀錄：最後一次嘗試、最後一次成功、最新匯入的活動（存在這支手機；成功時間另外跟著資料存到帳號） */
+const LS_GLOG = 'trilog.gSyncLog';
+function gLog(patch) { try { const o = JSON.parse(getLS(LS_GLOG) || '{}'); rawSet.call(localStorage, LS_GLOG, JSON.stringify({ ...o, ...patch })); } catch {} }
+function gLogGet() { try { return JSON.parse(getLS(LS_GLOG) || '{}'); } catch { return {}; } }
 async function garminSync({ full = false, quiet = false } = {}) {
   if (gSyncing || !user || !gOAuth?.refresh || window.ACCT_STUDENT) return true;
   gSyncing = true; gSyncAt = Date.now();
+  gLog({ tryAt: new Date().toISOString(), state: 'running' });
   try {
     if (!quiet) window.setSync?.('同步 Garmin 中…');
     const tok = await gAccess();
@@ -213,8 +218,9 @@ async function garminSync({ full = false, quiet = false } = {}) {
     window.setSync?.(null);
     window.applyBrowserData?.(data);
     if (!quiet) say(n ? `已同步 Garmin ✓（${n} 筆更新）` : 'Garmin 已是最新 ✓');
+    gLog({ okAt: new Date().toISOString(), state: 'ok', err: '', n, newest: data.acts[0] ? { start: data.acts[0].start, name: data.acts[0].name } : null });
     return true;
-  } catch (e) { window.setSync?.(null); if (!quiet) say(e.message); return false; }
+  } catch (e) { window.setSync?.(null); gLog({ state: 'fail', err: e.message }); if (!quiet) say(e.message); return false; }
   finally { gSyncing = false; }
 }
 /* 剛連結好：試著跟 Garmin 要過去的紀錄。Garmin 的開發者方案不一定提供，所以看它有沒有接受，再告訴使用者。
@@ -265,10 +271,10 @@ async function loadPerms(el, P) {
     const p = await Promise.race([gApi('GET', '/wellness-api/rest/user/permissions'), new Promise((_, rej) => setTimeout(() => rej(new Error('Garmin 8 秒沒有回應')), 8000))]);
     gOAuth.perms = Array.isArray(p) ? p : [];
     setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }).catch(() => {});
-    t.textContent = gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : 'Garmin 回報沒有分享任何項目（請到 Garmin Connect 的「已連接的應用程式」打開分享）';
+    t.textContent = gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : 'Garmin 回報目前沒有分享項目（可以到 Garmin Connect 的「已連接的應用程式」確認）';
   } catch (e) {
     const relink = /授權過期|401|403/.test(e.message);
-    t.innerHTML = `讀不到（${escH(e.message)}） <button class="linkish" type="button" data-gperm>${relink ? '重新連結 Garmin' : '重試'}</button>`;
+    t.innerHTML = `無法確認（${escH(e.message)}；不代表你沒有授權） <button class="linkish" type="button" data-gperm>${relink ? '重新連結 Garmin' : '重試'}</button>`;
     t.querySelector('[data-gperm]').onclick = () => relink ? garminConnect().catch(x => say(x.message)) : loadPerms(el, P);
   }
 }
@@ -307,8 +313,20 @@ function garminBlock(sh = $q('#sheet')) {
   const P = { ACTIVITY_EXPORT: '活動', HEALTH_EXPORT: '健康', WORKOUT_IMPORT: '課表傳到手錶', COURSE_IMPORT: '路線', MCT_EXPORT: '生理期' };
   const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
   if (!gOAuth?.refresh) return; // 還沒連結：用「資料同步」裡 Garmin 的「連結」按鈕
-  const last = (() => { try { return JSON.parse(getLS(K.data) || 'null')?.syncedAt; } catch { return null; } })();
-  el.innerHTML = `<h2 style="font-size:15px;margin:0 0 6px">Garmin <small style="color:var(--good)">已連結 ✓</small></h2><p class="small muted" style="margin:0 0 8px;line-height:1.6">分享：<span class="g-perm">${Array.isArray(gOAuth.perms) && gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : '讀取中…'}</span>${last ? `<br>上次同步：${new Date(last).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}` : ''}</p><div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
+  const gd = (() => { try { return JSON.parse(getLS(K.data) || 'null') || {}; } catch { return {}; } })(), lg = gLogGet();
+  const tm = x => x ? new Date(x).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
+  const okAt = lg.okAt || gd.syncedAt, newest = (gd.acts || [])[0] || lg.newest;
+  const perm = Array.isArray(gOAuth.perms) && gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : '讀取中…';
+  el.innerHTML = `<h2 style="font-size:15px;margin:0 0 8px">Garmin 同步狀態</h2>
+    <div class="gst">
+      <div><span>帳號連線</span><b>${escH(user.displayName || user.email || '已登入')} · Garmin 已連結 ✓</b></div>
+      <div><span>資料分享授權</span><b class="g-perm">${escH(perm)}</b></div>
+      <div><span>最後一次同步嘗試</span><b>${tm(lg.tryAt)}${lg.state === 'fail' ? ` <small class="warn">失敗：${escH(lg.err || '')}</small>` : lg.state === 'running' ? ' <small class="muted">進行中或中斷</small>' : ''}</b></div>
+      <div><span>最後一次成功同步</span><b>${tm(okAt)}</b></div>
+      <div><span>最新匯入的活動</span><b>${newest ? `${tm(newest.start?.replace(' ', 'T') + (/[zZ+]/.test(newest.start || '') ? '' : '+08:00'))} ${escH(newest.name || '')}` : '—'}</b></div>
+    </div>
+    <p class="small muted" style="margin:6px 0 8px;line-height:1.6">同步嘗試時間記在這支手機；成功同步的資料存在你的帳號。</p>
+    <div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
   (sh.querySelector('h3') || sh.firstChild)?.after(el);
   // 分享項目只在連結當下讀過一次；那次失敗或舊帳號沒存到，就在這裡真的去讀，最多等 8 秒，失敗顯示原因和重試
   if (!(Array.isArray(gOAuth.perms) && gOAuth.perms.length)) loadPerms(el, P);
@@ -468,7 +486,7 @@ async function runFitQueue() { if (deleting) return;
     const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {}), now = Date.now();
     const have = link && !key ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
     const recent = typeof addDays === 'function' ? addDays(todayStr(), -14) : '';
-    const stale = (x, a) => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY)) || (x.v === V && a.sport === 'bike' && x.hasPower && x.hs && !x.hv && a.date >= recent); // 最近兩週的騎車：心率改成跟功率同一條時間軸，重新分析一次
+    const stale = (x, a) => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY)) || (x.v === V && a.sport === 'bike' && x.hasPower && x.hs && !x.hv && a.date >= recent) || (x.v === V && ['bike', 'run'].includes(a.sport) && !x.et && (x.ps || x.vs) && a.date >= addDays(todayStr(), -45)); // 最近 45 天的騎跑：補上經過時間（含暫停），間歇每組的開始時間才對得上手錶 // 最近兩週的騎車：心率改成跟功率同一條時間軸，重新分析一次
     const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && stale(an[a.id], a)).slice(0, 25);
     let n = 0;
     for (const a of todo) {
@@ -709,7 +727,7 @@ async function renderStudentsTab() {
         ${o.n ? `<div class="ch-sub muted">到今天 ${o.due ? `${o.dueDone}/${o.due} 堂` : '還沒有到期的課'}</div>` : ''}
         <div class="ch-g"><div><span class="k">最近訓練</span>${o.last ? `<b>${md(o.last.date)} ${escH(sp(o.last))} ${hm(o.last.moving / 60)}</b><small class="${ago > 3 ? 'warn' : 'muted'}">${ago === 0 ? '今天' : ago + ' 天前'}</small>` : '<b>–</b>'}</div>
           <div><span class="k">下一堂</span>${o.next ? `<b>${md(o.next.date)} ${escH(o.next.title)}</b><small class="muted">${escH([o.next.time, o.next.mins ? hm(o.next.mins) : ''].filter(Boolean).join(' · '))}</small>` : '<b class="warn">還沒排</b>'}</div>
-          <div><span class="k">體能 CTL</span><b>${o.ctl.toFixed(1)}</b></div><div><span class="k">狀態 TSB</span><b>${o.tsb > 0 ? '+' : ''}${o.tsb.toFixed(1)}</b><small class="muted">疲勞 ${o.atl.toFixed(1)}</small></div></div>`;
+          ${(F => `<div><span class="k">體能 CTL</span><b>${F.ctl}</b></div><div><span class="k">狀態 TSB</span><b>${F.op === '≈' ? '≈ ' : ''}${F.tsb}</b><small class="muted">疲勞 ${F.atl}</small></div>`)(pmcFmt(o, 1))}</div>`;
     } catch (e) { card.querySelector('small').textContent = '讀取失敗：' + (e.code || e.message); }
   }));
 }

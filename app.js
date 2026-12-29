@@ -335,10 +335,11 @@ function dot(sport) { const s = SPORTS[sport] || SPORTS.other; return `<div clas
 function woStats(p, a) {
   const w = p.wo; if (!w || !a || w.z || p.sport === 'swim') return null;
   const act = woActual(p.sport, a), R = woSets(p.sport, w, a, act), n = Math.max(1, +w.sets || 1); if (!R.sets.length || n < 2) return null;
-  const c = cfgAt(a.date), hit = x => x.avg >= w.lo * .97 && x.avg <= (w.hi || w.lo) * 1.05, av = R.sets.reduce((x, y) => x + y.avg, 0) / R.sets.length;
+  const c = cfgAt(a.date), J = R.sets.map(x => woJudge(x, w, +w.work)), av = R.sets.reduce((x, y) => x + y.avg, 0) / R.sets.length;
   const f = x => p.sport === 'bike' ? `${Math.round(x * c.ftp / 100)} W` : `${mmss(c.runT * 100 / x)}/km`;
-  return { n, ok: R.sets.filter(hit).length, src: R.src, tgt: w.lo ? (p.sport === 'bike' ? `${Math.round(c.ftp * w.lo / 100)}–${Math.round(c.ftp * (w.hi || w.lo) / 100)} W` : `${mmss(c.runT * 100 / w.lo)}–${mmss(c.runT * 100 / (w.hi || w.lo))}/km`) : '', avg: f(av) };
+  return { n, found: R.sets.length, done: J.filter(x => x.full).length, ok: J.filter(x => x.ok).length, src: R.src, tgt: w.lo ? woTarget(p.sport, w, c) : '', avg: f(av) };
 }
+const woTarget = (sport, w, c) => sport === 'bike' ? `${Math.round(c.ftp * w.lo / 100)}–${Math.round(c.ftp * (w.hi || w.lo) / 100)} W` : `${mmss(c.runT * 100 / w.lo)}–${mmss(c.runT * 100 / (w.hi || w.lo))}/km`;
 function todayRow({ p, a, st }) {
   const [cls, txt] = CHIP[st], sp = SPORTS[p.sport] || SPORTS.other;
   const place = p.sport === 'bike' ? (planOutdoor(p) ? '室外' : '室內訓練台') : p.sport === 'run' ? (planOutdoor(p) ? '戶外' : '跑步機') : p.sport === 'swim' ? (planOutdoor(p) ? '開放水域' : '泳池') : '';
@@ -346,7 +347,7 @@ function todayRow({ p, a, st }) {
   const pm = +p.mins || 0, am = a ? a.moving / 60 : 0, I = a ? intensity(a) : null, ws = woStats(p, a);
   let body = g([['預計', pm ? `${pm} 分` : '—'], ['實際', a ? dur(a.moving) : '還沒練'], ['時間達成率', a && pm ? `${Math.round(am / pm * 100)}%` : null], [a ? null : '預估 TSS', a ? null : Math.round(planTss(p)) || null]]);
   if (a) body += g([['距離', +a.distance > 0 ? distStr(a) : null], ['平均配速', paceOf(a) ? `${mmss(paceOf(a))}${a.sport === 'swim' ? '/100m' : '/km'}` : null], ['平均功率', a.sport === 'bike' && a.avgW && okField(a, 'power') ? `${a.avgW} W` : null], ['NP', a.sport === 'bike' && a.np && okField(a, 'power') ? `${a.np} W` : null], ['心率', a.avgHr ? `${a.avgHr} bpm` : null], ['TSS', dq(a).skip ? '—' : Math.round(I.tss)]]);
-  if (ws) body += g([['目標組數', `${ws.n} 組`], ['達標組數', `${ws.ok} 組`], ['目標', ws.tgt], ['主課平均', ws.avg]]) + (ws.src === 'auto' ? '<div class="td-note">組數為自動估算（沒有可用的分圈）</div>' : '');
+  if (ws) body += g([['目標組數', `${ws.n} 組`], ['辨識', `${ws.found} 組`], ['完成', `${ws.done} 組`], ['達標', `${ws.ok} 組`], ['目標', ws.tgt], ['主課平均', ws.avg]]) + (ws.src === 'curve' ? '<div class="td-note">組數由功率曲線自動辨識（沒有可用的分圈），點進去可以看每一組的範圍</div>' : '');
   return `<div class="item td-row" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}">${dot(p.sport)}
     <div class="main"><div class="td-h"><b>${esc(p.title)}</b><span class="chip ${cls}">${txt}</span></div>
     <div class="td-sub">${[sp.name, place, p.time].filter(Boolean).join('｜')}</div>${p.sport === 'rest' ? '' : body}</div></div>`;
@@ -461,7 +462,7 @@ function coachFocusCard() {
   return `<div class="card coach-focus"><div class="cf-h"><span class="cf-av">${esc((st.name || '學')[0])}</span><div class="cf-who"><b>${esc(st.name)}</b><small>教練模式 · 能力基準只能看 · <button class="link cf-back" id="cfBack">回到我自己</button></small></div><button class="btn" id="cfPlan">排課表</button></div>
     <div class="cf-row"><span class="k">本週到今天</span><span class="ch-bar"><i class="g" style="width:${w(g)}%"></i><i class="y" style="width:${w(y)}%"></i><i class="r" style="width:${w(r)}%"></i></span><b>${n ? `${W.dueDone}/${n} 堂` : '—'}</b></div><div class="cf-sub2 muted">整週 ${wsTxt.week(W)}</div>
     <div class="cf-line">${miss.length ? `<span style="color:var(--bad)">沒練</span>　${miss.slice(0, 4).map(p => `${md(p.date)} ${esc(p.title)}`).join('、')}${miss.length > 4 ? ` 等 ${miss.length} 堂` : ''}` : n ? '<span style="color:var(--good)">●</span> 到今天為止都有練' : allWeek ? '這週的課還沒開始' : '<span style="color:var(--warn)">●</span> 這週還沒排課表'}</div>
-    <div class="cf-line"><span class="cf-st ${state[1]}">${state[0]}</span>${L ? `　<span title="精確值 ${L.ctl.toFixed(1)} − ${L.atl.toFixed(1)} ＝ ${tsb.toFixed(1)}">體能 ${L.ctl.toFixed(1)} · 疲勞 ${L.atl.toFixed(1)} · 狀態 ${tsb > 0 ? '+' : ''}${tsb.toFixed(1)}</span>` : ''}</div>
+    <div class="cf-line"><span class="cf-st ${state[1]}">${state[0]}</span>${L ? `　${(F => `<span title="底層用完整小數計算，每個數字各自四捨五入">體能 ${F.ctl} · 疲勞 ${F.atl} · 狀態 ${F.op === '≈' ? '≈ ' : ''}${F.tsb}</span>`)(pmcFmt(L, 1))}` : ''}</div>
     <div class="cf-sub">最近 7 天的感覺</div>${feels || '<div class="cf-line muted">還沒打分</div>'}
     <div class="cf-sub">下一堂</div><div class="cf-line">${next ? `${md(next.date)}（${wday(next.date)}）${esc(next.title)}${next.time ? ` · ${esc(next.time)}` : ''}${next.mins ? ` · ${dur(next.mins * 60)}` : ''}` : '<span style="color:var(--warn)">還沒排</span>'}</div></div>`;
 }
@@ -517,8 +518,8 @@ function renderHome() {
     fitHtml = `<div class="tiles">
       <div class="tile"><div class="k">體能 CTL</div><div class="v">${last.ctl.toFixed(0)}</div><div class="h muted">近 6 週累積的底子</div></div>
       <div class="tile"><div class="k">疲勞 ATL</div><div class="v">${last.atl.toFixed(0)}</div><div class="h muted">近 1 週練了多少</div></div>
-      <div class="tile"><div class="k">狀態 TSB</div><div class="v" style="color:${ad.color}">${tsb > 0 ? '+' : ''}${tsb.toFixed(0)}</div><div class="h muted">底子 − 疲勞</div></div></div>
-      <p class="small muted pmc-exact">精確值：體能 ${last.ctl.toFixed(1)} − 疲勞 ${last.atl.toFixed(1)} ＝ 狀態 ${tsb >= 0 ? '+' : ''}${tsb.toFixed(1)}（${last.d.slice(5).replace('-', '/')}，含當天已完成的訓練）。上面三個數字各自四捨五入到整數，所以相減可能差 1。</p>
+      <div class="tile"><div class="k">狀態 TSB</div><div class="v" style="color:${ad.color}">${pmcFmt(last, 0).op === '≈' ? '<small>≈</small>' : ''}${pmcFmt(last, 0).tsb}</div><div class="h muted">底子 − 疲勞</div></div></div>
+      <p class="small muted pmc-exact">${(F => `精確值：體能 ${F.ctl} − 疲勞 ${F.atl} ${F.op} 狀態 ${F.tsb}`)(pmcFmt(last, 2))}（${last.d.slice(5).replace('-', '/')}，含當天已完成的訓練）。底層用完整小數計算；每個數字各自四捨五入（上面三格到整數、這一行到小數第二位），所以相減可能差一點，這時候用「≈」。</p>
       <div class="tsb-scale"><div class="tsb-bar"><i style="left:${pos}%"></i></div><div class="tsb-l"><span>很累<br>＜−30</span><span>累積中<br>−30～−10</span><span>平衡<br>−10～+5</span><span>新鮮<br>+5～+25</span><span>休太多<br>＞+25</span></div></div>
       <div class="advice" style="border-color:${ad.color}"><div class="ad-h"><span style="color:${ad.color}">${ad.icon}</span> ${ad.title}</div>
         <ul>${ad.tips.map(x => `<li>${x}</li>`).join('')}</ul></div>
@@ -728,51 +729,73 @@ function woHrSvg(a, T) {
 }
 const C0 = (v, a, b) => Math.min(b, Math.max(a, v));
 function woT(sport, w, act, a, segs) { const hs = a && S.an?.[a.id]?.hs; return Math.max((segs || woSegs(sport, w)).reduce((x, g) => x + g.d, 0), act?.v ? act.v.length / 4 : 0, hs?.length ? hs.length / 4 : 0); }
-/* 間歇課表：辨識實際每一組（取代「找最強的幾段」）
-   1. 先用 Garmin 分圈（手錶的 Lap／結構化課表的每一步）：照順序找時間接近課表每組長度（±25%）的分圈，
-      有標「休息／熱身／緩和」的分圈不算；
-   2. 沒有可用的分圈才自動估算：從熱身快結束的地方開始，照課表順序一組一組往後找，
-      每組之間至少隔一半的休息時間、不重複使用同一段、只在下一組該出現的範圍裡找，
-      暖身裡的短衝刺不會被當成一組；最後一組沒有達到目標的 85% 就算沒做完。
-   回傳 { src: 'laps'|'auto'|'', sets: [{ i: 起點（第幾個 15 秒）, n: 長度, avg: 平均強度 %, w, t }] } */
+/* 間歇課表：辨識實際每一組
+   1. Garmin 分圈（手錶的 Lap／結構化課表的每一步）：時間接近每組長度（±25%）、不是休息／熱身／緩和的分圈，
+      數量夠（≥ 課表組數）才用；不夠就改看功率曲線，並註明。
+   2. 功率曲線：先找出整條曲線上「所有」高強度平台（不看預定熱身多久，實際熱身比較長或比較短都可以），
+      再照時間順序和課表比對（組數、每組長度、組間休息），一次選出最合理的一組組合，
+      不會因為從某個位置往後找最強的一段，而漏掉前面的組。
+   3. 時間軸：運動時間（不含暫停）；有 FIT 經過時間的話，另外列出手錶上的時間。
+   回傳 { src, sets: [{ i, n, avg, w, t, lap?, e0? }], extra: [沒有算進課表的高強度片段], why } */
 function woSets(sport, w, a, act) {
-  const out = { src: '', sets: [] }, sets = Math.max(1, +w.sets || 1), work = +w.work || 0;
+  const out = { src: '', sets: [], extra: [], why: '' }, sets = Math.max(1, +w.sets || 1), work = +w.work || 0;
   if (!a || !act || act.hr || w.z || sport === 'swim' || !work) return out;
-  const c = cfgAt(a.date), pct = l => sport === 'bike' ? (l.p > 0 ? l.p / c.ftp * 100 : null) : (l.v > 0 ? l.v / (1000 / c.runT) * 100 : null);
-  const laps = (S.an?.[a.id]?.laps || []).filter(l => l.t > 0 && !lapBad(sport, l));
+  const an = S.an?.[a.id] || {}, c = cfgAt(a.date), lo = +w.lo || 70, hi = +w.hi || lo, len = Math.round(work * 4), rest = Math.round((+w.rest || 0) * 4);
+  const et = Array.isArray(an.et) ? an.et : null, ps = sport === 'bike' && an.ps ? an.ps : null;
+  const mk = (i, n, extra = {}) => { const sl = act.v.slice(i, i + n), avg = sl.reduce((x, y) => x + (y || 0), 0) / (sl.length || 1); return { i, n, avg, t: n * 15, w: ps ? Math.round(ps.slice(i, i + n).reduce((x, y) => x + (y || 0), 0) / (n || 1)) : null, e0: et?.[i] ?? null, e1: et ? (et[i + n] ?? (et[i + n - 1] != null ? et[i + n - 1] + 15 : null)) : null, ...extra }; };
+  // 照時間順序選出 k 組：每組長度像不像、強度夠不夠、組和組之間的休息像不像（動態規劃，整條一起看）
+  const pick = (C, k) => {
+    if (C.length <= k) return C;
+    const sc = x => 1 - Math.min(1, Math.abs(x.n - len) / len) + 0.5 * Math.min(1.2, x.avg / lo);
+    const gp = (x, y) => rest > 0 ? 0.6 * Math.min(2, Math.abs((y.i - (x.i + x.n)) - rest) / rest) : 0;
+    const D = C.map(x => [sc(x)]), B = C.map(() => []);
+    for (let q = 1; q < k; q++) C.forEach((y, b) => { let best = -1e9, from = -1; for (let a2 = 0; a2 < b; a2++) { const v = D[a2][q - 1]; if (v == null || C[a2].i + C[a2].n > y.i) continue; const t = v - gp(C[a2], y); if (t > best) { best = t; from = a2; } } if (from >= 0) { D[b][q] = best + sc(y); B[b][q] = from; } });
+    let end = -1, bv = -1e9; C.forEach((_, b) => { if (D[b][k - 1] != null && D[b][k - 1] > bv) { bv = D[b][k - 1]; end = b; } });
+    const r = []; for (let q = k - 1, b = end; q >= 0 && b >= 0; b = B[b][q], q--) r.unshift(C[b]);
+    return r;
+  };
+  // 1. 分圈
+  const laps = (an.laps || []).filter(l => l.t > 0 && !lapBad(sport, l));
+  const pct = l => sport === 'bike' ? (l.p > 0 ? l.p / c.ftp * 100 : null) : (l.v > 0 ? l.v / (1000 / c.runT) * 100 : null);
   if (laps.length >= 2) {
-    let cum = 0; const L = laps.map(l => { const x = { ...l, i: Math.round(cum / 15) }; cum += l.t; return x; });
-    const fit = L.filter(l => !['rest', 'recovery', 'warmup', 'cooldown'].includes(l.int) && Math.abs(l.t - work * 60) <= work * 60 * .25 && pct(l) != null);
-    if (fit.length >= Math.min(sets, 2) || (sets === 1 && fit.length)) {
+    let cum = 0; const L = laps.map((l, k) => { const x = { ...l, i: Math.round(cum / 15), k: k + 1 }; cum += l.t; return x; });
+    const fit = L.filter(l => !['rest', 'recovery', 'warmup', 'cooldown'].includes(l.int) && Math.abs(l.t - work * 60) <= work * 60 * .25 && pct(l) != null && pct(l) >= lo * .6);
+    if (fit.length >= sets) {
       out.src = 'laps';
-      out.sets = fit.slice(0, sets).map(l => ({ i: l.i, n: Math.round(l.t / 15), avg: pct(l), w: l.p, t: l.t, lap: L.indexOf(l) + 1 }));
+      out.sets = pick(fit.map(l => ({ i: l.i, n: Math.round(l.t / 15), avg: pct(l), w: sport === 'bike' ? l.p : null, t: l.t, lap: l.k, e0: et?.[l.i] ?? null, e1: null })), sets);
       return out;
     }
+    if (fit.length) out.why = `手錶分圈只有 ${fit.length} 圈和課表對得上，改看功率曲線辨識。`;
   }
-  const v = act.v, len = Math.round(work * 4), rest = Math.round((+w.rest || 0) * 4), lo = +w.lo || 70;
-  if (!len || v.length < len) return out;
-  const pre = [0]; for (const x of v) pre.push(pre.at(-1) + (x || 0));
-  const avg = i => (pre[i + len] - pre[i]) / len;
-  let cur = Math.round((+w.wu || 0) * 4 * .7);
-  for (let k = 0; k < sets; k++) {
-    const from = cur, to = Math.min(v.length - len, cur + (k ? rest : Math.round((+w.wu || 0) * 4 * .6)) + len * 2 + rest * 2 + 8);
-    let best = -1, bi = -1; for (let i = from; i <= to; i++) { const x = avg(i); if (x > best) { best = x; bi = i; } }
-    if (bi < 0 || best < lo * .85) break; // 找不到像樣的一組：後面的組算沒做完
-    out.sets.push({ i: bi, n: len, avg: best, t: len * 15 });
-    cur = bi + len + Math.max(1, Math.round(rest * .5));
-  }
-  out.src = out.sets.length ? 'auto' : '';
+  // 2. 功率（跑步看速度）曲線
+  const v = act.v; if (!v?.length || v.length < Math.min(len, 4)) return out;
+  const srt = v.filter(x => x > 0).sort((x, y) => x - y); if (srt.length < 8) return out;
+  const q = f => srt[Math.min(srt.length - 1, Math.floor(srt.length * f))], high = q(.9), low = q(.5);
+  const runs = (thr, busy) => { const R = []; let st = -1, gap = 0;
+    for (let k = 0; k <= v.length; k++) { const on = k < v.length && v[k] >= thr && !busy[k];
+      if (on) { if (st < 0) st = k; gap = 0; } else if (st >= 0) { gap++; if (gap > 2 || k === v.length) { const e = k - gap + 1; R.push([st, e - st]); st = -1; gap = 0; } } }
+    // 邊緣修齊：開頭、結尾那一格如果明顯低於這一段的平台（< 90%），多半是熱身爬升或結束後的下降，不算進這一組
+    const trim = ([st, n]) => { if (n < 3) return [st, n]; const core = v.slice(st + 1, st + n - 1).reduce((x, y) => x + (y || 0), 0) / (n - 2);
+      while (n > 2 && v[st] < core * .9) { st++; n--; } while (n > 2 && v[st + n - 1] < core * .9) n--; return [st, n]; };
+    return R.map(trim).filter(([, n]) => n >= Math.max(2, len * .5) && n <= len * 1.8); };
+  const busy = new Uint8Array(v.length);
+  let C = runs(Math.max((high + low) / 2, lo * .85), busy).map(([i, n]) => mk(i, n));
+  C.forEach(x => { for (let k = x.i; k < x.i + x.n; k++) busy[k] = 1; });
+  // 組數還不夠：放寬門檻找沒達標、但確實有做的組（例如掉功率的最後一組），已經找到的不重複用
+  if (C.length < sets) C = [...C, ...runs(Math.max((high + low) / 2 * .9, lo * .7), busy).map(([i, n]) => mk(i, n, { low: 1 }))].sort((x, y) => x.i - y.i);
+  if (!C.length) { out.why = '功率曲線上找不到和課表長度相近的高強度段。'; return out; }
+  out.src = 'curve';
+  out.sets = pick(C, sets);
+  out.extra = C.filter(x => !out.sets.includes(x));
   return out;
 }
-function woBestIdx(arr, len, k) { // 跟 woBest 一樣找最強的 k 段，回傳每段的起點（照時間排）
-  if (!len || arr.length < len) return [];
-  const pre = [0]; for (const v of arr) pre.push(pre.at(-1) + (v || 0));
-  const avg = i => (pre[i + len] - pre[i]) / len, used = new Uint8Array(arr.length), out = [];
-  const cand = [...Array(arr.length - len + 1).keys()].sort((x, y) => avg(y) - avg(x));
-  for (const i of cand) { if (out.length >= k) break; let free = true; for (let j = i; j < i + len; j++) if (used[j]) { free = false; break; } if (!free) continue; for (let j = i; j < i + len; j++) used[j] = 1; out.push(i); }
-  return out.sort((x, y) => x - y);
+/* 每一組的判定：時間夠不夠（≥ 80% 才算完成）、平均有沒有落在目標（下限 −3%、上限 +5% 容許） */
+function woJudge(x, w, work) {
+  const lo = +w.lo || 0, hi = +w.hi || lo, full = x.t >= work * 60 * .8;
+  const dev = !lo ? null : x.avg < lo ? (x.avg - lo) / lo * 100 : x.avg > hi ? (x.avg - hi) / hi * 100 : 0;
+  const inT = lo && x.avg >= lo * .97 && x.avg <= hi * 1.05;
+  return { full, dev, ok: full && inT, txt: !full ? '時間不足' : inT ? '達標' : x.avg < lo ? '偏低' : '偏高' };
 }
-// 練完後把課表方塊對齊實際：找出每一組真正開始的時間，熱身、組間休息、緩和照實際長度畫
 function woAlign(sport, w, act, a) {
   const segs = woSegs(sport, w);
   if (!act || act.hr || w.z || sport === 'swim') return segs;
@@ -796,7 +819,7 @@ function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len �
 }
 /* 活動圖表（像 Garmin Connect 的「圖表」）：功率、心率、速度／配速、踏頻，每 15 秒一點，共用時間軸 */
 const mClock = m => { const t = Math.round(m * 60), h = Math.floor(t / 3600), mm = Math.floor(t % 3600 / 60), ss = t % 60; return h ? `${h}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`; };
-function actHill(v, { col, T, fmt = x => Math.round(x), lo0 = 0, gap = false }) {
+function actHill(v, { col, T, fmt = x => Math.round(x), lo0 = 0, gap = false, marks = null }) {
   const ok = v.filter(x => x > 0); if (ok.length < 8) return '';
   const srt = [...ok].sort((x, y) => x - y), cut = gap ? srt[srt.length >> 1] * .6 : 0, vv = gap ? v.map(x => x > cut ? x : null) : v;
   const r = Math.max(1, Math.round(v.length / 170)), sm = vv.map((x, i) => { if (x == null) return null; const q = vv.slice(Math.max(0, i - r), i + r + 1).filter(y => y != null && (gap || y > 0)); return q.length ? q.reduce((a, b) => a + b, 0) / q.length : 0; });
@@ -805,6 +828,8 @@ function actHill(v, { col, T, fmt = x => Math.round(x), lo0 = 0, gap = false }) 
   const W = 340, H = 104, X = m => m / T * W, Y = y => H - (Math.max(lo, y) - lo) / (hi - lo) * H;
   let o = '';
   for (let g = lo; g <= hi + 1e-9; g += step) o += `<line x1="0" x2="${W}" y1="${Y(g).toFixed(1)}" y2="${Y(g).toFixed(1)}" stroke="var(--line)" stroke-width="1"/>${Y(g) < 12 && H * step / (hi - lo) < 28 ? '' : `<text x="2" y="${(Y(g) < 12 ? Y(g) + 10 : Y(g) - 3).toFixed(1)}" fill="#9c9c9c" font-size="9">${fmt(g)}</text>`}`;
+  // 間歇：每一組辨識到的範圍（讓你直接確認演算法對不對）
+  if (marks?.length) for (const m of marks) { const x0 = X(m.x0), x1 = X(m.x1); o += `<rect x="${x0.toFixed(1)}" y="0" width="${Math.max(1, x1 - x0).toFixed(1)}" height="${H}" fill="${m.ok ? '#c5f800' : '#f2a600'}" fill-opacity=".16" stroke="${m.ok ? '#c5f800' : '#f2a600'}" stroke-opacity=".7" stroke-width="1"/><text x="${((x0 + x1) / 2).toFixed(1)}" y="11" fill="${m.ok ? '#c5f800' : '#f2a600'}" font-size="10" font-weight="700" text-anchor="middle">${m.label}</text>`; }
   const ap = areaPaths(sm, X, Y, H);
   o += `<path d="${ap.f}" fill="${col}" fill-opacity=".45"/><path d="${ap.l}" fill="none" stroke="${col}" stroke-width="1.4" stroke-linejoin="round"/>`;
   const tm = [1, 2, 5, 10, 15, 20, 30, 60, 120].find(s => T / s <= 5) || 240; // 時間軸用整數刻度（0:00、10:00、20:00…）
@@ -812,14 +837,14 @@ function actHill(v, { col, T, fmt = x => Math.round(x), lo0 = 0, gap = false }) 
   o += `<text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="end">${mClock(T)}</text>`;
   return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
 }
-function actCharts(a) {
+function actCharts(a, marks = null) {
   const an = S.an?.[a.id]; if (!an || !(an.hs || an.ps || an.vs)) return '';
   const T = Math.max(...[an.hs, an.ps, an.vs, an.cs].filter(Boolean).map(x => x.length / 4));
   const head = (t, cells) => `<div class="ch-h"><b>${t}</b>${cells.filter(c => c[1] != null).map(([k, v]) => `<span><em>${v}</em>${k}</span>`).join('')}</div>`;
   const out = [];
-  if (a.sport === 'run' && an.vs?.some(x => x > 0)) out.push(head('配速', [['平均', paceOf(a) ? mmss(paceOf(a)) + ' /km' : null]]) + actHill(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T, lo0: null, fmt: k => k > 0 ? mmss(3600 / k) : '' }));
+  if (a.sport === 'run' && an.vs?.some(x => x > 0)) out.push(head('配速', [['平均', paceOf(a) ? mmss(paceOf(a)) + ' /km' : null]]) + actHill(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T, lo0: null, fmt: k => k > 0 ? mmss(3600 / k) : '', marks }));
   else if (an.vs?.some(x => x > 0)) out.push(head('速度', [['平均', a.distance && a.moving ? (a.distance / a.moving * 3.6).toFixed(1) + ' km/h' : null]]) + actHill(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T }));
-  if (an.ps?.some(x => x > 0) && an.hasPower !== false) out.push(head('功率', [['平均', a.avgW ? a.avgW + ' W' : null], ['標準化', a.np ? a.np + ' W' : null]]) + actHill(an.ps, { col: '#b04fe0', T }));
+  if (an.ps?.some(x => x > 0) && an.hasPower !== false) out.push(head('功率', [['平均', a.avgW ? a.avgW + ' W' : null], ['標準化', a.np ? a.np + ' W' : null]]) + actHill(an.ps, { col: '#b04fe0', T, marks: a.sport === 'bike' ? marks : null }) + (marks?.length && a.sport === 'bike' ? '<div class="wo-leg"><span><i style="background:#c5f800"></i>辨識到的組（達標）</span><span><i style="background:#f2a600"></i>辨識到的組（未達標）</span></div>' : ''));
   if (an.hs?.some(x => x > 30)) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + actHill(an.hs, { col: HR_HEX, T, lo0: null, gap: true }));
   if (an.cs?.some(x => x > 0)) out.push(head('踏頻', [['平均', a.cad ? a.cad + ' rpm' : null]]) + actHill(an.cs, { col: '#e76624', T, lo0: null }));
   return out.map(x => `<div class="ch">${x}</div>`).join('');
@@ -838,11 +863,14 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
   let setTable = '';
   if (a) {
     if (!w.z && R.sets.length && nSets > 1) {
-      const hit = x => x.avg >= w.lo * .97 && x.avg <= (w.hi || w.lo) * 1.05, ok = R.sets.filter(hit).length;
-      const av = R.sets.reduce((x, y) => x + y.avg, 0) / R.sets.length;
-      if (w.lo) cells.push(['目標', p.sport === 'bike' ? `${Math.round(ca.ftp * w.lo / 100)}–${Math.round(ca.ftp * (w.hi || w.lo) / 100)} W` : `${mmss(ca.runT * 100 / w.lo)}–${mmss(ca.runT * 100 / (w.hi || w.lo))}/km`]);
-      cells.push(['目標組數', `${nSets} 組`], ['完成組數', `${R.sets.length} 組`], ['達標組數', `${ok}/${nSets}`], ['主課平均', fmtV(av)]);
-      setTable = `<table class="tight wo-sets"><tr><th>組</th><th>開始</th><th>時間</th><th>平均</th><th></th></tr>${R.sets.map((x, k) => `<tr><td>${k + 1}${x.lap ? `<br><small class="muted">第 ${x.lap} 圈</small>` : ''}</td><td>${mClock(x.i / 4)}</td><td>${mClock(x.t / 60)}</td><td>${x.w && p.sport === 'bike' ? `${x.w} W` : fmtV(x.avg)}</td><td>${hit(x) ? '✓' : '<span class="muted">未達</span>'}</td></tr>`).join('')}${R.sets.length < nSets ? `<tr><td colspan="5" class="muted">第 ${R.sets.length + 1}–${nSets} 組沒有找到（可能沒做完或強度不到目標的 85%）</td></tr>` : ''}</table>`;
+      const J = R.sets.map(x => woJudge(x, w, +w.work)), av = R.sets.reduce((x, y) => x + y.avg, 0) / R.sets.length;
+      const tgt = w.lo ? woTarget(p.sport, w, ca) : '—', clk = sec => mClock(sec / 60);
+      if (w.lo && !cells.some(x => x[0] === '主課目標')) cells.push(['目標', tgt]);
+      cells.push(['目標組數', `${nSets} 組`], ['辨識組數', `${R.sets.length} 組`], ['完成組數', `${J.filter(x => x.full).length} 組`], ['達標組數', `${J.filter(x => x.ok).length}/${nSets}`], ['主課平均', fmtV(av)]);
+      const pause = R.sets.some(x => x.e0 != null && Math.abs(x.e0 - x.i * 15) >= 10);
+      setTable = `<div class="wo-sets-wrap"><table class="tight wo-sets"><tr><th>組</th><th>開始–結束</th><th>平均</th><th>目標</th><th>偏差</th><th>判定</th></tr>${R.sets.map((x, k) => { const j = J[k]; return `<tr class="${j.ok ? '' : 'miss'}"><td>${k + 1}${x.lap ? `<br><small class="muted">第 ${x.lap} 圈</small>` : ''}</td><td>${clk(x.i * 15)}–${clk(x.i * 15 + x.t)}${pause && x.e0 != null ? `<br><small class="muted">手錶 ${clk(x.e0)}</small>` : ''}<br><small class="muted">${mClock(x.t / 60)}</small></td><td>${x.w && p.sport === 'bike' ? `${x.w} W` : fmtV(x.avg)}</td><td>${tgt}</td><td>${j.dev == null ? '—' : j.dev === 0 ? '範圍內' : `${j.dev > 0 ? '+' : ''}${j.dev.toFixed(1)}%`}</td><td class="${j.ok ? 'good' : 'warn'}">${j.txt}</td></tr>`; }).join('')}${R.sets.length < nSets ? `<tr><td colspan="6" class="muted">只辨識到 ${R.sets.length} 組；第 ${R.sets.length + 1}–${nSets} 組在曲線上找不到和課表長度相近的高強度段</td></tr>` : ''}</table></div>
+        ${R.extra.length ? `<p class="small muted">另外有 ${R.extra.length} 段高強度沒有算進課表組數：${R.extra.map(x => `${clk(x.i * 15)} 起 ${mClock(x.t / 60)}（${x.w ? x.w + ' W' : fmtV(x.avg)}）`).join('、')}</p>` : ''}
+        <p class="small muted">偏差＝平均和目標範圍的差距（在範圍內算 0）；時間到每組的 80% 才算完成；完成而且平均落在目標下限 −3% 到上限 +5% 之間才算達標。開始、結束是運動時間（不含暫停）${pause ? '，「手錶」是含暫停的經過時間' : ''}。</p>`;
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率 NP', `${a.np}W`]);
   }
   const hrs = a ? woHrSeries(a) : null, segs = a ? woAlign(p.sport, w, act, a) : null, T = woT(p.sport, w, act, a, segs);
@@ -850,8 +878,8 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
   return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs, segs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
     ${setTable}
-    ${R.src ? `<p class="small muted">${R.src === 'laps' ? '每一組依手錶的分圈（Garmin Lap）辨識：照順序取時間接近課表每組長度的分圈，休息、熱身、緩和的分圈不算。' : '<b>自動估算</b>：這次沒有可用的分圈，照課表順序從熱身後一組一組往後找，每組之間保留休息時間、不重複使用同一段，暖身裡的短衝刺不算。按手錶的分圈鍵或用結構化課表，辨識會更準。'}${segs?.aligned ? '方塊已對齊實際每一組開始的時間。' : ''}</p>` : ''}
-    ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && nSets > 1 && !w.z && !R.src ? '<p class="small muted">找不到和課表對得上的組數（分圈或功率／配速資料不夠），所以不判斷達標組數。</p>' : ''}${a && act && !act.hr && nSets > 1 && !w.z && R.sets.length ? '<p class="small muted">達標＝這一組平均落在目標的 97%–105% 之間。</p>' : ''}</div>`;
+    ${R.src ? `<p class="small muted">${R.src === 'laps' ? '每一組依手錶的分圈（Garmin Lap）辨識：照順序取時間接近課表每組長度的分圈，休息、熱身、緩和的分圈不算。' : `<b>自動辨識</b>：${esc(R.why || '這次沒有可用的分圈。')}先找出整條功率曲線上所有高強度平台，再照時間順序和課表的組數、每組長度、組間休息比對，所以熱身比預定長或短都不影響。每一組的範圍標在上面的功率圖上。`}${segs?.aligned ? '方塊已對齊實際每一組開始的時間。' : ''}</p>` : ''}
+    ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && nSets > 1 && !w.z && !R.src ? '<p class="small muted">找不到和課表對得上的組數（分圈或功率／配速資料不夠），所以不判斷達標組數。</p>' : ''}</div>`;
 }
 /* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */
 function rideRoutes() { return S.acts.filter(a => a.sport === 'bike' && S.an?.[a.id]?.route).sort((x, y) => y.date.localeCompare(x.date)).slice(0, 40); }
@@ -1101,7 +1129,9 @@ function openAct(id, planId) {
       <div class="zbar">${zo.z.map((s, i) => s ? `<i style="width:${s / tot * 100}%;background:${ZONE_HEX[i] || ZONE_HEX[4]}" title="Z${i + 1}"></i>` : '').join('')}</div>
       <table>${zo.z.map((s, i) => `<tr><td><span class="zone-name">Z${i + 1}</span>${zo.hrr ? `<span class="muted">${i ? b[i] : '<' + b[1]}${i ? '–' + (i === 4 ? b[5] : b[i + 1] - 1) : ''}</span>` : ''}</td><td>${dur(s)}</td><td>${Math.round(s / tot * 100)}%</td></tr>`).join('')}</table>`;
   }
-  const charts = actCharts(a), needFit = !charts && ['bike', 'run'].includes(a.sport) && /^g\d+$/.test(a.id);
+  const wsR = p?.wo && !p.wo.z && +p.wo.sets > 1 ? woSets(p.sport, p.wo, a, woActual(p.sport, a)) : null;
+  const marks = wsR?.sets.map((x, k) => ({ x0: x.i / 4, x1: (x.i + x.n) / 4, label: k + 1, ok: woJudge(x, p.wo, +p.wo.work).ok })) || null;
+  const charts = actCharts(a, marks), needFit = !charts && ['bike', 'run'].includes(a.sport) && /^g\d+$/.test(a.id);
   const chartsBox = charts || needFit ? `<h2 style="font-size:14px;margin:16px 0 0">圖表</h2>${charts || woFitNote(a)}` : '';
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${woCard(p, a)}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   // 訓練詳情分成幾段，上方一排可以直接跳過去：摘要、課表比對、圖表、分圈、進階、感覺、附件（內容全部保留）
