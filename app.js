@@ -1276,7 +1276,8 @@ function openCoachLogin() {
   $('#coGo').onclick = go;
   $('#co-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
 }
-function proxyUrl() { return String(S.cfg?.proxyUrl || '').replace(/\/$/, ''); }
+const PROXY_DEFAULT = 'https://tri-log-garmin.ken860705.workers.dev'; // 網站不再放 config.json，轉送站網址直接寫在這裡
+function proxyUrl() { return String(S.cfg?.proxyUrl || S.baseCfg?.proxyUrl || PROXY_DEFAULT).replace(/\/$/, ''); }
 const gAt = (o, p) => p.split('.').reduce((x, k) => (x && typeof x === 'object' ? x[k] : undefined), o);
 const gNum = (o, ...ps) => { for (const p of ps) { const v = gAt(o, p); if (v != null && v !== '' && Number.isFinite(+v)) return +v; } return null; };
 const gStr = (o, ...ps) => { for (const p of ps) { const v = gAt(o, p); if (typeof v === 'string' && v) return v; } return null; };
