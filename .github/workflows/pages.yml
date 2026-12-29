@@ -1,11 +1,9 @@
-name: 發佈網站
+name: 發佈網站（舊網址轉到新網站）
 
+# 舊網址 ken860705-hub.github.io/tri-log 只放一個轉址頁，不再公開任何數據。
 on:
   push:
     branches: [main]
-  workflow_run:
-    workflows: ['每日同步（Garmin＋教練課表）']
-    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -24,12 +22,19 @@ jobs:
       name: github-pages
       url: ${{ steps.d.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
+      - name: 只做轉址頁
+        run: |
+          mkdir -p _site
+          cat > _site/index.html <<'HTML'
+          <!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+          <meta http-equiv="refresh" content="0; url=https://tri.kangyuzt.com/"><link rel="canonical" href="https://tri.kangyuzt.com/">
+          <title>TRI LOG 已搬到 tri.kangyuzt.com</title></head>
+          <body style="font-family:sans-serif;padding:40px">TRI LOG 已搬到 <a href="https://tri.kangyuzt.com/">tri.kangyuzt.com</a></body></html>
+          HTML
+          cp _site/index.html _site/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: _site
       - id: d
         uses: actions/deploy-pages@v4

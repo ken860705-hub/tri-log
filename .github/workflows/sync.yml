@@ -1,9 +1,8 @@
 name: 每日同步（Garmin＋教練課表）
 
 on:
-  schedule:
-    - cron: '17 */2 * * *'   # 每 2 小時一次
-  workflow_dispatch:          # 也可以手動按「Run workflow」立刻同步
+  # 2026-12-29 起資料改存在帳號版（Firebase），不再定時把個人數據寫進這個 repo。
+  workflow_dispatch:
 
 permissions:
   contents: write
