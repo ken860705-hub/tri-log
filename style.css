@@ -947,3 +947,9 @@ tr.me td { background: color-mix(in srgb, var(--brand-lime) 12%, transparent); }
 .gst span { color: var(--text-secondary); flex: none; }
 .gst b { text-align: right; font-weight: 600; }
 .gst small.warn { color: var(--warn); }
+/* 時間長度的單位（小時、分）小一點，數字才是重點 */
+.tile .v small.u { font-size: .5em; font-weight: 600; color: var(--text-secondary); letter-spacing: 0; margin: 0 1px; }
+.tile .v .nw, .nw { white-space: nowrap; }
+/* 睡眠時間「6時24分」字比較多，數字縮一點才放得進一行 */
+.tile .v.len { font-size: 26px; letter-spacing: -.01em; }
+@media (max-width: 430px) { .tile .v.len { font-size: 23px; } }

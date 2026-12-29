@@ -373,6 +373,9 @@ function sampleBanner() {
 /* ---------- 恢復數據（Garmin） ---------- */
 const HRV_ST = { BALANCED: ['平衡', 'var(--good)'], UNBALANCED: ['不平衡', 'var(--warn)'], LOW: ['偏低', 'var(--bad)'], POOR: ['差', 'var(--bad)'], NONE: ['基準建立中', 'var(--text-secondary)'] };
 function hm(sec) { if (sec == null) return '–'; const t = Math.round(sec / 60); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+/* 睡眠「多久」用「5 小時 36 分」，不用 5:36，免得看起來像起床時間 */
+function hmLen(sec, tile = true) { if (sec == null) return '–'; const t = Math.round(sec / 60), h = Math.floor(t / 60), m = t % 60, u = x => tile ? `<small class="u">${x}</small>` : x; return h ? `<span class="nw">${h}${u('時')}</span><span class="nw">${String(m).padStart(2, '0')}${u('分')}</span>` : `<span class="nw">${m}${u('分')}</span>`; } // 和訓練時間「2時48分」同一種寫法
+function hmDiff(sec) { const t = Math.round(Math.abs(sec) / 60), h = Math.floor(t / 60), m = t % 60; return h ? `${h} 小時 ${m} 分` : `${m} 分`; }
 function avgOf(list, k) { const v = list.map(w => w[k]).filter(x => typeof x === 'number'); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
 function recoveryCard() {
   const w = [...S.well].sort((a, b) => b.date.localeCompare(a.date));
@@ -391,7 +394,7 @@ function recoveryCard() {
   const diff = (v, base, unit, inv) => v == null || base == null ? '' : (() => { const x = v - base; const good = inv ? x <= 0 : x >= 0; return `<span style="color:${good ? 'var(--good)' : 'var(--warn)'}">${x > 0 ? '+' : ''}${Math.round(x)}${unit}</span> vs 平均`; })();
   return `<div class="card"><h2>今日恢復 <small>${md(d.date)} 起床 · Garmin</small></h2>
     <div class="tiles">
-      <div class="tile"><div class="k">睡眠</div><div class="v">${hm(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? (() => { const x = d.sleepS - sleepAvg; return ` · <span style="color:${x >= 0 ? 'var(--good)' : 'var(--warn)'}">${x >= 0 ? '+' : '−'}${hm(Math.abs(x))}</span>`; })() : ''}</div></div>
+      <div class="tile"><div class="k">睡眠時間</div><div class="v len">${hmLen(d.sleepS)}</div><div class="h muted">${d.sleepScore != null ? `睡眠分數 ${d.sleepScore}` : ''}${sleepAvg && d.sleepS != null ? (() => { const x = d.sleepS - sleepAvg; return `${d.sleepScore != null ? '<br>' : ''}<span style="color:${x >= 0 ? 'var(--good)' : 'var(--warn)'}"><span class="nw">比平均</span><span class="nw">${x >= 0 ? '多' : '少'} ${hmDiff(x)}</span></span>`; })() : ''}</div></div>
       <div class="tile"><div class="k">HRV</div><div class="v">${d.hrv ?? '–'}<small style="font-size:12px"> ms</small></div><div class="h">${d.hrvWeek ? `<span class="muted">7天 ${d.hrvWeek}</span>${hrvDrop ? ` <span style="color:${hrvDrop >= 10 ? 'var(--warn)' : 'var(--text-secondary)'}">${hrvDrop > 0 ? '−' : '+'}${Math.abs(hrvDrop)}%</span>` : ''}` : ''}${st ? `<br><span class="muted">週狀態 </span><span style="color:${st[1]}">${st[0]}</span>` : ''}</div></div>
       <div class="tile"><div class="k">安靜心率</div><div class="v">${d.rhr ?? '–'}</div><div class="h muted">${diff(d.rhr, rhrAvg, '', true)}</div></div>
     </div>
@@ -1238,7 +1241,7 @@ function sleepSummary() {
     : ['var(--good)', '睡眠充足', '保持下去。訓練量大的那幾天，可以再多睡一點或補個短午睡。'];
   const B = bedAdvice();
   const tiles = `<div class="tiles" style="margin-top:12px">
-    <div class="tile"><div class="k">平均睡眠</div><div class="v">${hm(a7)}</div><div class="h muted">近 7 晚 · 4 週 ${hm(a28)}</div></div>
+    <div class="tile"><div class="k">平均睡眠時間</div><div class="v len">${hmLen(a7)}</div><div class="h muted">近 7 晚 · 4 週平均 ${hmLen(a28, false)}</div></div>
     <div class="tile"><div class="k">平均入睡</div><div class="v">${B?.avgBed != null ? fromMin(B.avgBed) : '–'}</div><div class="h muted">近 2 週</div></div>
     <div class="tile"><div class="k">平均起床</div><div class="v">${B?.avgWake != null ? fromMin(B.avgWake) : '–'}</div><div class="h muted">近 2 週</div></div></div>`;
   const bed = B ? `<div class="bedtime"><div class="bt-h">🌙 建議幾點睡 <small>${md(B.day)}（${wday(B.day)}）${B.plan ? `${B.plan.time}「${esc(B.plan.title)}」，${fromMin(B.wake)} 起床` : `沒有課，照平常 ${fromMin(B.wake)} 起床`}</small></div>
@@ -1361,7 +1364,7 @@ function renderStats() {
         { type: 'line', data: wl.map(() => 7), borderColor: '#9c9c9c', borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 0 },
         { type: 'line', data: (() => { const v = wl.filter(w => w.sleepS != null); const m = v.length ? +(v.reduce((a, w) => a + w.sleepS, 0) / v.length / 3600).toFixed(2) : null; return wl.map(() => m); })(), borderColor: '#b6a4f5', borderWidth: 2, pointRadius: 0, pointHoverRadius: 0 }] },
       options: { scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() }, suggestedMin: 0 } },
-        plugins: { tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: i => ` 睡了 ${hm(wl[i.dataIndex].sleepS)}${wl[i.dataIndex].sleepScore != null ? `（分數 ${wl[i.dataIndex].sleepScore}）` : ''}` } } } },
+        plugins: { tooltip: { filter: i => i.datasetIndex === 0, callbacks: { label: i => ` 睡了 ${hmLen(wl[i.dataIndex].sleepS, false)}${wl[i.dataIndex].sleepScore != null ? `（分數 ${wl[i.dataIndex].sleepScore}）` : ''}` } } } },
     }));
   }
 

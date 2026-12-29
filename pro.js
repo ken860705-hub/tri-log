@@ -415,7 +415,7 @@ function renderReport() {
       ${card('重點訓練', D.key.map(a => actRow(a)).join(''), '訓練壓力最高')}
       ${card('恢復', `<div class="tiles"><div class="tile"><div class="k">HRV</div><div class="v">${D.hrv?.toFixed(0) ?? '–'}<small>ms</small></div><div class="h">${chAvg(D.hrv, D.hrvB)}</div></div>
         <div class="tile"><div class="k">安靜心率</div><div class="v">${D.rhr?.toFixed(0) ?? '–'}</div><div class="h muted">${prevName}平均 ${D.rhrB?.toFixed(0) ?? '–'}</div></div>
-        <div class="tile"><div class="k">平均睡眠</div><div class="v">${D.sleep ? hm(D.sleep) : '–'}</div><div class="h muted">${prevName}平均 ${D.sleepB ? hm(D.sleepB) : '–'}</div></div></div>
+        <div class="tile"><div class="k">平均睡眠時間</div><div class="v len">${D.sleep ? hmLen(D.sleep) : '–'}</div><div class="h muted">${prevName}平均 ${D.sleepB ? hmLen(D.sleepB, false) : '–'}</div></div></div>
         ${D.flags.length ? `<ul class="facts" style="margin-top:10px">${D.flags.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}`)}
       ${pnote('以上由網站根據 Garmin 數據自動整理。')}` : card('沒有訓練', emptyC('這段期間沒有訓練紀錄。'))}`;
 }
