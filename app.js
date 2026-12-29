@@ -635,7 +635,7 @@ function woActual(sport, a) { // 回傳每 15 秒的強度 %（自行車 %FTP、
   return null;
 }
 function woSvg(sport, w, opt = {}) {
-  const s = woSegs(sport, w); if (!s.length) return '';
+  const s = opt.segs || woSegs(sport, w); if (!s.length) return '';
   const act = opt.act?.v || opt.act, W = 340, H = opt.h || 120, T = opt.T || Math.max(s.reduce((x, g) => x + g.d, 0), act ? act.length / 4 : 0), M = 135;
   const X = m => m / T * W, Y = p => H - Math.min(p, M) / M * H;
   let o = '', x = 0;
@@ -669,13 +669,36 @@ function woHrSvg(a, T) {
   const W = 340, H = 76, [lo, hi] = woHrRange(sm), c = cfg(), X = m => m / T * W, Y = h => H - (C0(h, lo, hi) - lo) / (hi - lo) * H;
   const ap = areaPaths(sm, X, Y, H);
   let o = `<path d="${ap.f}" fill="${HR_HEX}" fill-opacity=".28"/><path d="${ap.l}" fill="none" stroke="${HR_HEX}" stroke-width="1.6" stroke-linejoin="round"/>`;
-  if (c.lthr > lo && c.lthr < hi) o += `<line x1="0" x2="${W}" y1="${Y(c.lthr)}" y2="${Y(c.lthr)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(c.lthr) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">閾值心率 ${c.lthr}</text>`;
+  if (c.lthr > lo && c.lthr < hi) o += `<line x1="0" x2="${W}" y1="${Y(c.lthr)}" y2="${Y(c.lthr)}" stroke="#666" stroke-dasharray="3 3"/><text x="${W - 2}" y="${Y(c.lthr) < 14 ? Y(c.lthr) + 12 : Y(c.lthr) - 4}" fill="#9c9c9c" font-size="10" text-anchor="end">閾值心率 ${c.lthr}</text>`;
   o += `<text x="2" y="10" fill="#9c9c9c" font-size="10">${hi}</text><text x="2" y="${H - 3}" fill="#9c9c9c" font-size="10">${lo}</text>`;
   o += `<text x="0" y="${H + 13}" fill="#9c9c9c" font-size="10">0</text><text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="10" text-anchor="end">${Math.round(T)} 分</text>`;
   return `<svg class="wo-svg wo-hr" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
 }
 const C0 = (v, a, b) => Math.min(b, Math.max(a, v));
-function woT(sport, w, act, a) { const hs = a && S.an?.[a.id]?.hs; return Math.max(woSegs(sport, w).reduce((x, g) => x + g.d, 0), act?.v ? act.v.length / 4 : 0, hs?.length ? hs.length / 4 : 0); }
+function woT(sport, w, act, a, segs) { const hs = a && S.an?.[a.id]?.hs; return Math.max((segs || woSegs(sport, w)).reduce((x, g) => x + g.d, 0), act?.v ? act.v.length / 4 : 0, hs?.length ? hs.length / 4 : 0); }
+function woBestIdx(arr, len, k) { // 跟 woBest 一樣找最強的 k 段，回傳每段的起點（照時間排）
+  if (!len || arr.length < len) return [];
+  const pre = [0]; for (const v of arr) pre.push(pre.at(-1) + (v || 0));
+  const avg = i => (pre[i + len] - pre[i]) / len, used = new Uint8Array(arr.length), out = [];
+  const cand = [...Array(arr.length - len + 1).keys()].sort((x, y) => avg(y) - avg(x));
+  for (const i of cand) { if (out.length >= k) break; let free = true; for (let j = i; j < i + len; j++) if (used[j]) { free = false; break; } if (!free) continue; for (let j = i; j < i + len; j++) used[j] = 1; out.push(i); }
+  return out.sort((x, y) => x - y);
+}
+// 練完後把課表方塊對齊實際：找出每一組真正開始的時間，熱身、組間休息、緩和照實際長度畫
+function woAlign(sport, w, act) {
+  const segs = woSegs(sport, w);
+  if (!act || act.hr || w.z || sport === 'swim') return segs;
+  const sets = Math.max(1, +w.sets || 1), len = Math.round((+w.work || 0) * 4), v = act.v;
+  if (!len || v.length < len * sets) return segs;
+  const st = woBestIdx(v, len, sets), mid = ((+w.lo || 70) + (+w.hi || +w.lo || 70)) / 2;
+  if (st.length !== sets || st.some(i => v.slice(i, i + len).reduce((x, y) => x + (y || 0), 0) / len < mid * .75)) return segs; // 找不到像樣的組數就不動
+  const out = [];
+  if (st[0] > 0) out.push({ d: st[0] / 4, a: 45, b: 72 });
+  st.forEach((s0, i) => { out.push({ d: len / 4, a: mid, b: mid, on: 1 }); const end = s0 + len, nx = st[i + 1]; if (nx != null && nx > end) out.push({ d: (nx - end) / 4, a: 48, b: 48 }); });
+  const tail = v.length - (st.at(-1) + len); if (tail > 0) out.push({ d: tail / 4, a: 65, b: 42 });
+  out.aligned = true;
+  return out;
+}
 const WO_LEG = `<div class="wo-leg"><span><i style="background:#7a7f88"></i>恢復</span><span><i style="background:#338ced"></i>Z2</span><span><i style="background:#0aac23"></i>Z3</span><span><i style="background:#d9b300"></i>閾值</span><span><i style="background:#e76624"></i>VO2max</span><span><i style="background:#eb3b3b"></i>無氧</span>`;
 function woBest(arr, len, k) { // 找出 k 段不重疊、平均最高的 len 格（每格 15 秒），回傳每段平均
   if (!len || arr.length < len) return [];
@@ -733,10 +756,11 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
       cells.push(['達標組數', `${ok}/${+w.sets}`]);
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率', `${a.np}W`]);
   }
-  const hrs = a ? woHrSeries(a) : null, T = woT(p.sport, w, act, a);
+  const hrs = a ? woHrSeries(a) : null, segs = a ? woAlign(p.sport, w, act) : null, T = woT(p.sport, w, act, a, segs);
   const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${a.avgHr ? `<span>平均 ${a.avgHr}</span>` : ''}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
-  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
+  return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs, segs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
+    ${segs?.aligned ? '<p class="small muted">方塊已對齊你實際每一組開始的時間；熱身、組間休息和緩和照實際長度畫。</p>' : ''}
     ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && (+w.sets || 1) > 1 && !w.z ? '<p class="small muted">達標組數：找出這次訓練裡最強的幾段，看平均有沒有落在目標範圍。</p>' : ''}</div>`;
 }
 /* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */

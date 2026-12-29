@@ -405,8 +405,9 @@ async function runFitQueue() {
     analyzeMod ||= await import('./scripts/analyze-fit.mjs');
     const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {}), now = Date.now();
     const have = link && !key ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
-    const stale = x => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY));
-    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && stale(an[a.id])).slice(0, 25);
+    const recent = typeof addDays === 'function' ? addDays(todayStr(), -14) : '';
+    const stale = (x, a) => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY)) || (x.v === V && a.sport === 'bike' && x.hasPower && x.hs && !x.hv && a.date >= recent); // 最近兩週的騎車：心率改成跟功率同一條時間軸，重新分析一次
+    const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && stale(an[a.id], a)).slice(0, 25);
     let n = 0;
     for (const a of todo) {
       const r = await fitOne(a, V, an);

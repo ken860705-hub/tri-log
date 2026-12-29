@@ -36,7 +36,7 @@ function drawShare(cv, a, style, plan) {
     else { x.fillStyle = '#fff'; x.font = `700 44px ${F}`; x.textAlign = 'center'; x.fillText('trilog', W / 2, y + 6); }
     x.restore(); };
   if (style === 'wo' && plan) { // 課表方塊圖＋實際功率線＋心率山坡圖
-    const w = plan.wo, segs = woSegs(plan.sport, w), act = woActual(plan.sport, a), hrs = woHrSeries(a), T = woT(plan.sport, w, act, a), c = cfg();
+    const w = plan.wo, act = woActual(plan.sport, a), segs = woAlign(plan.sport, w, act), hrs = woHrSeries(a), T = woT(plan.sport, w, act, a, segs), c = cfg();
     const L0 = 90, CW = 900, top = 300, BH = hrs ? 440 : 560, M = 135, X = m => L0 + m / T * CW, Y = p => top + BH - Math.min(p, M) / M * BH;
     fit(plan.title, 80, W - 140); x.fillText(plan.title, W / 2, 170);
     x.font = `500 38px ${F}`; x.fillText(`${a.date.replace(/-/g, '/')}　${SPORTS[a.sport]?.name || ''}`, W / 2, 232);

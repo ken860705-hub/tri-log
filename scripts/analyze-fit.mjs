@@ -108,6 +108,7 @@ function analyzeBike(m, rows, act) {
   const ftp = thresholds(m).ftp || act?.ftp;
   if (ftp) { const lim = [.55, .75, .9, 1.05, 1.2, 1.5].map(x => x * ftp), z = [0, 0, 0, 0, 0, 0, 0]; for (const p of pw) { let i = lim.findIndex(l => p < l); z[i < 0 ? 6 : i]++; } out.pz = z; out.pzFtp = R(ftp); }
   out.ps = series(pw);
+  if (mv.some(r => r.hr)) { const h = mv.map(r => r.hr ?? 0), o = []; for (let i = 0; i < h.length; i += 15) { const c = h.slice(i, i + 15).filter(x => x > 0); o.push(c.length ? Math.round(c.reduce((a, b) => a + b, 0) / c.length) : 0); } out.hs = o; out.hv = 2; } // 心率和功率用同一段時間，圖才對得齊
   out.vs = series(mv.map(r => Math.round((r.v ?? 0) * 100))); // 速度（cm/s），活動圖表用
   if (mv.some(r => r.cad)) out.cs = series(mv.map(r => r.cad ?? 0)); // 踏頻
   out.laps = lapsOf(m, 'bike');
