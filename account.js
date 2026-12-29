@@ -10,7 +10,7 @@
 //   invites/{邀請碼}             學生產生，7 天內有效
 //   links/{學生}_{教練}          教練用邀請碼加入後建立；學生或教練都可以刪掉（解除）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, deleteUser, reauthenticateWithPopup } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField, collection, getDocs, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
@@ -25,7 +25,7 @@ const auth = getAuth(app), db = getFirestore(app);
 
 const K = { key: 'trilog.garminKey', plan: 'trilog.manualPlan', set: 'trilog.settings', base: 'trilog.baseHist', wx: 'trilog.wxLoc', data: 'trilog.garminData', src: 'trilog.source', feel: 'trilog.feel' };
 const PROFILE_KEYS = [K.set, K.base, K.wx, K.src, K.feel];
-let user = null, ready = false, timers = {}, lastPlanJson = null;
+let user = null, ready = false, timers = {}, lastPlanJson = null, deleting = false;
 const $q = s => document.querySelector(s);
 const ref = (...p) => doc(db, ...p);
 const say = m => (window.toast ? window.toast(m) : alert(m));
@@ -45,16 +45,16 @@ function changed(k) {
 function later(n, fn, ms) { clearTimeout(timers[n]); timers[n] = setTimeout(() => fn().catch(e => console.warn(n, e)), ms); }
 const getLS = k => localStorage.getItem(k);
 
-async function pushProfile() {
+async function pushProfile() { if (deleting) return;
   const data = {}; for (const k of PROFILE_KEYS) data[k.replace('trilog.', '')] = getLS(k);
   await setDoc(ref('users', user.uid), { name: user.displayName || '', photo: user.photoURL || '', data, updatedAt: serverTimestamp() }, { merge: true });
 }
-async function pushKey() { const v = getLS(K.key); await setDoc(ref('users', user.uid, 'private', 'keys'), { garminKey: v || null, updatedAt: serverTimestamp() }, { merge: true }); }
-async function pushPlan() {
+async function pushKey() { if (deleting) return; const v = getLS(K.key); await setDoc(ref('users', user.uid, 'private', 'keys'), { garminKey: v || null, updatedAt: serverTimestamp() }, { merge: true }); }
+async function pushPlan() { if (deleting) return;
   const j = getLS(K.plan) || '[]'; if (j === lastPlanJson) return;
   lastPlanJson = j; await setDoc(ref('users', user.uid, 'shared', 'plan'), { items: j, by: user.uid, updatedAt: serverTimestamp() });
 }
-async function pushGarmin() {
+async function pushGarmin() { if (deleting) return;
   let d; try { d = JSON.parse(getLS(K.data) || 'null'); } catch { return; } if (!d) return;
   const cut = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   let acts = (d.acts || []).filter(a => a.date >= cut), well = (d.well || []).filter(w => w.date >= cut);
@@ -393,11 +393,11 @@ async function fitOne(a, V, an) {
   if (!got.buf) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: got.why, at: Date.now() }; return got.why; }
   try {
     const res = analyzeMod.analyze(got.buf, a); an[a.id] = res;
-    setDoc(ref('users', user.uid, 'an', a.id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {});
+    if (!deleting) setDoc(ref('users', user.uid, 'an', a.id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {});
     return 'ok';
   } catch (e) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: '檔案讀不懂：' + (e.message || e), at: Date.now() }; return an[a.id].why; }
 }
-async function runFitQueue() {
+async function runFitQueue() { if (deleting) return;
   const key = typeof gKey === 'function' && gKey(), link = !!gOAuth?.refresh;
   if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || !(key || link) || !proxyUrl()) return;
   fitBusy = true;
@@ -551,7 +551,8 @@ async function openAccount() {
     <div class="row-btns"><button class="btn" id="acInvite">產生邀請碼給教練</button></div>
     <h2 style="font-size:15px;margin:18px 0 6px">我是教練 <button class="btn ghost" id="acHome" style="float:right;margin-top:-6px;padding:4px 10px;font-size:13px">學生總覽</button></h2><div id="acStudents" class="small muted">讀取中…</div>
     <form class="form" id="acJoinF" style="grid-template-columns:1fr auto;margin-top:8px"><label>學生給你的邀請碼<input id="acCode" autocomplete="off" autocapitalize="characters" placeholder="8 個英文或數字"></label><button class="btn" id="acJoin" style="align-self:end">加入</button></form>
-    <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>`);
+    <div class="row-btns" style="margin-top:18px"><button class="btn danger" id="acOut">登出</button><button class="btn ghost" data-close>關閉</button></div>
+    <p class="small" style="margin-top:22px"><button class="link" id="acDel" style="color:var(--bad)">刪除帳號和所有資料</button></p>`);
   const renderLinks = async () => {
     const [coaches, studs] = await Promise.all([myLinks('student'), myLinks('coach')]);
     setCoaches(coaches); setStudents(studs);
@@ -582,6 +583,7 @@ async function openAccount() {
     catch (err) { say(err.code === 'permission-denied' ? '邀請碼不對或已過期' : err.message); }
     b.disabled = false;
   };
+  $q('#acDel').onclick = () => openDeleteAccount();
   $q('#acOut').onclick = async () => {
     ready = false;
     gOAuth = null;
@@ -590,6 +592,49 @@ async function openAccount() {
     await signOut(auth); location.reload();
   };
 }
+
+/* ---------- 刪除帳號（Google Play 規定 App 裡要能刪帳號）：雲端資料、教練連結、Garmin 連結、登入帳號全部刪掉 ---------- */
+function openDeleteAccount() {
+  window.openSheet(`<h3>刪除帳號</h3>
+    <p class="small" style="line-height:1.7">這會<b>永久刪除</b> ${escH(user.email || '')} 在 TRI LOG 的所有資料，刪了就救不回來：</p>
+    <ul class="small" style="line-height:1.8;padding-left:18px;margin:6px 0 10px">
+      <li>訓練紀錄、睡眠恢復數據、手錶檔案分析</li><li>課表、能力設定、賽事目標、照片與 PDF</li>
+      <li>和教練、學生的連結（對方也會看不到你）</li><li>Garmin 連結（TRI LOG 這邊會中斷，Garmin 帳號本身不受影響）</li><li>你的 TRI LOG 登入帳號</li></ul>
+    <p class="small muted" style="line-height:1.7">還沒用掉的教練邀請碼會在 7 天內自動失效。Garmin Connect 裡的原始紀錄不會被刪。</p>
+    <div class="row-btns"><button class="btn danger" id="delGo">永久刪除</button><button class="btn ghost" data-close>取消</button></div>`);
+  $q('#delGo').onclick = async e => {
+    const b = e.target;
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定永久刪除？再按一次'; return; }
+    b.disabled = true; b.textContent = '刪除中…';
+    try { await deleteAccountNow(); }
+    catch (err) { deleting = false; ready = true; b.disabled = false; b.textContent = '永久刪除'; delete b.dataset.sure; say('刪除沒完成：' + (err.code === 'auth/popup-closed-by-user' ? '需要重新登入確認身分才能刪除，請再試一次' : (err.code || err.message))); }
+  };
+}
+async function deleteAccountNow() {
+  const uid = user.uid;
+  deleting = true; ready = false; Object.values(timers).forEach(clearTimeout); // 停掉背景同步，免得刪到一半又被寫回去
+  // 1. 先確認身分（Google 規定登入太久要重新確認才能刪帳號）
+  try { await user.getIdToken(true); } catch {}
+  // 2. Garmin：請轉送站刪掉暫存的資料，並跟 Garmin 解除連結
+  try { const tok = await gAccess(); if (tok) await fetch(GW() + '/garmin/forget', { method: 'POST', headers: { Authorization: 'Bearer ' + tok } }); } catch {}
+  try { if (gOAuth?.refresh) await gApi('DELETE', '/wellness-api/rest/user/registration'); } catch {}
+  // 3. 教練、學生連結
+  for (const f of ['student', 'coach']) { const q = await getDocs(query(collection(db, 'links'), where(f, '==', uid))).catch(() => null); for (const d of q?.docs || []) await deleteDoc(d.ref).catch(() => {}); }
+  // 4. 自己的所有雲端資料
+  for (const c of ['an', 'files', 'private', 'shared']) {
+    const q = await getDocs(collection(db, 'users', uid, c)).catch(() => null), docs = q?.docs || [];
+    for (let i = 0; i < docs.length; i += 400) { const b = writeBatch(db); docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); }
+  }
+  await deleteDoc(ref('users', uid));
+  // 5. 登入帳號（太久沒登入時先跳 Google 視窗確認一次）
+  try { await deleteUser(user); }
+  catch (e) { if (e.code !== 'auth/requires-recent-login') throw e; await reauthenticateWithPopup(user, new GoogleAuthProvider()); await deleteUser(user); }
+  // 6. 清掉這支手機上的資料
+  ready = false; gOAuth = null;
+  try { localStorage.clear(); sessionStorage.clear(); indexedDB.deleteDatabase('trilog'); indexedDB.deleteDatabase('trilog-an'); } catch {}
+  location.replace('/delete-account.html?done=1');
+}
+window.ACCT_DELETE = () => user && openDeleteAccount();
 
 /* ---------- 登入畫面 ---------- */
 const css = `
@@ -711,4 +756,5 @@ onAuthStateChanged(auth, async u => {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && gOAuth?.refresh && Date.now() - gSyncAt > 10 * 60e3) garminSync({ quiet: true }); });
   setTimeout(() => { if (!sessionStorage.getItem('trilog.chSeen')) { sessionStorage.setItem('trilog.chSeen', '1'); openCoachHome(true); } }, 1200);
   setTimeout(() => { runFitQueue(); if (getLS(K.data)) pushGarmin().catch(() => {}); }, 6000);
+  if (new URLSearchParams(location.search).get('delete') === '1') { history.replaceState(null, '', location.pathname); sessionStorage.setItem('trilog.chSeen', '1'); setTimeout(openDeleteAccount, 1500); }
 });

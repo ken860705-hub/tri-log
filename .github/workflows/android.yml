@@ -22,7 +22,7 @@ jobs:
       - name: 打包
         run: |
           set -o pipefail
-          gradle -p android assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace 2>&1 | tee build.log
       - name: 結果放到 android-build 分支
         if: always()
         env:
@@ -31,6 +31,7 @@ jobs:
           mkdir out
           cp build.log out/ 2>/dev/null || true
           cp android/app/build/outputs/apk/release/*.apk out/ 2>/dev/null || true
+          cp android/app/build/outputs/bundle/release/*.aab out/ 2>/dev/null || true
           echo "${GITHUB_SHA} ${{ job.status }}" > out/STATUS
           cd out
           git init -q -b android-build
