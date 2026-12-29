@@ -70,6 +70,10 @@ const RACE_TYPES = [['226', '三鐵 226（全程）', 'tri', ['3.8K', '180K', '4
 const raceType = r => RACE_TYPES.find(x => x[0] === r?.type) || (/113|70\.3/i.test(r?.name || '') ? RACE_TYPES[1] : /226|ironman|full/i.test(r?.name || '') ? RACE_TYPES[0] : /馬拉松|marathon/i.test(r?.name || '') ? (/半|half/i.test(r.name) ? RACE_TYPES[5] : RACE_TYPES[4]) : RACE_TYPES[11]);
 const RACE_ICON = { tri: '鐵', run: '跑', bike: '騎', swim: '游', other: '賽' };
 const canEditRaces = () => mode() !== 'coach' && !window.ACCT_STUDENT;
+/* 賽事出現在課表（週曆、月曆、手機週清單）：資料來自「目標 → 賽事目標」 */
+function racesOn(d) { return (cfg().races || []).filter(r => r.date === d); }
+function raceItem(r) { return `<div class="item race-it" data-race-go="1"><div class="t"><span class="race-b">賽</span>${esc(r.name)}</div><div class="m">${raceType(r)[1]}${r.goal ? ` · 目標 ${esc(r.goal)}` : ''}</div></div>`; }
+document.addEventListener('click', e => { if (e.target.closest('[data-race-go]')) { e.stopPropagation(); window.goSection ? window.goSection('goal') : document.querySelector('nav.bottom [data-tab="goal"]')?.click(); } }, true);
 async function saveRaces(races) {
   races = races.sort((a, b) => a.date.localeCompare(b.date));
   if (ghCfg()) {
@@ -563,12 +567,12 @@ function renderPlan() {
     const wt = wxTips(S.wx?.days?.[d], [], [], v.rows);
     const tips = wt.length ? `<div class="wx-warn sm">${wt.slice(0, 1).map(([c, x]) => `<span class="${c}">${x}</span>`).join('')}</div>` : ''; // 只有還沒練的戶外課才會有
     const add = ''; // 教練看學生：每一天右邊一顆「＋」（不再用整條虛線按鈕）
-    const body = v.rows.map(sess).join('') + v.extra.map(extraRow).join('') + add;
+    const rc = racesOn(d), body = rc.map(raceItem).join('') + v.rows.map(sess).join('') + v.extra.map(extraRow).join('') + add;
     if (d === t && !stu) {
       const nx = [...Array(6)].map((_, k) => addDays(t, k + 1)).map(x => [x, dayView(x).rows.filter(r => r.st !== 'rest')]).find(([, r]) => r.length);
       const nxw = nx ? wxTips(S.wx?.days?.[nx[0]], [], [], nx[1])[0] : null;
       hero = `<div class="card ptoday"><div class="pt-h"><span>今天 ${md(d)}（${wday(d)}）</span><span class="pt-hr">${wxMini(d)}<button class="padd" data-padd="${d}" aria-label="新增今天的課表">＋</button></span></div>
-        ${real.length || v.extra.length ? body : `<div class="pt-rest">休息日 😴<small>好好恢復，睡飽吃好</small></div>`}
+        ${real.length || v.extra.length || rc.length ? body : `<div class="pt-rest">休息日 😴<small>好好恢復，睡飽吃好</small></div>`}
         ${tips}
         ${nx ? `<div class="pt-next">${nx[0] === addDays(t, 1) ? '明天' : `${md(nx[0])}（${wday(nx[0])}）`} ${esc([nx[1][0].p.time, (SPORTS[nx[1][0].p.sport] || SPORTS.other).short + ' · ' + nx[1][0].p.title].filter(Boolean).join(' '))}${nxw ? `<br>${nxw[1]}` : ''}</div>` : ''}</div>`;
       continue;
@@ -576,7 +580,7 @@ function renderPlan() {
     const sp = [...new Set([...real.map(x => x.p.sport), ...v.extra.map(a => a.sport)])].map(k => (SPORTS[k] || SPORTS.other).hex || '#7a7f88');
     const stripe = sp.length ? (sp.length === 1 ? sp[0] : `linear-gradient(${sp.map((c, j) => `${c} ${j / sp.length * 100}% ${(j + 1) / sp.length * 100}%`).join(',')})`) : '#3a3e45';
     html += `<div class="prow ${d < t ? 'past' : ''}${d === t ? ' ptd' : ''}"><div class="pd">${d === t && stu ? '今天' : wday(d)}<b>${+d.slice(8)}</b></div><div class="pstripe" style="background:${stripe}"></div>
-      <div class="pbody">${v.rows.length || v.extra.length ? body : `<div class="prest">${stu ? '還沒排' : weekPlans ? '休息' : '沒有課表'}</div>`}${stu ? '' : tips}</div>${stu ? '' : `<div class="pwx">${wxMini(d)}</div>`}<button class="padd" data-padd="${d}" aria-label="新增 ${md(d)}（${wday(d)}）的課表">＋</button></div>`; // 每一天右邊一顆「＋」：手動新增、休息日、貼上 LINE 課表都從這裡
+      <div class="pbody">${v.rows.length || v.extra.length || rc.length ? body : `<div class="prest">${stu ? '還沒排' : weekPlans ? '休息' : '沒有課表'}</div>`}${stu ? '' : tips}</div>${stu ? '' : `<div class="pwx">${wxMini(d)}</div>`}<button class="padd" data-padd="${d}" aria-label="新增 ${md(d)}（${wday(d)}）的課表">＋</button></div>`; // 每一天右邊一顆「＋」：手動新增、休息日、貼上 LINE 課表都從這裡
   }
   const label = S.week === 0 ? '本週' : S.week === -1 ? '上週' : S.week === 1 ? '下週' : `${S.week > 0 ? '+' : ''}${S.week} 週`;
   const localN = store.get(LS_PLAN, []).length;

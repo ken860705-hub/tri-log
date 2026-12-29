@@ -34,6 +34,9 @@ function xtile(a, wide) {
   return `<div class="cal-t cp-x${wide ? ' item' : ''}" data-act="${a.id}" style="--sc:${s.hex}" title="${esc(a.name)}"><span class="ct-s">${s.short}</span><span class="ct-n">${esc(a.name)}</span><span class="ct-m">${hmin(a.moving / 60)}<i title="實際 TSS">TSS ${Math.round(tss(a))}</i></span></div>`;
 }
 
+function raceTile(r, wide) {
+  return `<div class="cal-t cal-race${wide ? ' item' : ''}" data-race-go="1" title="${esc(r.name)}"><span class="ct-s">賽</span><span class="ct-n">${esc(r.name)}</span><span class="ct-m">${raceType(r)[1]}${r.goal ? ` · ${esc(r.goal)}` : ''}</span></div>`;
+}
 /* 每週合計（TrainingPeaks 右邊那一欄） */
 function wkSum(ws) { return weekStats(ws); } // core.js：和首頁、週報同一個定義
 const distTxt = d => [d.swim ? `游 ${(d.swim / 1000).toFixed(1)}k` : '', d.bike ? `騎 ${Math.round(d.bike / 1000)}k` : '', d.run ? `跑 ${(d.run / 1000).toFixed(1)}k` : ''].filter(Boolean);
@@ -63,13 +66,13 @@ function calGrid(weeks, { month = null, tall = false } = {}) {
   const rows = weeks.map(ws => `<div class="cal-w">${[...Array(7)].map((_, i) => {
     const d = addDays(ws, i), v = dayView(d), out = month && d.slice(0, 7) !== month;
     return `<div class="cal-d${d === t ? ' today' : ''}${out ? ' out' : ''}${S.calSel === d ? ' sel' : ''}" data-cal="${d}"><div class="cd-n">${+d.slice(8)}${d.slice(8) === '01' ? `<small>${+d.slice(5, 7)}月</small>` : ''}<button class="cd-add" data-add="${d}" aria-label="新增 ${md(d)} 的課表">＋</button></div>
-      ${v.rows.map(r => tile(r, wide)).join('')}${v.extra.map(a => xtile(a, wide)).join('')}</div>`;
+      ${racesOn(d).map(r => raceTile(r, wide)).join('')}${v.rows.map(r => tile(r, wide)).join('')}${v.extra.map(a => xtile(a, wide)).join('')}</div>`;
   }).join('')}${sumCell(ws)}</div>`).join('');
   return `<div class="cal${tall ? ' tall' : ''}">${head}${rows}</div>`;
 }
 function dayDetail(d) {
   const v = dayView(d);
-  return `<div class="card"><h2>${md(d)}（${wday(d)}）</h2>${v.rows.map(r => planRow(r).replace('<div class="item"', `<div class="item cp-row cp-${comp(r)}"`)).join('')}${v.extra.map(a => actRow(a, '<span class="chip extra">課表外</span>')).join('')}${v.rows.length || v.extra.length ? '' : '<div class="empty">這天沒有課表。</div>'}<button class="btn ghost" data-add="${d}" style="width:100%;margin-top:10px">＋ 新增這天的課表</button></div>`;
+  return `<div class="card"><h2>${md(d)}（${wday(d)}）</h2>${racesOn(d).map(raceItem).join('')}${v.rows.map(r => planRow(r).replace('<div class="item"', `<div class="item cp-row cp-${comp(r)}"`)).join('')}${v.extra.map(a => actRow(a, '<span class="chip extra">課表外</span>')).join('')}${v.rows.length || v.extra.length || racesOn(d).length ? '' : '<div class="empty">這天沒有課表。</div>'}<button class="btn ghost" data-add="${d}" style="width:100%;margin-top:10px">＋ 新增這天的課表</button></div>`;
 }
 
 /* 原本的清單加上完成度顏色和 TSS */

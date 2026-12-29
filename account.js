@@ -264,20 +264,6 @@ async function garminCallback() {
     say(hist ? '已連結 Garmin ✓ 過去的紀錄 Garmin 會陸續送來，通常幾分鐘內出現' : '已連結 Garmin ✓ 打開 Garmin Connect App 讓手錶同步一次，新的紀錄幾分鐘內就會出現');
   } catch (e) { say('Garmin 連結失敗：' + e.message); }
 }
-async function loadPerms(el, P) {
-  const t = el.querySelector('.g-perm'); if (!t) return;
-  t.textContent = '讀取中…';
-  try {
-    const p = await Promise.race([gApi('GET', '/wellness-api/rest/user/permissions'), new Promise((_, rej) => setTimeout(() => rej(new Error('Garmin 8 秒沒有回應')), 8000))]);
-    gOAuth.perms = Array.isArray(p) ? p : [];
-    setDoc(ref('users', user.uid, 'private', 'keys'), { garminOAuth: gOAuth }, { merge: true }).catch(() => {});
-    t.textContent = gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : 'Garmin 回報目前沒有分享項目（可以到 Garmin Connect 的「已連接的應用程式」確認）';
-  } catch (e) {
-    const relink = /授權過期|401|403/.test(e.message);
-    t.innerHTML = `無法確認（${escH(e.message)}；不代表你沒有授權） <button class="linkish" type="button" data-gperm>${relink ? '重新連結 Garmin' : '重試'}</button>`;
-    t.querySelector('[data-gperm]').onclick = () => relink ? garminConnect().catch(x => say(x.message)) : loadPerms(el, P);
-  }
-}
 function gPkceClear() {
   try { sessionStorage.removeItem(GPK); rawDel.call(localStorage, GPK); } catch {}
   if (gPkceCloud) { gPkceCloud = null; setDoc(ref('users', user.uid, 'private', 'keys'), { gpkce: deleteField() }, { merge: true }).catch(() => {}); }
@@ -310,27 +296,18 @@ async function garminDisconnect() {
 }
 function garminBlock(sh = $q('#sheet')) {
   if (!sh || $q('#gOfficial')) return;
-  const P = { ACTIVITY_EXPORT: '活動', HEALTH_EXPORT: '健康', WORKOUT_IMPORT: '課表傳到手錶', COURSE_IMPORT: '路線', MCT_EXPORT: '生理期' };
   const el = document.createElement('div'); el.id = 'gOfficial'; el.className = 'card'; el.style.margin = '12px 0';
   if (!gOAuth?.refresh) return; // 還沒連結：用「資料同步」裡 Garmin 的「連結」按鈕
+  // 只留同步狀態一行和「中斷連結」；要馬上同步用上方的重新整理按鈕
   const gd = (() => { try { return JSON.parse(getLS(K.data) || 'null') || {}; } catch { return {}; } })(), lg = gLogGet();
-  const tm = x => x ? new Date(x).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—';
-  const okAt = lg.okAt || gd.syncedAt, newest = (gd.acts || [])[0] || lg.newest;
-  const perm = Array.isArray(gOAuth.perms) && gOAuth.perms.length ? gOAuth.perms.map(x => P[x] || x).join('、') : '讀取中…';
+  const tm = x => x ? new Date(x).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const okAt = lg.okAt || gd.syncedAt, fail = lg.state === 'fail' && (!okAt || +new Date(lg.tryAt) > +new Date(okAt));
+  const st = fail ? `<span class="gdot bad"></span>同步失敗${lg.tryAt ? ` · ${tm(lg.tryAt)}` : ''}${lg.err ? `<small>${escH(lg.err)}</small>` : ''}`
+    : `<span class="gdot"></span>已連結${okAt ? ` · 最後同步 ${tm(okAt)}` : ''}`;
   el.innerHTML = `<h2 style="font-size:15px;margin:0 0 8px">Garmin 同步狀態</h2>
-    <div class="gst">
-      <div><span>帳號連線</span><b>${escH(user.displayName || user.email || '已登入')} · Garmin 已連結 ✓</b></div>
-      <div><span>資料分享授權</span><b class="g-perm">${escH(perm)}</b></div>
-      <div><span>最後一次同步嘗試</span><b>${tm(lg.tryAt)}${lg.state === 'fail' ? ` <small class="warn">失敗：${escH(lg.err || '')}</small>` : lg.state === 'running' ? ' <small class="muted">進行中或中斷</small>' : ''}</b></div>
-      <div><span>最後一次成功同步</span><b>${tm(okAt)}</b></div>
-      <div><span>最新匯入的活動</span><b>${newest ? `${tm(newest.start?.replace(' ', 'T') + (/[zZ+]/.test(newest.start || '') ? '' : '+08:00'))} ${escH(newest.name || '')}` : '—'}</b></div>
-    </div>
-    <p class="small muted" style="margin:6px 0 8px;line-height:1.6">同步嘗試時間記在這支手機；成功同步的資料存在你的帳號。</p>
-    <div class="row-btns" style="margin:0"><button class="btn" id="gSyncNow">立即同步</button><button class="btn ghost" id="gOff">中斷連結</button></div>`;
+    <div class="gst1">${st}</div>
+    <div class="row-btns" style="margin:10px 0 0"><button class="btn ghost" id="gOff">中斷連結</button></div>`;
   (sh.querySelector('h3') || sh.firstChild)?.after(el);
-  // 分享項目只在連結當下讀過一次；那次失敗或舊帳號沒存到，就在這裡真的去讀，最多等 8 秒，失敗顯示原因和重試
-  if (!(Array.isArray(gOAuth.perms) && gOAuth.perms.length)) loadPerms(el, P);
-  $q('#gSyncNow')?.addEventListener('click', () => { window.closeSheet?.(); garminSync(); });
   $q('#gOff')?.addEventListener('click', async e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = '確定中斷？'; return; } await garminDisconnect(); el.remove(); window.closeSheet?.(); window.load?.(); });
 }
 function hookSettings() { const o = window.openAppSettings; if (typeof o !== 'function' || o.__g) return; const w = (...a) => { const r = o(...a); setTimeout(garminBlock, 0); return r; }; w.__g = 1; window.openAppSettings = w; }
