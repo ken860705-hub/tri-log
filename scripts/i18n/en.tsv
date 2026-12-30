@@ -1121,7 +1121,7 @@ FIT 檔解析失敗，沒有逐秒數據	Couldn't parse the FIT file; no second-
 ⚠️ 不舒服	⚠️ Unwell
 非常輕鬆	Very easy
 很輕鬆	Easy
-輕鬆	Light
+輕鬆	Easy
 有點用力	Moderate
 中等	Somewhat hard
 有點硬	Hard
@@ -1660,3 +1660,13 @@ Z5 速度	Z5 Speed
 手錶的分圈對不上課表每一組的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。	Your watch laps don't match the planned set distances (for example, one lap for the whole swim). Next time press lap after each set, or use your watch's pool interval mode, to compare set by set.
 手錶檔案分析完、有分圈資料後，這裡會逐組比對配速。	Once the watch file is analyzed and has laps, each set is compared here.
 圖是從課表內容讀出來的：高度和顏色是配速對照你的 CSS {0}（越高越快），寬度是預估時間；沒寫配速的段落用 CSS 估算。	The chart is read from the session text: height and color show pace against your CSS {0} (higher = faster), width is estimated time; parts without a pace are estimated from CSS.
+整趟	whole swim
+{0} 段	{0} segments
+實際距離	Actual distance
+整趟平均	Overall avg
+— 實際配速	— Actual pace
+這次游了 {0} m，是課表 {1} m 的 {2}%。	You swam {0} m, {2}% of the planned {1} m. 
+這次游了 {0} m，比課表的 {1} m 多。	You swam {0} m, more than the planned {1} m. 
+整趟平均 {0}/100m（含暖身、緩和），比主課目標 {1}–{2} 還快，這堂可能游得比課表要的強度高。	Your overall avg of {0}/100m (incl. warm-up and cool-down) was faster than the main set target of {1}–{2}, so this swim was likely harder than planned.
+每一段照順序對手錶的分圈（距離和課表差 12% 以內），圖上的白線是實際配速。配速比目標慢 2 秒以上算偏慢、快 4 秒以上算偏快，兩種都不算達標（課表要的強度沒照著游）。	Each part is matched in order to your watch laps (distance within 12% of the plan); white lines on the chart show your actual pace. 2+ seconds slower than target is slow and 4+ seconds faster is fast; neither counts as on target, since the planned intensity wasn't followed.
+手錶的分圈對不上課表每一段的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。	Your watch laps don't match the planned distances (for example, one lap for the whole swim). Next time press lap after each set, or use your watch's pool interval mode, to compare set by set.
