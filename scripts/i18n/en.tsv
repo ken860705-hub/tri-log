@@ -1701,3 +1701,32 @@ Z5 速度	Z5 Speed
 確定刪除？再按一次	Delete? Tap again to confirm
 這個課表已經配對到「{0}」。刪除課表不會刪掉手錶的紀錄，那筆紀錄會變成課表外的訓練。	This workout is matched to "{0}". Deleting it won't delete your watch activity; that activity becomes an unplanned session.
 點一下日期看當天內容；長按課表可以刪除或編輯。每格寫的是時間，下面的數字是 TSS（前面有 ≈ 的是還沒練的預估）。	Tap a date to see that day; long-press a workout to delete or edit it. Each tile shows time, with TSS below (≈ means an estimate for a session not done yet).
+你平常練哪些運動？	Which sports do you train?
+可以複選。之後到「設定 → 運動項目」隨時可以改。	Pick as many as you like. You can change this any time in Settings → Sports.
+可以複選。已經照你最近 90 天的手錶紀錄先勾好了，之後到「設定 → 運動項目」隨時可以改。	Pick as many as you like. We've pre-selected them from your last 90 days of watch activities. You can change this any time in Settings → Sports.
+三項都練（鐵人三項）	All three (triathlon)
+下一步	Next
+至少選一項	Pick at least one
+這只決定畫面先給你看什麼：能力基準、區間、分析和賽事選單只列你有練的。手錶同步進來的紀錄全部都會保存，偶爾練別的運動也照樣算進訓練量和疲勞。	This only decides what you see first: baselines, zones, analysis and race types list just the sports you do. Every activity from your watch is still saved, and the occasional other workout still counts toward your training load and fatigue.
+運動項目	Sports
+能力基準、區間、分析和賽事選單只列你有勾的。手錶紀錄全部照常保存，也照常算進訓練量。	Baselines, zones, analysis and race types list only the sports you pick. All watch activities are still saved and counted in your training load.
+至少要留一項運動	Keep at least one sport
+要把{0}加進你的運動項目嗎？	Add {0} to your sports?
+你最近 90 天有 {0} 次{1}。加進來之後，能力基準、區間和分析也會列出{2}。這些紀錄本來就有算進訓練量。	You have {0} {1} sessions in the last 90 days. Add it and your baselines, zones and analysis will include {2} too. These sessions already count toward your training load.
+加進來	Add
+已加入{0}	Added {0}
+不用	No thanks
+閾值心率	Threshold HR
+只列出你有勾的運動；要改運動項目到「設定 → 運動項目」。	Only the sports you picked are listed. To change them, go to Settings → Sports.
+留空＝用上面的閾值心率	Blank = use the threshold HR above
+例：台北馬拉松、渣打馬	e.g. Taipei Marathon
+例：台灣自行車登山王	e.g. Taiwan KOM Challenge
+例：日月潭泳渡	e.g. Sun Moon Lake Swim
+例：台北馬拉松	e.g. Taipei Marathon
+例：主要賽事	e.g. Main race
+還沒有賽事。加入你要比的賽事，首頁會開始倒數。	No races yet. Add the race you're doing and the home page starts counting down.
+的是系統預設值，不是{0}的數字。{1}，區間、課表強度才會準。	values are system defaults, not {0} numbers. {1}, so your zones and session intensity are accurate.
+耐力訓練期建議每晚 7–9 小時，訓練量大的週最好 8 小時以上。可以試著提早 30 分鐘上床。	During endurance training, aim for 7–9 hours a night, and 8+ in big training weeks. Try going to bed 30 minutes earlier.
+上面是你在「目標」頁設定的跑步閾值配速，每次修改都會記錄。	Above is the run threshold pace you set on the Goals page; every change is recorded.
+上面是你在「目標」頁設定的 CSS。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。	Above is the CSS you set on the Goals page. The hill chart shows each swim's fastest 400 m as pace per 100 m (measured by Garmin), a useful reference for CSS; higher is faster.
+最大心率 {0}	Max HR {0}

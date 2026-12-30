@@ -45,8 +45,22 @@ function cfg() {
   if (!/^\d{1,2}:\d{2}$/.test(c.runThresholdPace)) { c.runThresholdPace = CFG_DEF.runThresholdPace; delete own.runThresholdPace; }
   c.css = toSec(c.cssPer100m); c.runT = toSec(c.runThresholdPace);
   c.unset = Object.keys(CFG_DEF).filter(k => !(k in own)); // 還沒填、正在用預設值的項目
+  // 要提醒填的：只算有練的運動（只跑步的人不會一直被叫去填 FTP、CSS）；unset 本身照實保留，計算和「預設」標示照舊
+  const sp = Array.isArray(c.sports) && c.sports.some(x => SPORT3.includes(x)) ? c.sports : SPORT3, rel = { ftp: 'bike', cssPer100m: 'swim', runThresholdPace: 'run' };
+  c.need = c.unset.filter(k => !rel[k] || sp.includes(rel[k]));
   return c;
 }
+/* ---------- 使用者練哪些運動（跑步／自行車／游泳） ----------
+   只決定畫面先給他看什麼：能力基準、區間、分析分頁、賽事選單。手錶同步進來的每一筆紀錄都照常保存、照常算 TSS 和體能，
+   偶爾練一次沒勾的運動也一樣算進去，疲勞才不會少算。沒選過的（現有使用者）＝三項都有。 */
+const SPORT3 = ['swim', 'bike', 'run'];
+function mySports() { const s = cfg().sports, v = Array.isArray(s) ? SPORT3.filter(x => s.includes(x)) : []; return v.length ? v : SPORT3; }
+const doSport = k => mySports().includes(k);
+const allThree = () => mySports().length === 3;
+const sportsChosen = () => Array.isArray(store.get(LS_SET, {}).sports);
+function saveSports(list) { const v = SPORT3.filter(x => list.includes(x)); store.set(LS_SET, { ...store.get(LS_SET, {}), sports: v.length ? v : SPORT3 }); }
+// 畫面上要列出的運動：有勾的，加上這段期間真的有紀錄的（例如只勾跑步、但上週騎了一次車，也要列出來）
+const sportsShown = (list = S.acts) => MAIN4.filter(s => s === 'strength' || doSport(s) || list.some(a => a.sport === s));
 /* 心率區間：儲備心率（Karvonen）＝安靜心率＋%×（最大心率−安靜心率） */
 const HRR_PCT = [0.5, 0.6, 0.7, 0.8, 0.9, 1];
 function restHrAt(d) {
@@ -82,12 +96,14 @@ async function saveRaces(races) {
   } else { store.set(LS_SET, { ...store.get(LS_SET, {}), races }); toast('已儲存'); }
   closeSheet(); renderAll();
 }
+function raceTypesFor(cur) { return RACE_TYPES.filter(t => t[0] === cur || t[2] === 'other' || (t[2] === 'tri' ? allThree() : doSport(t[2]))); }
 function openRaceForm(i) {
-  const list = [...(cfg().races || [])], r = i != null ? list[i] : null, ty = r ? raceType(r)[0] : '226';
+  const list = [...(cfg().races || [])], r = i != null ? list[i] : null, types = raceTypesFor(r ? raceType(r)[0] : null), ty = r ? raceType(r)[0] : types[0][0];
+  const ph = allThree() ? '例：Challenge Taiwan、台北馬拉松' : doSport('run') ? '例：台北馬拉松、渣打馬' : doSport('bike') ? '例：台灣自行車登山王' : '例：日月潭泳渡';
   openSheet(`<div class="grab"></div><h3>${r ? '編輯賽事' : '新增賽事'}</h3>
     <form class="form" id="raceForm">
-      <label class="full">項目<select name="type">${RACE_TYPES.map(([k, n]) => `<option value="${k}" ${k === ty ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label class="full">賽事名稱<input name="name" required value="${esc(r?.name || '')}" placeholder="例：Challenge Taiwan、台北馬拉松"></label>
+      <label class="full">項目<select name="type">${types.map(([k, n]) => `<option value="${k}" ${k === ty ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label class="full">賽事名稱<input name="name" required value="${esc(r?.name || '')}" placeholder="${ph}"></label>
       <label>比賽日期<input type="date" name="date" required value="${r?.date || ''}"></label>
       <label>目標<input name="goal" value="${esc(r?.goal || '')}" placeholder="例：Sub-12、3:30、完賽"></label>
       <label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" name="main" ${r?.main || !list.length ? 'checked' : ''} style="width:auto">設為主要賽事（首頁倒數、備賽進程用這場）</label>
@@ -182,7 +198,7 @@ function applyData(cfg, acts, plan, meta, well, ext = {}) {
   if (S.copied) { acts = []; S.plan = []; S.well = []; S.an = {}; S.base = []; }
   S.acts = dedupe((acts || []).map(fixTime)); // 沒有移動時間的紀錄改用經過時間（core.js）
   document.querySelector('.brand').textContent = S.cfg.siteTitle || 'TRI LOG';
-  document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜三鐵紀錄`;
+  document.title = `${S.cfg.siteTitle || 'TRI LOG'}｜訓練紀錄`;
   const f = t => t ? new Date(t).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '尚未同步';
   const last = [S.meta.garminSyncedAt, S.meta.stravaSyncedAt].filter(Boolean).sort().pop();
   S.statusText = mode() === 'coach' ? `教練模式 · ${S.cfg.athlete || '學生'}的數據${last ? `（${f(last)} 更新）` : ''}` : S.copied ? '尚未設定' : S.meta.browser ? (!gKey() && !gLinked() && fileSrc() ? '手錶檔案 · 點 ↻ 上傳新的訓練' : S.meta.garminSyncedAt ? `我的 Garmin 更新：${f(S.meta.garminSyncedAt)}` : '我的 Garmin：尚未同步') : S.meta.sample ? '示範數據' : `${S.meta.garminSyncedAt ? 'Garmin' : 'Strava'} 更新：${f(last)}`;
@@ -537,7 +553,7 @@ function renderHome() {
   // 第一列：比賽倒數（整列）；第二列：今日課表｜今日恢復；第三列：體能趨勢｜本週進度；第四列：最近訓練｜天氣
   $('#tab-home').innerHTML = `${installBanner()}${sampleBanner()}${coachFocusCard()}${feelPrompt()}
     <div class="home-grid">
-      <div class="hg-full">${hero}${riskCard()}${baselineCard()}</div>
+      <div class="hg-full">${hero}${riskCard()}${sportHintCard()}${baselineCard()}</div>
       <div class="hg-a"><div class="card today-card"><h2>今日課表 <small>${md(t)}（${wday(t)}）</small></h2>${todayHtml}${todayWxNote(t)}</div></div>
       <div class="hg-b">${recoveryCard()}</div>
       <div class="hg-a"><div class="card"><h2>體能狀態</h2>${fitHtml}</div></div>
@@ -1264,7 +1280,7 @@ function renderLogList() {
 }
 function renderLog() {
   const f = S.logFilter, q = S.logQ, n = Object.values(q).filter(Boolean).length;
-  const btns = [['all', '全部'], ...MAIN4.map(s => [s, SPORTS[s].name]), ['other', '其他']].map(([k, nm]) => `<button data-filter="${k}" class="${f === k ? 'on' : ''}">${nm}</button>`).join('');
+  const btns = [['all', '全部'], ...sportsShown().map(s => [s, SPORTS[s].name]), ['other', '其他']].map(([k, nm]) => `<button data-filter="${k}" class="${f === k ? 'on' : ''}">${nm}</button>`).join('');
   const sel = (k, opts) => `<select data-lq="${k}">${opts.map(([v, t]) => `<option value="${v}"${q[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
   $('#tab-log').innerHTML = `${sampleBanner()}${mode() === 'garmin' && fileSrc() && !gKey() && !gLinked() && !S.meta.ownerLinked && !window.ACCT_STUDENT ? '<button class="btn ghost" id="logImport" style="width:100%;margin-bottom:10px">⌚ 上傳手錶檔案（COROS、Polar、Apple Watch…）</button>' : ''}<div class="filters">${btns}</div>
     <details class="log-q"${n ? ' open' : ''}><summary>篩選${n ? `（${n}）` : ''}</summary><div class="log-qg">
@@ -1422,7 +1438,7 @@ function sleepSummary() {
   const short = has.filter(w => w.date > addDays(t, -14) && w.sleepS < 6 * 3600).length;
   const missing = 28 - has.length, sc = n7.filter(w => w.sleepScore != null), score = sc.length ? sc.reduce((a, w) => a + w.sleepScore, 0) / sc.length : null;
   const v = a7 < 6 * 3600 ? ['var(--bad)', '最近睡得太少', '睡眠是吸收訓練最重要的時間，連續睡不到 6 小時，體能進步會變慢、受傷和生病的機會也會增加。今晚能早睡就早睡，強度課先跟教練討論。']
-    : a7 < 7 * 3600 ? ['var(--warn)', '睡眠有點不夠', '三鐵備賽期建議每晚 7–9 小時，訓練量大的週最好 8 小時以上。可以試著提早 30 分鐘上床。']
+    : a7 < 7 * 3600 ? ['var(--warn)', '睡眠有點不夠', '耐力訓練期建議每晚 7–9 小時，訓練量大的週最好 8 小時以上。可以試著提早 30 分鐘上床。']
     : ['var(--good)', '睡眠充足', '保持下去。訓練量大的那幾天，可以再多睡一點或補個短午睡。'];
   const B = bedAdvice();
   const tiles = `<div class="tiles" style="margin-top:12px">
@@ -1444,25 +1460,20 @@ function renderStats() {
   const ws0 = addDays(weekStart(t), -(R - 1) * 7), weeks = [...Array(R)].map((_, i) => addDays(ws0, i * 7));
   const inRange = S.acts.filter(a => a.date >= ws0);
   const btns = [8, 12, 24].map(n => `<button data-range="${n}" class="${R === n ? 'on' : ''}">近 ${n} 週</button>`).join('');
-  const tot = s => inRange.filter(a => a.sport === s);
+  const tot = s => inRange.filter(a => a.sport === s), SP = sportsShown(inRange); // 有勾的運動，加上這段期間有紀錄的
   const sumH = s => hrs(tot(s).reduce((x, a) => x + a.moving, 0));
   const sumKm = s => km(tot(s).reduce((x, a) => x + okDist(a), 0)); // 距離異常的那幾筆不算進總量（core.js dq）
 
   $('#tab-stats').innerHTML = `${sampleBanner()}${proNav()}<div class="filters">${btns}</div>
     <div class="card"><h2>區間總量 <small>${md(ws0)} 起</small></h2>
       <table><tr><th>項目</th><th>次數</th><th>距離</th><th>時數</th></tr>
-      ${MAIN4.map(s => `<tr><td><span style="color:${SPORTS[s].color}">●</span> ${SPORTS[s].name}</td><td>${tot(s).length}</td><td>${s === 'strength' ? '–' : s === 'swim' ? (tot(s).reduce((x, a) => x + okDist(a), 0) / 1000).toFixed(1) + ' km' : sumKm(s) + ' km'}</td><td>${sumH(s)} 時</td></tr>`).join('')}</table></div>
-    <div class="card"><h2>每週訓練時數</h2>${legend(MAIN4.map(s => [SPORTS[s].name, SPORTS[s].hex]))}<div class="chart"><canvas id="cWeek"></canvas></div></div>
+      ${SP.map(s => `<tr><td><span style="color:${SPORTS[s].color}">●</span> ${SPORTS[s].name}</td><td>${tot(s).length}</td><td>${s === 'strength' ? '–' : s === 'swim' ? (tot(s).reduce((x, a) => x + okDist(a), 0) / 1000).toFixed(1) + ' km' : sumKm(s) + ' km'}</td><td>${sumH(s)} 時</td></tr>`).join('')}</table></div>
+    <div class="card"><h2>每週訓練時數</h2>${legend(SP.map(s => [SPORTS[s].name, SPORTS[s].hex]))}<div class="chart"><canvas id="cWeek"></canvas></div></div>
     <div class="card"><h2>體能與疲勞 <small>訓練壓力指數</small></h2>${legend([['體能 CTL', '#338ced', 1], ['疲勞 ATL', '#e76624', 1]])}<div class="chart"><canvas id="cFit"></canvas></div>
       <h2 style="margin-top:14px">狀態 TSB <small>正值＝新鮮，負值＝疲勞</small></h2><div class="chart short"><canvas id="cTsb"></canvas></div></div>
-    <div class="two">
-      <div class="card"><h2>跑步配速 <small>每次平均，越低越快</small></h2>${legend([['每次跑步', '#00a888', 'pt'], ['近 4 次平均', '#00a888', 1], [`閾值 ${c.runThresholdPace}/km`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cRun"></canvas></div></div>
-      <div class="card"><h2>自行車功率 <small>標準化功率</small></h2>${legend([['每次騎乘', '#e76624', 'pt'], ['近 4 次平均', '#e76624', 1], [`FTP ${c.ftp} W`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cBike"></canvas></div></div>
-    </div>
-    <div class="two">
-      <div class="card"><h2>游泳配速 <small>每 100m，越低越快</small></h2>${legend([['每次游泳', '#338ced', 'pt'], ['近 4 次平均', '#338ced', 1], [`CSS ${c.cssPer100m}`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cSwim"></canvas></div></div>
-      <div class="card"><h2>心率區間分布 <small>近 4 週 · 儲備心率</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>
-    </div>
+    ${(() => { const cards = [SP.includes('run') && `<div class="card"><h2>跑步配速 <small>每次平均，越低越快</small></h2>${legend([['每次跑步', '#00a888', 'pt'], ['近 4 次平均', '#00a888', 1], [`閾值 ${c.runThresholdPace}/km`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cRun"></canvas></div></div>`, SP.includes('bike') && `<div class="card"><h2>自行車功率 <small>標準化功率</small></h2>${legend([['每次騎乘', '#e76624', 'pt'], ['近 4 次平均', '#e76624', 1], [`FTP ${c.ftp} W`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cBike"></canvas></div></div>`, SP.includes('swim') && `<div class="card"><h2>游泳配速 <small>每 100m，越低越快</small></h2>${legend([['每次游泳', '#338ced', 'pt'], ['近 4 次平均', '#338ced', 1], [`CSS ${c.cssPer100m}`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cSwim"></canvas></div></div>`, `<div class="card"><h2>心率區間分布 <small>近 4 週 · 儲備心率</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>`].filter(Boolean), out = [];
+      for (let i = 0; i < cards.length; i += 2) out.push(`<div class="two">${cards[i]}${cards[i + 1] || ''}</div>`);
+      return out.join(''); })()}
     ${S.well.length ? `<div class="two">
       <div class="card"><h2>HRV 趨勢 <small>每晚平均（Garmin）</small></h2>${legend([['每晚', '#338ced', 'pt'], ['7 天平均', '#338ced', 1], ['平衡範圍', '#0aac2366']])}<div class="chart"><canvas id="cHrv"></canvas></div>${hrvSummary()}</div>
       <div class="card"><h2>睡眠時間 <small>小時</small></h2>${legend([['7 小時以上', '#6a4ce2'], ['6–7 小時', '#d28e05'], ['不到 6 小時', '#eb6263'], ['平均', '#b6a4f5', 1], ['建議 7 小時', '#9c9c9c', 1]])}<div class="chart"><canvas id="cSleep"></canvas></div>${sleepSummary()}</div>
@@ -1474,7 +1485,7 @@ function renderStats() {
     type: 'bar',
     data: {
       labels: weeks.map(md),
-      datasets: MAIN4.map(s => ({
+      datasets: SP.map(s => ({
         label: SPORTS[s].name, backgroundColor: SPORTS[s].hex, borderColor: gap, borderWidth: { top: 2 }, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 22,
         data: weeks.map(w => +(inRange.filter(a => a.sport === s && a.date >= w && a.date < addDays(w, 7)).reduce((x, a) => x + a.moving, 0) / 3600).toFixed(2)),
       })),
@@ -1510,6 +1521,7 @@ function renderStats() {
 
   // 單項趨勢
   const trend = (el, sport, val, ref, color, fmt, reverse) => {
+    if (!$(el)) return; // 沒勾、這段期間也沒練的運動不畫
     const list = inRange.filter(a => a.sport === sport && val(a)).sort((a, b) => a.start.localeCompare(b.start));
     S.charts.push(new Chart($(el), {
       type: 'line',
@@ -1581,7 +1593,7 @@ function renderGoal() {
     return `<div class="item race-row" ${ed ? `data-race="${i}"` : 'style="cursor:default"'}><div class="dot" style="background:${isMain ? 'var(--accent)' : left < 0 ? '#2a2e35' : '#3a3f47'};font-size:14px">${RACE_ICON[ty[2]]}</div>
       <div class="main"><div class="t">${esc(r.name)}${r.goal ? ` · ${esc(r.goal)}` : ''}</div><div class="m">${ty[1]} · ${r.date.replace(/-/g, '/')}${isMain ? ' · ⭐ 主要賽事' : ''}</div></div>
       <span class="chip ${isMain ? 'today' : ''}">${left > 0 ? `還有 ${left.toLocaleString()} 天` : left === 0 ? '今天比賽！' : '已完成'}</span></div>`;
-  }).join('') || '<p class="small muted">還沒有賽事。加入你要比的三鐵、馬拉松或路跑，首頁會開始倒數。</p>';
+  }).join('') || `<p class="small muted">${allThree() ? '還沒有賽事。加入你要比的三鐵、馬拉松或路跑，首頁會開始倒數。' : '還沒有賽事。加入你要比的賽事，首頁會開始倒數。'}</p>`;
 
   // 區間表：和圖表、活動詳情、分析頁用同一個 zoneRows()（core.js），邊界連續、沒有空缺
   const zt = (kind, extra = '') => `<table class="ztab">${zoneRows(kind, c).map(r => `<tr><td><span class="zone-name">${r.z}</span>${r.name}</td><td>${r.txt}${r.u ? `<small class="muted">${r.u}</small>` : kind === 'hr' ? '<small class="muted"> bpm</small>' : ''}</td>${r.pct ? `<td class="muted">${r.pct}</td>` : ''}</tr>`).join('')}${extra}</table>`;
@@ -1592,29 +1604,23 @@ function renderGoal() {
   $('#tab-goal').innerHTML = `
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">賽事目標</h2>${ed ? '<button class="btn ghost" id="addRace" style="padding:6px 12px;font-size:13px">＋ 新增賽事</button>' : ''}</div>${races}</div>
     ${prepCard()}${['tri', 'bike'].includes(raceType(mr)[2]) || !mr ? fuelCard() : ''}
-    <div class="card"><h2>目前能力基準</h2>${c.unset.length ? `<div class="note" style="margin:0 0 10px;line-height:1.7;border-color:var(--warn)">標<b style="color:var(--warn)">「預設」</b>的是系統預設值，不是${window.ACCT_STUDENT ? '學生' : '你'}的數字。${window.ACCT_STUDENT ? '請學生填上自己的' : '填上你自己的'}，功率和配速區間、課表強度、補給建議才會準。</div>` : ''}
-      <div class="tiles">
-        <div class="tile${dft('cssPer100m')}"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m${dfl('cssPer100m')}</div></div>
-        <div class="tile${dft('ftp')}"><div class="k">自行車 FTP</div><div class="v">${c.ftp}</div><div class="h muted">W${c.unset.includes('ftp') || c.unset.includes('weightKg') ? '' : ` · ${wkg} W/kg`}${dfl('ftp')}</div></div>
-        <div class="tile${dft('runThresholdPace')}"><div class="k">跑步閾值</div><div class="v">${c.runThresholdPace}</div><div class="h muted">/km${dfl('runThresholdPace')}</div></div>
-      </div>
-      <div class="tiles" style="margin-top:8px">
+    <div class="card"><h2>目前能力基準</h2>${c.need.length ? `<div class="note" style="margin:0 0 10px;line-height:1.7;border-color:var(--warn)">標<b style="color:var(--warn)">「預設」</b>的是系統預設值，不是${window.ACCT_STUDENT ? '學生' : '你'}的數字。${window.ACCT_STUDENT ? '請學生填上自己的' : '填上你自己的'}，${allThree() ? '功率和配速區間、課表強度、補給建議' : '區間、課表強度'}才會準。</div>` : ''}
+      ${(() => { const st = [doSport('swim') && `<div class="tile${dft('cssPer100m')}"><div class="k">游泳 CSS</div><div class="v">${c.cssPer100m}</div><div class="h muted">/100m${dfl('cssPer100m')}</div></div>`,
+          doSport('bike') && `<div class="tile${dft('ftp')}"><div class="k">自行車 FTP</div><div class="v">${c.ftp}</div><div class="h muted">W${c.unset.includes('ftp') || c.unset.includes('weightKg') ? '' : ` · ${wkg} W/kg`}${dfl('ftp')}</div></div>`,
+          doSport('run') && `<div class="tile${dft('runThresholdPace')}"><div class="k">跑步閾值</div><div class="v">${c.runThresholdPace}</div><div class="h muted">/km${dfl('runThresholdPace')}</div></div>`].filter(Boolean);
+        // 三項都練：上面 3 個運動閾值、下面 3 個共用的；只練一項：4 格排成 2×2
+        return `<div class="tiles" style="grid-template-columns:repeat(${st.length === 1 ? 2 : 3},minmax(0,1fr))">${st.join('')}`; })()}
         <div class="tile${dft('maxHr')}"><div class="k">最大心率</div><div class="v">${c.maxHr}</div><div class="h muted">${dfl('maxHr')}</div></div>
-        <div class="tile${dft('lthr')}"><div class="k">跑步閾值心率</div><div class="v">${c.lthr}</div><div class="h muted">${c.unset.includes('lthr') ? dfl('lthr') : '手動設定'}</div></div>
+        <div class="tile${dft('lthr')}"><div class="k">${doSport('run') ? '跑步閾值心率' : '閾值心率'}</div><div class="v">${c.lthr}</div><div class="h muted">${c.unset.includes('lthr') ? dfl('lthr') : '手動設定'}</div></div>
         <div class="tile${dft('weightKg')}"><div class="k">體重</div><div class="v">${c.weightKg}</div><div class="h muted">kg${dfl('weightKg')}</div></div>
       </div>
       ${(() => { const gl = (typeof runLthr === 'function' && byDate(S.acts.filter(a => a.sport === 'run' && S.an?.[a.id]?.lthr)).pop()) || null, gv = gl && S.an[gl.id].lthr;
         return `<p class="small muted" style="margin:10px 0 0;line-height:1.7">計算用的是上面這些<b>手動設定</b>的數值${c.bikeLthr ? `；自行車閾值心率 ${c.bikeLthr}` : ''}${c.swimLthr ? `；游泳閾值心率 ${c.swimLthr}` : ''}${c.runFtp ? `；跑步功率閾值 ${c.runFtp} W` : ''}。${gv && gv !== c.lthr ? `Garmin 手錶偵測到的跑步閾值心率是 ${gv}（${md(gl.date)}），網站不會自動覆寫你的設定，要用的話請按「修改數值」。` : ''}修改後只影響修改日以後的訓練；比第一次設定更早的紀錄，會用第一次設定的數值往前套用，並在訓練詳情標示「回推估算」。</p>`; })()}
-      ${mode() === 'coach' || window.ACCT_STUDENT ? '' : `<div class="row-btns"><button class="btn${c.unset.length ? '' : ' ghost'}" id="editSet">${c.unset.length ? '填我的數值' : '修改數值'}</button></div>`}</div>
-    <div class="two">
-      <div class="card"><h2>自行車功率區間 <small>FTP ${c.ftp} W</small></h2>${zt('power', `<tr class="ss"><td><span class="zone-name">SS</span>甜蜜點</td><td>${ss[0]}–${ss[1]} W</td><td class="muted">88–94%</td></tr>`)}<p class="small muted" style="margin:8px 0 0;line-height:1.6">每一區包含下限、不含上限，瓦數先四捨五入成整數再分區：FTP ${c.ftp} W 時，${Math.round(ZONE_DEF.power.cut.at(-1) * 100)}% ＝ ${zoneEdges('power', c).at(-1)} W，這個數值本身算 Z7。甜蜜點是刻意跨在 Z3 上段和 Z4 下段的訓練範圍，不是另一個區間。</p></div>
-      <div class="card"><h2>跑步配速區間 <small>閾值 ${c.runThresholdPace}/km</small></h2>${zt('run')}</div>
-    </div>
-    <div class="two">
-      <div class="card"><h2>游泳配速區間 <small>CSS ${c.cssPer100m}</small></h2>
-        ${zt('swim')}</div>
-      <div class="card"><h2>心率區間 <small>儲備心率</small></h2>${zt('hr')}<p class="small muted" style="margin:8px 0 0;line-height:1.6">安靜心率 ${restHrAt(todayStr()).v}（${restHrAt(todayStr()).src}）、最大心率 ${c.maxHr}。<br>區間＝安靜心率＋（最大心率−安靜心率）× 60／70／80／90%；低於 Z2 都算 Z1，高於最大心率算 Z5。</p></div>
-    </div>
+      ${mode() === 'coach' || window.ACCT_STUDENT ? '' : `<div class="row-btns"><button class="btn${c.need.length ? '' : ' ghost'}" id="editSet">${c.need.length ? '填我的數值' : '修改數值'}</button></div>`}</div>
+    ${(() => { const cards = [doSport('bike') && `<div class="card"><h2>自行車功率區間 <small>FTP ${c.ftp} W</small></h2>${zt('power', `<tr class="ss"><td><span class="zone-name">SS</span>甜蜜點</td><td>${ss[0]}–${ss[1]} W</td><td class="muted">88–94%</td></tr>`)}<p class="small muted" style="margin:8px 0 0;line-height:1.6">每一區包含下限、不含上限，瓦數先四捨五入成整數再分區：FTP ${c.ftp} W 時，${Math.round(ZONE_DEF.power.cut.at(-1) * 100)}% ＝ ${zoneEdges('power', c).at(-1)} W，這個數值本身算 Z7。甜蜜點是刻意跨在 Z3 上段和 Z4 下段的訓練範圍，不是另一個區間。</p></div>`, doSport('run') && `<div class="card"><h2>跑步配速區間 <small>閾值 ${c.runThresholdPace}/km</small></h2>${zt('run')}</div>`, doSport('swim') && `<div class="card"><h2>游泳配速區間 <small>CSS ${c.cssPer100m}</small></h2>
+        ${zt('swim')}</div>`, `<div class="card"><h2>心率區間 <small>儲備心率</small></h2>${zt('hr')}<p class="small muted" style="margin:8px 0 0;line-height:1.6">安靜心率 ${restHrAt(todayStr()).v}（${restHrAt(todayStr()).src}）、最大心率 ${c.maxHr}。<br>區間＝安靜心率＋（最大心率−安靜心率）× 60／70／80／90%；低於 Z2 都算 Z1，高於最大心率算 Z5。</p></div>`].filter(Boolean), out = [];
+      for (let i = 0; i < cards.length; i += 2) out.push(`<div class="two">${cards[i]}${cards[i + 1] || ''}</div>`);
+      return out.join(''); })()}
     <p class="small muted" style="line-height:1.6;padding:0 4px">區間是依常用公式從${window.ACCT_STUDENT ? '學生' : '你'}的基準值算出來的參考，每個數值只會落在一個區間（例如 FTP 184 W 時，101 W 是 Z2、100 W 是 Z1）。圖表、活動詳情和分析頁都用這同一組區間。實際每堂課的強度，請以教練的課表為準。</p>
     ${window.ACCT_STUDENT ? '' : mode() === 'coach' ? `<div class="card"><h2>教練模式 <small>${esc(S.cfg.athlete || '學生')}</small></h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你看到的是學生的數據，數據每 2 小時從他的 Garmin 自動更新。</p><div class="row-btns" style="margin:0"><button class="btn ghost" id="coMenu">登出教練模式</button></div></div>` : `<div class="card"><h2>Garmin 同步 <small>${mode() !== 'visitor' ? esc(S.statusText || '') : '尚未設定'}</small></h2>
       <p class="small muted" style="margin:0 0 10px;line-height:1.6">${mode() === 'owner' ? '每 2 小時自動同步一次。剛練完想馬上看，就按立即同步（約 1 分鐘）。' : mode() === 'garmin' ? (window.ACCT_BETA ? `練完、手錶同步到 Garmin Connect 後，幾分鐘內自動進來。${savedWhere('data')}。` : '每次打開網站會自動同步（超過 1 小時才會重抓）。數據只存在這支手機。') : '開啟 Garmin 直接同步，就能看自己的訓練、睡眠和 HRV。'}</p>
@@ -1627,15 +1633,15 @@ function openSettings(first) {
   const f = (k, label, v, type = 'text') => `<label>${label}<input name="${k}" value="${c.unset.includes(k) ? '' : esc(v)}" placeholder="${c.unset.includes(k) ? '還沒填（預設 ' + esc(CFG_DEF[k]) + '）' : ''}" type="${type}" ${type === 'number' ? 'inputmode="decimal"' : ''}></label>`;
   openSheet(`<h3>${first ? '同步完成！填一下你的能力基準' : '修改能力基準'}</h3>${first ? '<p class="small muted" style="line-height:1.6">這些數字用來計算訓練強度和區間，不確定可以先跳過，之後到「目標」頁再改。</p>' : ''}<p class="small muted">${window.ACCT_BETA ? savedWhere('set') + '。' : ghCfg() ? '會存到 GitHub，所有裝置都一樣。' : mode() === 'garmin' ? '會存在這支手機。' : '目前只存在這支手機；到下方連上 GitHub 後，所有裝置都會一樣。'}</p>
     <form class="form" id="setForm">
-      ${f('cssPer100m', '游泳 CSS（分:秒/100m）', c.cssPer100m)}${f('ftp', '自行車 FTP（W）', c.ftp, 'number')}
-      ${f('runThresholdPace', '跑步閾值配速（分:秒/km）', c.runThresholdPace)}${f('maxHr', '最大心率', c.maxHr, 'number')}
-      ${f('lthr', '跑步閾值心率', c.lthr, 'number')}${f('weightKg', '體重（kg）', c.weightKg, 'number')}
-      <label>自行車閾值心率（選填）<input name="bikeLthr" value="${c.bikeLthr || ''}" type="number" inputmode="decimal" placeholder="留空＝用跑步的"></label>
-      <label>游泳閾值心率（選填）<input name="swimLthr" value="${c.swimLthr || ''}" type="number" inputmode="decimal" placeholder="留空＝借用跑步的"></label>
-      <label>跑步功率閾值 W（選填）<input name="runFtp" value="${c.runFtp || ''}" type="number" inputmode="decimal" placeholder="留空＝跑步用配速算"></label>
-      <p class="small muted full" style="margin:0;line-height:1.6">每個運動只用自己的閾值：自行車用 FTP，跑步用閾值配速（填了跑步功率閾值才用跑步功率），游泳用 CSS。修改後只影響今天以後的訓練，以前的訓練壓力照當時的數值計算；比第一次設定更早的紀錄標示為「回推估算」。</p>
+      ${doSport('swim') ? f('cssPer100m', '游泳 CSS（分:秒/100m）', c.cssPer100m) : ''}${doSport('bike') ? f('ftp', '自行車 FTP（W）', c.ftp, 'number') : ''}
+      ${doSport('run') ? f('runThresholdPace', '跑步閾值配速（分:秒/km）', c.runThresholdPace) : ''}${f('maxHr', '最大心率', c.maxHr, 'number')}
+      ${f('lthr', doSport('run') ? '跑步閾值心率' : '閾值心率', c.lthr, 'number')}${f('weightKg', '體重（kg）', c.weightKg, 'number')}
+      ${doSport('bike') && doSport('run') ? `<label>自行車閾值心率（選填）<input name="bikeLthr" value="${c.bikeLthr || ''}" type="number" inputmode="decimal" placeholder="留空＝用跑步的"></label>` : ''}
+      ${doSport('swim') ? `<label>游泳閾值心率（選填）<input name="swimLthr" value="${c.swimLthr || ''}" type="number" inputmode="decimal" placeholder="${doSport('run') ? '留空＝借用跑步的' : '留空＝用上面的閾值心率'}"></label>` : ''}
+      ${doSport('run') ? `<label>跑步功率閾值 W（選填）<input name="runFtp" value="${c.runFtp || ''}" type="number" inputmode="decimal" placeholder="留空＝跑步用配速算"></label>` : ''}
+      <p class="small muted full" style="margin:0;line-height:1.6">${allThree() ? '每個運動只用自己的閾值：自行車用 FTP，跑步用閾值配速（填了跑步功率閾值才用跑步功率），游泳用 CSS。' : '只列出你有勾的運動；要改運動項目到「設定 → 運動項目」。'}修改後只影響今天以後的訓練，以前的訓練壓力照當時的數值計算；比第一次設定更早的紀錄標示為「回推估算」。</p>
       <label class="full">安靜心率（留空＝自動用 Garmin 7 天平均，目前 ${restHrAt(todayStr()).v}）<input name="restHr" value="${c.restHr || ''}" type="number" inputmode="decimal" placeholder="自動"></label>
-      <label class="full">主要賽事名稱<input name="raceName" value="${esc(r.name || '')}" placeholder="例：Challenge Taiwan 226"></label>
+      <label class="full">主要賽事名稱<input name="raceName" value="${esc(r.name || '')}" placeholder="${allThree() ? '例：Challenge Taiwan 226' : doSport('run') ? '例：台北馬拉松' : '例：主要賽事'}"></label>
       <label>主要賽事日期<input type="date" name="raceDate" value="${r.date || ''}"></label>${f('raceGoal', '主要賽事目標', r.goal || '')}
     </form>
     <div class="row-btns"><button class="btn" id="saveSet">儲存</button><button class="btn ghost" id="resetSet">恢復預設</button><button class="btn ghost" data-close>取消</button></div>`);
@@ -1647,19 +1653,23 @@ function openSettings(first) {
     const num = v => (v === '' || !Number.isFinite(+v) || +v <= 0) ? undefined : +v;
     const pace = v => /^\d{1,2}:\d{2}$/.test(String(v).trim()) ? String(v).trim() : undefined;
     const raw = { cssPer100m: pace(d.cssPer100m), runThresholdPace: pace(d.runThresholdPace), ftp: num(d.ftp), maxHr: num(d.maxHr), lthr: num(d.lthr), weightKg: num(d.weightKg), restHr: num(d.restHr) ?? 0, bikeLthr: num(d.bikeLthr), swimLthr: num(d.swimLthr), runFtp: num(d.runFtp), races };
+    // 沒列出來的欄位（沒勾的運動）不在表單裡：照原本的值留著，不要因為沒顯示就被清掉
+    for (const k of ['cssPer100m', 'runThresholdPace', 'ftp', 'bikeLthr', 'swimLthr', 'runFtp']) if (!(k in d)) delete raw[k];
     const next = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== undefined));
+    // 表單有列出的欄位照填的存（清空＝回到預設）；表單沒列出的（沒勾的運動的閾值、運動項目等）保留原本的值
+    const keepOld = Object.fromEntries(Object.entries(store.get(LS_SET, {})).filter(([k]) => !(k in d) && k !== 'races'));
     if ((d.cssPer100m && !next.cssPer100m) || (d.runThresholdPace && !next.runThresholdPace)) toast('配速請用「分:秒」格式，例如 1:55');
     const snap = { date: todayStr(), ftp: next.ftp, css: next.cssPer100m ? toSec(next.cssPer100m) : undefined, runT: next.runThresholdPace ? toSec(next.runThresholdPace) : undefined, lthr: next.lthr, maxHr: next.maxHr, weightKg: next.weightKg, bikeLthr: next.bikeLthr, swimLthr: next.swimLthr, runFtp: next.runFtp };
     const keep = Object.fromEntries(Object.entries(snap).filter(([, v]) => v != null));
     const pushHist = h => [...(Array.isArray(h) ? h : []).filter(x => x.date !== keep.date), keep];
     if (ghCfg()) {
       try { S.base = await ghSaveJson('data/baselines.json', pushHist, '記錄能力基準歷史'); } catch { store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); }
-      try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, ...next }), '更新能力基準'); localStorage.removeItem(LS_SET); toast('已存到 GitHub'); }
-      catch (e) { store.set(LS_SET, next); toast(e.message + '，先存在這支手機'); }
-    } else { store.set(LS_SET, next); store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); S.base = store.get(LS_BASE, []); toast(window.ACCT_BETA ? '已儲存到你的帳號' : '已存在這支手機'); }
+      try { S.cfg = await ghSaveJson('config.json', c => ({ ...c, ...next }), '更新能力基準'); const sp = store.get(LS_SET, {}).sports; sp ? store.set(LS_SET, { sports: sp }) : localStorage.removeItem(LS_SET); toast('已存到 GitHub'); }
+      catch (e) { store.set(LS_SET, { ...keepOld, ...next }); toast(e.message + '，先存在這支手機'); }
+    } else { store.set(LS_SET, { ...keepOld, ...next }); store.set(LS_BASE, pushHist(store.get(LS_BASE, []))); S.base = store.get(LS_BASE, []); toast(window.ACCT_BETA ? '已儲存到你的帳號' : '已存在這支手機'); }
     closeSheet(); renderAll();
   };
-  $('#resetSet').onclick = () => { localStorage.removeItem(LS_SET); closeSheet(); renderAll(); };
+  $('#resetSet').onclick = () => { const o = store.get(LS_SET, {}), keep = Object.fromEntries(Object.entries({ races: o.races, sports: o.sports }).filter(([, v]) => v != null)); Object.keys(keep).length ? store.set(LS_SET, keep) : localStorage.removeItem(LS_SET); closeSheet(); renderAll(); }; // 能力基準回到預設；賽事和運動項目不要一起被清掉
 }
 
 /* ---------- 只用 Garmin 直接同步（不需要 GitHub）：透過轉送站在瀏覽器裡同步 ---------- */
@@ -1879,9 +1889,11 @@ function renderWelcome() {
   if (show) document.body.classList.add('booted');
   w.hidden = !show;
   if (!show) return;
-  if (w.dataset.ready) return;
-  w.dataset.ready = 1;
-  return renderLinkWelcome(w); // Garmin 一律用官方連結（不再請人建立金鑰）
+  // 帳號版新使用者：雲端資料讀完、確定還沒選過運動項目，先問練哪些運動，再連結手錶
+  const want = window.ACCT_BETA && window.ACCT_PULLED && !sportsChosen() ? 'sports' : 'link';
+  if (w.dataset.ready === want) return;
+  w.dataset.ready = want;
+  return want === 'sports' ? renderSportsPick(w) : renderLinkWelcome(w); // Garmin 一律用官方連結（不再請人建立金鑰）
   w.innerHTML = `<div class="wl">
     <img class="wl-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="125" height="33" alt="trilog"><img class="wl-logo logo-on-light" src="brand/trilog-logo.svg" width="125" height="33" alt="trilog">
     ${window.ACCT_BETA ? '<button class="btn ghost" id="wlCoachAcct" style="float:right;margin-top:-6px">我是教練 →</button>' : ''}<h1>上傳我的 Garmin</h1>
@@ -1937,6 +1949,54 @@ function bindKeyGuide(root, input) {
     catch { input.focus(); toast('請長按輸入框，選「貼上」'); }
   };
 }
+/* 新使用者第一步：你平常練哪些運動？（可以複選；三項都選＝三鐵） */
+function renderSportsPick(w) {
+  // 已經有手錶紀錄（例如在別支手機連過 Garmin）：照最近 90 天練過 2 次以上的先勾好
+  const pre = new Set(SPORT3.filter(s => S.acts.filter(a => a.sport === s && a.date >= addDays(todayStr(), -90)).length >= 2));
+  w.innerHTML = `<div class="wl">
+    <img class="wl-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="125" height="33" alt="trilog"><img class="wl-logo logo-on-light" src="brand/trilog-logo.svg" width="125" height="33" alt="trilog">
+    <h1>你平常練哪些運動？</h1>
+    <p class="wl-lead">可以複選。${pre.size ? '已經照你最近 90 天的手錶紀錄先勾好了，' : ''}之後到「設定 → 運動項目」隨時可以改。</p>
+    <div class="sp-pick" role="group" aria-label="運動項目">${SPORT3.map(k => `<button type="button" class="sp-opt" data-sp="${k}" aria-pressed="${pre.has(k)}"><span class="sp-ic" style="background:${SPORTS[k].color}">${SPORTS[k].short}</span><b>${SPORTS[k].name}</b><i class="sp-ck" aria-hidden="true"></i></button>`).join('')}</div>
+    <button type="button" class="btn ghost wl-go" id="spAll">三項都練（鐵人三項）</button>
+    <button type="button" class="btn wl-go" id="spGo">下一步</button>
+    <p class="wl-safe">這只決定畫面先給你看什麼：能力基準、區間、分析和賽事選單只列你有練的。手錶同步進來的紀錄全部都會保存，偶爾練別的運動也照樣算進訓練量和疲勞。</p>
+  </div>`;
+  const opts = [...w.querySelectorAll('[data-sp]')], go = w.querySelector('#spGo');
+  const upd = () => { const n = opts.filter(b => b.getAttribute('aria-pressed') === 'true').length; go.disabled = !n; go.textContent = n ? '下一步' : '至少選一項'; };
+  opts.forEach(b => b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); upd(); });
+  w.querySelector('#spAll').onclick = () => { opts.forEach(b => b.setAttribute('aria-pressed', 'true')); upd(); go.focus(); };
+  go.onclick = () => { const v = opts.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.sp); if (!v.length) return; saveSports(v); renderWelcome(); renderAll(); window.scrollTo(0, 0); };
+  upd();
+}
+/* 設定裡的「運動項目」：三個開關，至少留一個 */
+function sportsPicker(id = 'spSet') {
+  const cur = mySports();
+  return `<div class="sp-pick sp-sm" id="${id}" role="group" aria-label="運動項目">${SPORT3.map(k => `<button type="button" class="sp-opt" data-sp="${k}" aria-pressed="${cur.includes(k)}"><span class="sp-ic" style="background:${SPORTS[k].color}">${SPORTS[k].short}</span><b>${SPORTS[k].name}</b><i class="sp-ck" aria-hidden="true"></i></button>`).join('')}</div>`;
+}
+function bindSportsPicker(id = 'spSet') {
+  const box = document.getElementById(id); if (!box) return;
+  box.onclick = e => {
+    const b = e.target.closest('[data-sp]'); if (!b) return;
+    const on = b.getAttribute('aria-pressed') !== 'true', v = SPORT3.filter(k => k === b.dataset.sp ? on : box.querySelector(`[data-sp="${k}"]`).getAttribute('aria-pressed') === 'true');
+    if (!v.length) return toast('至少要留一項運動');
+    b.setAttribute('aria-pressed', String(on)); saveSports(v); renderAll();
+  };
+}
+/* 首頁：勾的運動以外，最近 90 天練了不少次的，問一次要不要加進來（不用＝不再問這項） */
+function sportHintCard() {
+  if (!window.ACCT_BETA || window.ACCT_STUDENT || mode() === 'coach' || mode() === 'visitor' || !sportsChosen() || allThree()) return '';
+  const off = store.get(LS_SET, {}).sportHintOff || [], cut = addDays(todayStr(), -90);
+  const k = SPORT3.find(s => !doSport(s) && !off.includes(s) && S.acts.filter(a => a.sport === s && a.date >= cut).length >= 3); if (!k) return '';
+  const n = S.acts.filter(a => a.sport === k && a.date >= cut).length;
+  return `<div class="card hint-card"><h2>要把${SPORTS[k].name}加進你的運動項目嗎？</h2><p class="small muted" style="margin:0 0 10px;line-height:1.6">你最近 90 天有 ${n} 次${SPORTS[k].name}。加進來之後，能力基準、區間和分析也會列出${SPORTS[k].name}。這些紀錄本來就有算進訓練量。</p>
+    <div class="row-btns" style="margin:0"><button class="btn" data-sphint-add="${k}">加進來</button><button class="btn ghost" data-sphint-off="${k}">不用</button></div></div>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-sphint-add]'), o = e.target.closest('[data-sphint-off]');
+  if (a) { saveSports([...mySports(), a.dataset.sphintAdd]); toast(`已加入${SPORTS[a.dataset.sphintAdd].name}`); renderAll(); }
+  if (o) { const st = store.get(LS_SET, {}); store.set(LS_SET, { ...st, sportHintOff: [...new Set([...(st.sportHintOff || []), o.dataset.sphintOff])] }); renderAll(); }
+});
 function renderLinkWelcome(w) { // 帳號版：像 RestOrTrain 一樣，按「連結」就好
   w.innerHTML = `<div class="wl">
     <img class="wl-logo logo-on-dark" src="brand/trilog-logo-white.svg" width="125" height="33" alt="trilog"><img class="wl-logo logo-on-light" src="brand/trilog-logo.svg" width="125" height="33" alt="trilog">

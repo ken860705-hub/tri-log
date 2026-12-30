@@ -301,18 +301,19 @@ function renderAbility() {
   const css = A.bs('css'), lt = A.bs('runT');
   const fs400 = byDate(S.acts.filter(a => a.sport === 'swim' && a.fs?.['400'] && okField(a, 'distance'))).map(a => ({ d: a.date, v: a.fs['400'] }));
   const fs400p = fs400.map(p => ({ d: p.d, v: p.v / 4 })).filter(p => p.v >= 60 && p.v <= 240);
+  const B = doSport('bike'), Rn = doSport('run'), Sw = doSport('swim'), only = (on, h) => on ? h : ''; // 只放有勾的運動
   $('#proBody').innerHTML = `${card('能力進步', `<div class="tiles abil">
-      ${progTile('FTP', A.fb, 'W', 1)}${progTile('W/kg', A.wkg, '', 1, 2)}
-      ${progTile('VO₂max 跑步', A.vo2r, '', 1, 1)}${progTile('VO₂max 自行車', A.vo2b, '', 1, 1)}
-      ${progTile('跑步閾值心率（Garmin 偵測）', A.lthr, 'bpm', 0)}${progTile('體重', A.wt, 'kg', 0, 1)}
-      ${progTile('CSS', css, '/100m', -1, 0, mmss)}${progTile('跑步閾值配速', lt, '/km', -1, 0, mmss)}</div>
+      ${only(B, progTile('FTP', A.fb, 'W', 1) + progTile('W/kg', A.wkg, '', 1, 2))}
+      ${only(Rn, progTile('VO₂max 跑步', A.vo2r, '', 1, 1))}${only(B, progTile('VO₂max 自行車', A.vo2b, '', 1, 1))}
+      ${only(Rn, progTile('跑步閾值心率（Garmin 偵測）', A.lthr, 'bpm', 0))}${progTile('體重', A.wt, 'kg', 0, 1)}
+      ${only(Sw, progTile('CSS', css, '/100m', -1, 0, mmss))}${only(Rn, progTile('跑步閾值配速', lt, '/km', -1, 0, mmss))}</div>
       ${pnote('和 180 天內最早的一筆比較。FTP 用你的能力基準（每次修改都會記錄）；閾值心率、體重來自 Garmin 手錶的設定；VO₂max 是 Garmin 每天的估算。CSS 和跑步閾值配速 Garmin 沒有提供，只會記錄你在「目標」頁更新能力基準的歷史。')}`)}
-    ${card('FTP 變化', A.fb.length || A.eftp.length ? `${legend([['能力基準 FTP（網站使用）', '#e76624', 1], ['估算：42 天內最佳 20 分鐘 ×95%', '#f2a600', 'pt'], ['手錶裡的 FTP（只供參考）', '#9c9c9c', 1]])}${chartBox('aFtp')}` : emptyC('還沒有 FTP 資料。'))}
-    ${card('W/kg 變化', A.wkg.length ? chartBox('aWkg', 'short') + pnote('FTP ÷ 當時體重。') : emptyC('需要 FTP 和體重資料。'))}
-    ${card('VO₂max 變化', A.vo2r.length || A.vo2b.length ? `${legend([['跑步', '#00a888', 1], ['自行車', '#e76624', 1]])}${chartBox('aVo2')}${pnote('Garmin 依每次跑步、騎乘的心率和配速／功率估算。')}` : emptyC('Garmin 還沒有 VO₂max 資料。'))}
-    ${card('跑步閾值心率', A.lthr.length ? chartBox('aLt', 'short') + pnote('手錶自動偵測或你在 Garmin 設定的乳酸閾值心率。閾值配速 Garmin 沒有提供給網站。') : emptyC('還沒有跑步閾值心率資料。'))}
+    ${only(B, card('FTP 變化', A.fb.length || A.eftp.length ? `${legend([['能力基準 FTP（網站使用）', '#e76624', 1], ['估算：42 天內最佳 20 分鐘 ×95%', '#f2a600', 'pt'], ['手錶裡的 FTP（只供參考）', '#9c9c9c', 1]])}${chartBox('aFtp')}` : emptyC('還沒有 FTP 資料。')))}
+    ${only(B, card('W/kg 變化', A.wkg.length ? chartBox('aWkg', 'short') + pnote('FTP ÷ 當時體重。') : emptyC('需要 FTP 和體重資料。')))}
+    ${only(B || Rn, card('VO₂max 變化', A.vo2r.length || A.vo2b.length ? `${legend([['跑步', '#00a888', 1], ['自行車', '#e76624', 1]])}${chartBox('aVo2')}${pnote('Garmin 依每次跑步、騎乘的心率和配速／功率估算。')}` : emptyC('Garmin 還沒有 VO₂max 資料。')))}
+    ${only(Rn, card('跑步閾值心率', A.lthr.length ? chartBox('aLt', 'short') + pnote('手錶自動偵測或你在 Garmin 設定的乳酸閾值心率。閾值配速 Garmin 沒有提供給網站。') : emptyC('還沒有跑步閾值心率資料。')))}
     ${card('體重變化', A.wt.length >= 2 ? chartBox('aWt', 'short') + pnote(`來源：${A.wtSrc}。`) : emptyC(`體重紀錄只有 ${A.wt.length} 筆。用 Garmin 體重計或在 Garmin Connect 記錄體重，這裡就會有曲線。`))}
-    ${card('CSS 與跑步閾值配速', css.length + lt.length >= 1 || fs400.length ? `<div class="hill-h" style="padding:4px 0 8px"><span style="white-space:nowrap"><span class="hill-n">CSS</span> <b>${css.length ? mmss(css.at(-1).v) : '–'}</b><span class="muted">/100m</span></span><span style="white-space:nowrap;margin-left:14px"><span class="hill-n">跑步閾值</span> <b>${lt.length ? mmss(lt.at(-1).v) : '–'}</b><span class="muted">/km</span></span></div>${hillRow('aPace', '游泳最快 400m', '/100m', fs400p.map(p => p.v), v => mmss(v), -1)}${pnote('上面兩個是你在「目標」頁設定的能力基準。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。')}` : emptyC('更新「目標」頁的能力基準時，網站會自動記錄歷史。'))}`;
+    ${only(Sw || Rn, card(Sw && Rn ? 'CSS 與跑步閾值配速' : Sw ? 'CSS' : '跑步閾值配速', css.length + lt.length >= 1 || fs400.length ? `<div class="hill-h" style="padding:4px 0 8px">${only(Sw, `<span style="white-space:nowrap;margin-right:14px"><span class="hill-n">CSS</span> <b>${css.length ? mmss(css.at(-1).v) : '–'}</b><span class="muted">/100m</span></span>`)}${only(Rn, `<span style="white-space:nowrap"><span class="hill-n">跑步閾值</span> <b>${lt.length ? mmss(lt.at(-1).v) : '–'}</b><span class="muted">/km</span></span>`)}</div>${!Sw ? '' : hillRow('aPace', '游泳最快 400m', '/100m', fs400p.map(p => p.v), v => mmss(v), -1)}${pnote(!Sw ? '上面是你在「目標」頁設定的跑步閾值配速，每次修改都會記錄。' : Rn ? '上面兩個是你在「目標」頁設定的能力基準。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。' : '上面是你在「目標」頁設定的 CSS。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。')}` : emptyC('更新「目標」頁的能力基準時，網站會自動記錄歷史。')))}`;
   const allD = [...new Set([...A.ftpG, ...A.eftp, ...A.fb].map(p => p.d))].sort();
   const at = (s, d) => s.find(p => p.d === d)?.v ?? null;
   const step = (s, d) => { const p = [...s].filter(x => x.d <= d).pop(); return p ? p.v : null; };
@@ -422,9 +423,15 @@ function renderReport() {
 
 /* ---------- 分析頁切換 ---------- */
 const PRO_VIEWS = [['overview', '總覽'], ['bike', '自行車'], ['run', '跑步'], ['swim', '游泳'], ['brick', '騎跑轉換'], ['ability', '能力'], ['recovery', '恢復'], ['report', '報告']];
-function proNav() { return `<div class="pro-nav">${PRO_VIEWS.map(([k, n]) => `<button data-pro-view="${k}" class="${PRO.view === k ? 'on' : ''}">${n}</button>`).join('')}</div>`; }
+// 分析分頁只放有練的運動（沒勾、但最近 180 天有紀錄的也放，資料才不會找不到）；騎跑轉換要同時練自行車和跑步
+function proViews() {
+  const has = k => doSport(k) || S.acts.some(a => a.sport === k && a.date >= addDays(todayStr(), -180));
+  return PRO_VIEWS.filter(([k]) => ['bike', 'run', 'swim'].includes(k) ? has(k) : k === 'brick' ? has('bike') && has('run') : true);
+}
+function proNav() { const v = proViews(); if (!v.some(([k]) => k === PRO.view)) PRO.view = 'overview'; return `<div class="pro-nav">${v.map(([k, n]) => `<button data-pro-view="${k}" class="${PRO.view === k ? 'on' : ''}">${n}</button>`).join('')}</div>`; }
 function renderPro() {
   S.charts.forEach(c => c.destroy()); S.charts = [];
+  if (!proViews().some(([k]) => k === PRO.view)) { PRO.view = 'overview'; return renderStats(); }
   $('#tab-stats').innerHTML = `${sampleBanner()}${proNav()}<div id="proBody"></div>`;
   ({ bike: renderBike, run: renderRun, swim: renderSwim, brick: renderBrick, ability: renderAbility, recovery: renderRecovery, report: renderReport })[PRO.view]();
   const fitN = Object.values(S.an || {}).filter(x => x.v).length;

@@ -999,7 +999,7 @@ onAuthStateChanged(auth, async u => {
   started = true;
   // 先等雲端資料；網路很慢時最多等 6 秒就先打開畫面（用這支手機上的資料），雲端讀完再更新
   let pulled = false;
-  const pullP = pull().catch(e => { console.warn('讀取雲端資料失敗', e); ready = true; }).finally(() => { pulled = true; });
+  const pullP = pull().then(() => { window.ACCT_PULLED = true; }).catch(e => { console.warn('讀取雲端資料失敗', e); ready = true; }).finally(() => { pulled = true; }); // ACCT_PULLED：雲端設定確定讀到了，才問新使用者練哪些運動（讀失敗不問，免得舊使用者被問）
   await Promise.race([pullP, new Promise(r => setTimeout(r, 6000))]);
   $q('#acct')?.remove();
   ensureSettingsTab();

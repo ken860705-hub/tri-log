@@ -985,3 +985,18 @@ table.laps tr.tot td { font-weight: 700; border-top: 1px solid var(--line); }
 [data-plan] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .pm-btns { display: grid; gap: 8px; margin-top: 16px; }
 .pm-btns .btn { width: 100%; }
+/* 選運動項目：新使用者第一步、設定 → 運動項目 */
+.sp-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 2px; }
+.sp-opt { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 8px 16px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface-2, rgba(255,255,255,.04)); color: var(--text-primary); font: inherit; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.sp-opt b { font-size: 15px; font-weight: 700; }
+.sp-ic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 18px; }
+.sp-ck { position: absolute; top: 8px; right: 8px; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--line); }
+.sp-opt[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sp-opt[aria-pressed="true"] .sp-ck { border-color: var(--accent); background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3.2 3L15 6.5' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat; }
+.sp-opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sp-pick.sp-sm { gap: 8px; }
+.sp-pick.sp-sm .sp-opt { padding: 12px 6px 10px; gap: 6px; border-radius: 12px; }
+.sp-pick.sp-sm .sp-ic { width: 32px; height: 32px; font-size: 14px; }
+.sp-pick.sp-sm .sp-opt b { font-size: 13px; white-space: nowrap; }
+.sp-pick.sp-sm .sp-ck { top: 6px; right: 6px; width: 16px; height: 16px; background-size: 11px; }
+.wl-go:disabled { opacity: .45; }

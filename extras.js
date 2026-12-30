@@ -59,7 +59,7 @@ function feelPrompt() {
 function baselineHints() {
   const c = cfg(), t = todayStr(), out = [], an = S.an || {};
   const rides = S.acts.filter(a => a.sport === 'bike' && a.date >= addDays(t, -56) && an[a.id]?.pc?.['1200']);
-  if (rides.length) {
+  if (rides.length && doSport('bike')) {
     const best = rides.reduce((m, a) => an[a.id].pc['1200'] > (m ? an[m.id].pc['1200'] : 0) ? a : m, null), p20 = an[best.id].pc['1200'], est = Math.round(p20 * 0.95);
     if (c.unset.includes('ftp')) out.push({ k: 'ftp', v: est, t: `你還沒填 FTP。從${md(best.date)}「${best.name}」最佳 20 分鐘 ${p20}W 推算，FTP 約 <b>${est}W</b>。` });
     else if (est >= c.ftp + 3) out.push({ k: 'ftp', v: est, t: `FTP 可能進步了：${md(best.date)}「${best.name}」最佳 20 分鐘 ${p20}W，推算 FTP 約 <b>${est}W</b>（目前設定 ${c.ftp}W）。` });
@@ -153,6 +153,7 @@ function openAppSettings() {
   openSheet(`<div class="grab"></div><h3>設定</h3>
     <div class="set-group"><div class="set-h">外觀</div><div class="seg3" id="thSeg">${[['light', '☀️ 淺色'], ['dark', '🌙 深色'], ['system', '📱 跟系統']].map(([k, n]) => `<button data-th="${k}" class="${th === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div class="set-group"><div class="set-h">語言</div><div class="seg3 seg2" id="lnSeg" translate="no">${[['zh-Hant', '中文'], ['en', 'English']].map(([k, n]) => `<button data-ln="${k}" class="${(window.LANG || 'zh-Hant') === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
+    ${window.ACCT_STUDENT || mode() === 'coach' ? '' : `<div class="set-group"><div class="set-h">運動項目</div>${sportsPicker()}<p class="small muted" style="margin:6px 0 0;line-height:1.6">能力基準、區間、分析和賽事選單只列你有勾的。手錶紀錄全部照常保存，也照常算進訓練量。</p></div>`}
     <div class="set-group"><div class="set-h">資料同步</div>
       <div class="src-row"><span class="src-ic" style="background:#0a7ac4">G</span><div class="src-t"><b>Garmin</b><small>活動 · 睡眠 · HRV · Body Battery</small></div>${(window.ACCT_BETA ? gLinked() : gKey()) || mode() === 'owner' ? '<span class="src-on">● 已連結</span>' : '<button class="btn ghost" id="srcGarmin">連結</button>'}</div>
       <div class="src-row"><span class="src-ic" style="background:#111;border:1px solid #444">C</span><div class="src-t"><b>COROS</b><small>上傳手錶檔案（一鍵連結申請中）</small></div><button class="btn ghost" data-src-up>上傳</button></div>
@@ -161,7 +162,7 @@ function openAppSettings() {
       <div class="src-row"><span class="src-ic" style="background:#2a6ae0">W</span><div class="src-t"><b>Suunto · Wahoo · Zwift · 其他</b><small>匯出 .fit 上傳</small></div><button class="btn ghost" data-src-up>上傳</button></div>
       <p class="small muted" style="margin:6px 0 0">目前資料來源：${src === 'garmin' ? 'Garmin 自動同步' : src === 'file' ? '上傳手錶檔案' : src === 'owner' ? '網站主人（GitHub 自動同步）' : '還沒設定'}</p></div>
     <div class="set-group"><div class="set-h">行事曆</div><div class="src-row"><span class="src-ic" style="background:#e74c3c">📅</span><div class="src-t"><b>課表加到行事曆</b><small>下載之後的課表，匯入 iPhone 或 Google 行事曆</small></div><button class="btn ghost" id="calDl">下載</button></div></div>
-    <div class="set-group"><div class="set-h">訓練</div><div class="src-row"><span class="src-ic" style="background:var(--accent)">⚡</span><div class="src-t"><b>能力基準</b><small>FTP ${cfg().ftp}W · 閾值配速 ${cfg().runThresholdPace} · CSS ${cfg().cssPer100m}</small></div><button class="btn ghost" id="setBase">修改</button></div></div>
+    <div class="set-group"><div class="set-h">訓練</div><div class="src-row"><span class="src-ic" style="background:var(--accent)">⚡</span><div class="src-t"><b>能力基準</b><small>${[doSport('bike') && `FTP ${cfg().ftp}W`, doSport('run') && `閾值配速 ${cfg().runThresholdPace}`, doSport('swim') && `CSS ${cfg().cssPer100m}`, `最大心率 ${cfg().maxHr}`].filter(Boolean).join(' · ')}</small></div><button class="btn ghost" id="setBase">修改</button></div></div>
     <div class="row-btns"><button class="btn ghost" data-close>關閉</button></div>`);
   $('#lnSeg').onclick = e => { const b = e.target.closest('[data-ln]'); if (!b || b.dataset.ln === window.LANG) return; window.setLang ? window.setLang(b.dataset.ln) : (localStorage.setItem('trilog.uiLang', b.dataset.ln), location.reload()); };
   $('#thSeg').onclick = e => { const b = e.target.closest('[data-th]'); if (!b) return; try { localStorage.setItem(LS_THEME, b.dataset.th); } catch {} applyTheme(); $('#thSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
@@ -169,6 +170,7 @@ function openAppSettings() {
   $('#srcGarmin') && ($('#srcGarmin').onclick = () => window.ACCT_BETA && window.ACCT_GARMIN?.link ? (closeSheet(), window.ACCT_GARMIN.link()) : openSetup());
   $('#calDl').onclick = exportCalendar;
   $('#setBase').onclick = () => openSettings();
+  bindSportsPicker();
 }
 function addGear() {
   const rb = $('#refreshBtn'); if (!rb || $('#gearBtn')) return;
