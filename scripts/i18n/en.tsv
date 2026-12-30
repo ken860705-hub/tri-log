@@ -1670,3 +1670,33 @@ Z5 速度	Z5 Speed
 整趟平均 {0}/100m（含暖身、緩和），比主課目標 {1}–{2} 還快，這堂可能游得比課表要的強度高。	Your overall avg of {0}/100m (incl. warm-up and cool-down) was faster than the main set target of {1}–{2}, so this swim was likely harder than planned.
 每一段照順序對手錶的分圈（距離和課表差 12% 以內），圖上的白線是實際配速。配速比目標慢 2 秒以上算偏慢、快 4 秒以上算偏快，兩種都不算達標（課表要的強度沒照著游）。	Each part is matched in order to your watch laps (distance within 12% of the plan); white lines on the chart show your actual pace. 2+ seconds slower than target is slow and 4+ seconds faster is fast; neither counts as on target, since the planned intensity wasn't followed.
 手錶的分圈對不上課表每一段的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。	Your watch laps don't match the planned distances (for example, one lap for the whole swim). Next time press lap after each set, or use your watch's pool interval mode, to compare set by set.
+划水	Strokes
+總划水數	Total strokes
+平均划頻	Avg stroke rate
+平均每趟划數	Avg strokes/length
+最佳配速	Best pace
+平均速度	Avg speed
+最高速度	Max speed
+計時	Timing
+總計時間	Total time
+移動時間	Moving time
+訓練效果	Training effect
+運動負荷	Exercise load
+游泳動態	Swim dynamics
+平均 SWOLF	Avg SWOLF
+泳池長度	Pool length
+卡路里	Calories
+靜態卡路里	Resting calories
+動態卡路里	Active calories
+總卡路里	Total calories
+總划水數、最佳配速、訓練效果、SWOLF 和每一趟的圖表，要等手錶檔案分析完才會出現。	Total strokes, best pace, training effect, SWOLF and per-length charts appear after your watch file is analyzed.
+划水數	Strokes
+最佳	Best
+{0} /趟	{0} /length
+每一根長條是一趟（池長），中間空白是休息；白色虛線是平均。	Each bar is one pool length; gaps are rests. The dashed white line is the average.
+總計	Total
+刪除這個課表	Delete this workout
+打開這筆訓練	Open this activity
+打開課表	Open workout
+確定刪除？再按一次	Delete? Tap again to confirm
+這個課表已經配對到「{0}」。刪除課表不會刪掉手錶的紀錄，那筆紀錄會變成課表外的訓練。	This workout is matched to "{0}". Deleting it won't delete your watch activity; that activity becomes an unplanned session.

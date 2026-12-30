@@ -967,3 +967,17 @@ html.light .cal-t.cal-race .ct-s { color: #090A0C; }
 /* 游泳課表比對：「實際」「課表」兩張圖的小標 */
 .wo-ttl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 13px; margin: 10px 0 4px; }
 .wo-ttl .muted { font-size: 12px; }
+/* 游泳「數據」：分組列出，和 Garmin Connect 的數據頁一樣 */
+.sw-st { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.sw-g + .sw-g { border-top: 1px solid var(--line); }
+.sw-h { font-size: 12px; color: var(--muted, #9c9c9c); background: rgba(255, 255, 255, .04); padding: 6px 12px; }
+html.light .sw-h { background: rgba(0, 0, 0, .04); }
+.sw-r { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 12px; font-size: 14px; }
+.sw-r + .sw-r { border-top: 1px solid var(--line); }
+.sw-r b { font-variant-numeric: tabular-nums; font-weight: 700; text-align: right; }
+@media (min-width: 760px) { .sw-st { display: grid; grid-template-columns: 1fr 1fr; } .sw-g + .sw-g { border-top: 0; } .sw-g { border-top: 1px solid var(--line); } .sw-g:nth-child(-n+2) { border-top: 0; } .sw-g:nth-child(even) { border-left: 1px solid var(--line); } }
+table.laps tr.tot td { font-weight: 700; border-top: 1px solid var(--line); }
+/* 長按課表：不要選到字或跳出系統選單 */
+[data-plan] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.pm-btns { display: grid; gap: 8px; margin-top: 16px; }
+.pm-btns .btn { width: 100%; }

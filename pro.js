@@ -476,11 +476,13 @@ function proActDetail(a) {
   // 每一組
   const L0 = (n?.laps || []).filter(l => l.t > 5), L = L0.filter(l => !lapBad(a.sport, l)), LB = L0.filter(l => lapBad(a.sport, l));
   if (L.length >= 2 || LB.length) {
-    const head = a.sport === 'bike' ? '<th>時間</th><th>功率</th><th>心率</th><th>踏頻</th>' : a.sport === 'run' ? '<th>距離</th><th>配速</th><th>心率</th><th>步頻</th>' : '<th>距離</th><th>配速</th><th>心率</th><th>划數</th>';
-    const cell = l => a.sport === 'bike' ? `<td>${mmss(l.t)}</td><td>${l.p ?? '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ?? '–'}</td>` : a.sport === 'run' ? `<td>${l.d ? km(l.d) : '–'}</td><td>${l.d ? mmss(l.t / l.d * 1000) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ? l.cad * 2 : '–'}</td>` : `<td>${l.d}m</td><td>${l.d ? mmss(l.t / l.d * 100) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.str ?? '–'}</td>`;
+    const head = a.sport === 'bike' ? '<th>時間</th><th>功率</th><th>心率</th><th>踏頻</th>' : a.sport === 'run' ? '<th>距離</th><th>配速</th><th>心率</th><th>步頻</th>' : '<th>距離</th><th>時間</th><th>配速</th><th>心率</th><th>划數</th>';
+    const cell = l => a.sport === 'bike' ? `<td>${mmss(l.t)}</td><td>${l.p ?? '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ?? '–'}</td>` : a.sport === 'run' ? `<td>${l.d ? km(l.d) : '–'}</td><td>${l.d ? mmss(l.t / l.d * 1000) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.cad ? l.cad * 2 : '–'}</td>` : `<td>${l.d}m</td><td>${mmss(l.t)}</td><td>${l.d ? mmss(l.t / l.d * 100) : '–'}</td><td>${l.hr ?? '–'}</td><td>${l.str ?? '–'}</td>`;
     const IN = { warmup: '熱身', cooldown: '緩和', rest: '休息', recovery: '恢復', interval: '', active: '' };
     const rows = list => list.map(l => `<tr class="${['rest', 'recovery', 'warmup', 'cooldown'].includes(l.int) ? 'muted' : ''}"><td>${L0.indexOf(l) + 1}${IN[l.int] ? `<br><span class="muted">${IN[l.int]}</span>` : ''}</td>${cell(l)}</tr>`).join('');
-    if (L.length) h += `<h2 class="sh" id="ad-laps">每一組 <small class="muted">${L.length} 組${LB.length ? `（另有 ${LB.length} 組異常，收在下面）` : ''}</small></h2><table class="tight laps"><tr><th>#</th>${head}</tr>${rows(L)}</table>`;
+    // 游泳加一列總計（和 Garmin 的計圈頁一樣）
+    const sum = a.sport === 'swim' && L.length >= 2 ? (() => { const d = L.reduce((x, l) => x + (l.d || 0), 0), t = L.reduce((x, l) => x + (l.t || 0), 0), st = L.every(l => l.str != null) ? L.reduce((x, l) => x + l.str, 0) : null; return `<tr class="tot"><td>總計</td><td>${d.toLocaleString()}m</td><td>${mmss(t)}</td><td>${d ? mmss(t / d * 100) : '–'}</td><td></td><td>${st ?? ''}</td></tr>`; })() : '';
+    if (L.length) h += `<h2 class="sh" id="ad-laps">每一組 <small class="muted">${L.length} 組${LB.length ? `（另有 ${LB.length} 組異常，收在下面）` : ''}</small></h2><table class="tight laps"><tr><th>#</th>${head}</tr>${rows(L)}${sum}</table>`;
     // 異常分段：距離和時間對不上的分段獨立收合，預設不展開，也不參加最快分段、配速趨勢、划頻、SWOLF、效率等分析（心率仍可看）
     if (LB.length) h += `<details class="dq-laps"${L.length ? '' : ' id="ad-laps"'}><summary>異常分段 ${LB.length} 組 <small class="muted">距離和時間對不上，沒有算進任何分析</small></summary><table class="tight laps"><tr><th>#</th>${head}</tr>${rows(LB)}</table><p class="small muted" style="margin:6px 0 0">這些分段的距離、配速、划數不可信；心率是手錶另外量的，仍保留在心率區間裡。</p></details>`;
   }

@@ -773,7 +773,7 @@ function swimTxtCard(p, t, a) {
       table = `<div class="wo-sets-wrap"><table class="tight wo-sets"><tr><th>組</th><th>距離</th><th>時間</th><th>配速/100m</th><th>目標</th><th>判定</th></tr>${R.out.map((x, k) => `<tr class="${V[x.v][1]}"><td>${k + 1}${x.st.tag ? `<br><small class="muted">${esc(x.st.tag)}</small>` : ''}</td><td>${x.l.d} m</td><td>${mmss(x.l.t)}</td><td><b>${mmss(x.pace)}</b></td><td>${x.st.pace ? (x.st.pace[0] === x.st.pace[1] ? mmss(x.st.pace[0]) : `${mmss(x.st.pace[0])}–${mmss(x.st.pace[1])}`) : '—'}</td><td><b>${V[x.v][0]}</b>${x.l.hr ? `<br><small class="muted">♥ ${x.l.hr}</small>` : ''}</td></tr>`).join('')}</table></div>
         <p class="small muted">每一段照順序對手錶的分圈（距離和課表差 12% 以內），圖上的白線是實際配速。配速比目標慢 2 秒以上算偏慢、快 4 秒以上算偏快，兩種都不算達標（課表要的強度沒照著游）。</p>`;
     } else {
-      const st = S.an?.[a.id], btn = window.ACCT_FIT_ONE && /^g\d+$/.test(a.id) ? `<button class="btn ghost" id="woFit" style="margin-top:4px">${st?.err ? '重新分析' : '現在分析'}</button>` : '';
+      const st = S.an?.[a.id], btn = fitBtn(a, 4);
       table = `<p class="small muted">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : R.laps ? '手錶的分圈對不上課表每一段的距離（例如整趟游完才按一次）。下次每組游完按一下分圈，或用手錶的泳池間歇模式，就能逐組比對。' : '手錶檔案分析完、有分圈資料後，這裡會逐組比對配速。'}</p>${R.laps ? '' : btn}`;
     }
   }
@@ -973,9 +973,74 @@ function actCharts(a, marks = null) {
   if (an.cs?.some(x => x > 0)) out.push(head('踏頻', [['平均', a.cad ? a.cad + ' rpm' : null]]) + actHill(an.cs, { col: '#e76624', T, lo0: null }));
   return out.map(x => `<div class="ch">${x}</div>`).join('');
 }
+/* 游泳：和 Garmin Connect「數據」頁一樣分組列出；手錶檔案分析完才有的欄位，沒有就不顯示 */
+function fitBtn(a, mt = 8) { const st = S.an?.[a.id]; return window.ACCT_FIT_ONE && /^g\d+$/.test(a.id) ? `<button class="btn ghost" data-fit style="margin-top:${mt}px">${st?.err ? '重新分析' : '現在分析'}</button>` : ''; }
+function swimStats(a) {
+  const n = S.an?.[a.id], ss = n?.ss || {}, ln = (n?.ln || []).filter(x => x[1] > 5), ow = a.ow || /open_water/.test(a.type || '');
+  const pool = n?.pool || a.poolLength || null, dist = okDist(a), mov = ss.mov || a.moving, el = ss.el || a.elapsed, pace = paceOf(a);
+  const best = pool && ln.length ? Math.min(...ln.map(x => x[1])) / pool * 100 : null, swolf = ss.swolf ?? n?.all?.swolf ?? a.swolf;
+  const act = a.cal || null, tot = ss.cal || null, rest = tot && act && tot > act ? tot - act : null;
+  const G = [
+    ['划水', [['總划水數', ss.str], ['平均划頻', ss.cad || a.cad ? `${ss.cad || a.cad} spm` : null], ['平均每趟划數', !ow && (ss.spl || a.spl) ? `${ss.spl || a.spl} /趟` : null]]],
+    ['配速', [['平均配速', pace ? `${mmss(pace)} /100m` : null], ['最佳配速', best ? `${mmss(best)} /100m` : null]]],
+    ['速度', [['平均速度', dist && mov ? `${(dist / mov * 3.6).toFixed(1)} km/h` : null], ['最高速度', ss.vmax ? `${(ss.vmax * 3.6).toFixed(1)} km/h` : null]]],
+    ['計時', [['總計時間', ss.timer ? mClock(ss.timer / 60) : null], ['移動時間', mov ? mClock(mov / 60) : null], ['經過時間', el ? mClock(el / 60) : null]]],
+    ['心率', [['平均心率', a.avgHr ? `${a.avgHr} bpm` : null], ['最大心率', a.maxHr ? `${a.maxHr} bpm` : null]]],
+    ['訓練效果', [['有氧', ss.te ? ss.te.toFixed(1) : null], ['無氧', ss.ate ? ss.ate.toFixed(1) : null], ['運動負荷', ss.load]]],
+    ['游泳動態', [['平均 SWOLF', swolf && !ow ? Math.round(swolf) : null], ['泳池長度', !ow && pool ? `${pool} m` : null], ['趟數', !ow ? n?.lengths ?? a.lengths : null]]],
+    ['卡路里', [['靜態卡路里', rest], ['動態卡路里', act], ['總卡路里', tot]]],
+  ].map(([h, rows]) => [h, rows.filter(r => r[1] != null && r[1] !== '')]).filter(([, rows]) => rows.length);
+  if (!G.length) return '';
+  const st = S.an?.[a.id], wait = !n?.ss && ['swim'].includes(a.sport) && /^g\d+$/.test(a.id);
+  return `<h2 style="font-size:14px;margin:16px 0 6px">數據</h2><div class="sw-st">${G.map(([h, rows]) => `<div class="sw-g"><div class="sw-h">${h}</div>${rows.map(([k, v]) => `<div class="sw-r"><span>${k}</span><b>${esc(String(v))}</b></div>`).join('')}</div>`).join('')}</div>
+    ${wait ? `<p class="small muted" style="line-height:1.6;margin:8px 0 0">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '總划水數、最佳配速、訓練效果、SWOLF 和每一趟的圖表，要等手錶檔案分析完才會出現。'}</p>${fitBtn(a)}` : ''}`;
+}
+// 每一趟一根長條，橫軸是經過時間（含休息），休息的地方是空的，和 Garmin 的圖一樣
+function lenBars(ln, f, { col, T, fmt = x => Math.round(x), inv = false, lo0 = 0, avg = null }) {
+  const v = ln.map(f), mx = Math.max(...v), mn = Math.min(...v), W = 340, H = 104, X = sec => sec / 60 / T * W;
+  let step, top, bot, Y;
+  if (inv) { // 配速：越快越高
+    step = [5, 10, 15, 20, 30, 60].find(s => (mx - mn) / s <= 3) || 120;
+    top = Math.floor(mn / step) * step; bot = Math.ceil(mx / step) * step + step; Y = p => (p - top) / (bot - top) * H;
+  } else {
+    step = [1, 2, 5, 10, 20, 50].find(s => (mx - (lo0 === null ? mn : 0)) / s <= 4) || 100;
+    bot = lo0 === null ? Math.max(0, Math.floor((mn - step) / step) * step) : 0; top = Math.ceil(mx / step) * step || 1; Y = y => H - (y - bot) / (top - bot) * H;
+  }
+  let o = '', lab = '';
+  const gap = H * step / Math.abs(top - bot); // 格線間距（px）：太擠就隔一條標一次，最上面那條不標，免得疊字
+  let k = 0;
+  for (let g = Math.min(top, bot); g <= Math.max(top, bot) + 1e-9; g += step, k++) {
+    const y = Y(g); o += `<line x1="0" x2="${W}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
+    if (y < 8 || y > H - 1 || (gap < 20 && k % 2)) continue;
+    lab += `<text x="3" y="${(y - 3).toFixed(1)}" fill="#c8c8c8" font-size="9" stroke="#000" stroke-opacity=".6" stroke-width="2.5" paint-order="stroke">${fmt(g)}</text>`;
+  }
+  ln.forEach((x, i) => { const y = Math.max(0, Math.min(H - 2, Y(v[i]))); o += `<rect x="${X(x[0]).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1, X(x[1]) - 1).toFixed(1)}" height="${(H - y).toFixed(1)}" rx="1.5" fill="${col}"/>`; });
+  if (avg != null) o += `<line x1="0" x2="${W}" y1="${Y(avg).toFixed(1)}" y2="${Y(avg).toFixed(1)}" stroke="#fff" stroke-opacity=".75" stroke-width="1" stroke-dasharray="4 3"/>`;
+  o += lab;
+  const tm = [1, 2, 5, 10, 15, 20, 30, 60, 120].find(s => T / s <= 5) || 240;
+  for (let m = 0; m < T - tm * .45; m += tm) o += `<text x="${X(m * 60).toFixed(1)}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="${m ? 'middle' : 'start'}">${mClock(m)}</text>`;
+  o += `<text x="${W}" y="${H + 13}" fill="#9c9c9c" font-size="9" text-anchor="end">${mClock(T)}</text>`;
+  return `<svg class="wo-svg" viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none">${o}</svg>`;
+}
+function swimCharts(a) {
+  const n = S.an?.[a.id]; if (!n) return '';
+  const pool = n.pool || a.poolLength || null, ln = pool ? (n.ln || []).filter(x => x[1] > 5) : [], hs = n.hse?.some(x => x > 30) ? n.hse : null;
+  if (ln.length < 4 && !hs) return '';
+  const T = Math.max(n.ss?.el || 0, ...ln.map(x => x[0] + x[1]), (hs?.length || 0) * 15) / 60;
+  const head = (t, cells) => `<div class="ch-h"><b>${t}</b>${cells.filter(c => c[1] != null).map(([k, v]) => `<span><em>${v}</em>${k}</span>`).join('')}</div>`;
+  const out = [], P = x => x[1] / pool * 100, withS = ln.filter(x => x[2] > 0);
+  if (ln.length >= 4) {
+    const pace = paceOf(a), best = Math.min(...ln.map(P));
+    out.push(head('配速', [['平均', pace ? mmss(pace) + ' /100m' : null], ['最佳', mmss(best) + ' /100m']]) + lenBars(ln, P, { col: '#338ced', T, inv: true, fmt: mmss, avg: pace || null }));
+  }
+  if (withS.length >= 4) { const spl = withS.reduce((s, x) => s + x[2], 0) / withS.length; out.push(head('划水數', [['平均', spl.toFixed(1) + ' /趟']]) + lenBars(withS, x => x[2], { col: '#e76624', T, avg: spl })); }
+  if (hs) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + actHill(hs, { col: HR_HEX, T, lo0: null, gap: true }));
+  if (withS.length >= 4) { const sw = withS.map(x => x[1] + x[2]), av = sw.reduce((s, x) => s + x, 0) / sw.length; out.push(head('SWOLF', [['平均', Math.round(n.ss?.swolf ?? av)]]) + lenBars(withS, x => x[1] + x[2], { col: '#c43ad6', T, lo0: null, avg: av })); }
+  return out.map(x => `<div class="ch">${x}</div>`).join('') + (ln.length >= 4 ? '<p class="small muted" style="margin:6px 0 0">每一根長條是一趟（池長），中間空白是休息；白色虛線是平均。</p>' : '');
+}
 function woFitNote(a) { // 還沒有實際曲線：說明原因，帳號版可以按一下馬上分析
-  const st = S.an?.[a.id], btn = window.ACCT_FIT_ONE && /^g\d+$/.test(a.id) ? `<button class="btn ghost" id="woFit" style="margin-top:8px">${st?.err ? '重新分析' : '現在分析'}</button>` : '';
-  return `<p class="small muted" style="line-height:1.6">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '實際功率和心率曲線，要等手錶檔案分析完才會出現。'}</p>${btn}`;
+  const st = S.an?.[a.id];
+  return `<p class="small muted" style="line-height:1.6">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '實際功率和心率曲線，要等手錶檔案分析完才會出現。'}</p>${fitBtn(a)}`;
 }
 function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實際線與達標組數
   if (!p?.wo) { const t = woFromText(p); return t ? swimTxtCard(p, t, a) : ''; }
@@ -1255,19 +1320,19 @@ function openAct(id, planId) {
   }
   const wsR = p?.wo && !p.wo.z && +p.wo.sets > 1 ? woSets(p.sport, p.wo, a, woActual(p.sport, a)) : null;
   const marks = wsR?.sets.map((x, k) => ({ x0: x.i / 4, x1: (x.i + x.n) / 4, label: k + 1, ok: woJudge(x, p.wo, +p.wo.work).ok })) || null;
-  const charts = actCharts(a, marks), needFit = !charts && ['bike', 'run'].includes(a.sport) && /^g\d+$/.test(a.id);
+  const swim = a.sport === 'swim', swData = swim ? swimStats(a) : '', charts = swim ? swimCharts(a) : actCharts(a, marks), needFit = !charts && !swim && ['bike', 'run'].includes(a.sport) && /^g\d+$/.test(a.id);
   const chartsBox = charts || needFit ? `<h2 style="font-size:14px;margin:16px 0 0">圖表</h2>${charts || woFitNote(a)}` : '';
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${woCard(p, a)}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   // 訓練詳情分成幾段，上方一排可以直接跳過去：摘要、課表比對、圖表、分圈、進階、感覺、附件（內容全部保留）
   const adv = proActDetail(a), hasLaps = /id="ad-laps"/.test(adv);
-  const nav = [['ad-sum', '摘要'], planNote && ['ad-plan', '課表比對'], chartsBox && ['ad-chart', '圖表'], hasLaps && ['ad-laps', '分圈'], (adv || zones) && ['ad-adv', '進階'], ['ad-feel', '感覺 RPE'], ['ad-att', '照片附件']].filter(Boolean);
+  const nav = [['ad-sum', '摘要'], planNote && ['ad-plan', '課表比對'], swData && ['ad-data', '數據'], chartsBox && ['ad-chart', '圖表'], hasLaps && ['ad-laps', '分圈'], (adv || zones) && ['ad-adv', '進階'], ['ad-feel', '感覺 RPE'], ['ad-att', '照片附件']].filter(Boolean);
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
     <nav class="ad-nav" aria-label="跳到">${nav.map(([id, n]) => `<button type="button" data-jump="${id}">${n}</button>`).join('')}</nav><div id="ad-sum"></div>
     ${q.why.length ? `<div class="banner dq-b" style="margin-top:12px"><b>這筆有資料異常，下面這些沒有算進統計：</b><ul>${q.why.map(w => `<li>${esc(w)}</li>`).join('')}</ul>${q.skip ? '整筆不列入分析，但紀錄保留。' : '其他正常的欄位（例如時間、心率）照常分析。'}原始資料沒有被修改，可以到 Garmin Connect 修正後重新同步。</div>` : ''}
     <div class="kv">${cells.join('')}</div>${calcNote}
     ${S.an?.[a.id]?.route ? '<div id="routeMap" class="route-map"></div><div class="wo-leg" id="routeLeg"></div>' : ''}
-    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote ? `<section id="ad-plan">${planNote}</section>` : ''}${chartsBox ? `<section id="ad-chart">${chartsBox}</section>` : ''}<section id="ad-adv">${adv}${zones}</section>
+    ${!a.avgHr && a.sport !== 'strength' ? '<p class="small muted">這筆沒有心率數據（可能沒戴心率帶或手錶沒測到）。</p>' : ''}${planNote ? `<section id="ad-plan">${planNote}</section>` : ''}${swData ? `<section id="ad-data">${swData}</section>` : ''}${chartsBox ? `<section id="ad-chart">${chartsBox}</section>` : ''}<section id="ad-adv">${adv}${zones}</section>
     ${a.desc ? `<div class="note" style="margin-top:12px">${esc(a.desc)}</div>` : ''}
     <section id="ad-feel">${feelCard(a)}</section><section id="ad-att">${attachBox('a:' + a.id)}</section>
     <div class="row-btns">${a.sample ? '' : String(a.id).startsWith('g') ? `<a class="btn ghost" style="text-decoration:none" href="https://connect.garmin.com/modern/activity/${encodeURIComponent(String(a.id).slice(1))}" target="_blank" rel="noopener">Garmin</a>` : `<a class="btn ghost" style="text-decoration:none" href="https://www.strava.com/activities/${encodeURIComponent(a.id)}" target="_blank" rel="noopener">Strava</a>`}<button class="btn ghost" id="shareAct">分享貼圖</button><button class="btn ghost" data-close>關閉</button></div>`);
@@ -1275,13 +1340,12 @@ function openAct(id, planId) {
   document.querySelectorAll('.ad-nav [data-jump]').forEach(b => b.onclick = () => document.getElementById(b.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   if (S.an?.[a.id]?.route) drawRoute(a);
   $('#shareAct').onclick = () => openShare(a.id, p?.id);
-  const fb = $('#woFit');
-  if (fb) fb.onclick = async () => {
-    fb.disabled = true; fb.textContent = '分析中…';
+  document.querySelectorAll('#sheet [data-fit]').forEach(fb => fb.onclick = async () => {
+    document.querySelectorAll('#sheet [data-fit]').forEach(b => { b.disabled = true; b.textContent = '分析中…'; });
     const r = await window.ACCT_FIT_ONE(a.id);
     toast(r === 'ok' ? '分析完成' : r === 'busy' ? 'Garmin 暫時太忙，等一下再試' : '分析失敗：' + r);
     openAct(a.id, p?.id);
-  };
+  });
 }
 function openPlanDetail(p) {
   openSheet(`<div class="grab"></div><h3>${esc(p.title)}</h3>
@@ -2062,6 +2126,42 @@ document.addEventListener('click', e => {
   const it = e.target.closest('.item[data-act], .item[data-plan]');
   if (it && (it.dataset.act || it.dataset.plan)) return openAct(it.dataset.act, it.dataset.plan);
 });
+/* 長按課表（週曆、月曆、清單、今日課表）：跳出選單，可以直接刪除或編輯；電腦版按右鍵也可以 */
+function planMenu(p) {
+  const a = dayView(p.date).rows.find(r => r.p.id === p.id)?.a;
+  openSheet(`<div class="grab"></div><h3>${esc(p.title || SPORTS[p.sport]?.name || '課表')}</h3>
+    <div class="small muted">${p.date.replace(/-/g, '/')}（${wday(p.date)}）${p.time ? ' ' + p.time : ''} · ${SPORTS[p.sport]?.name || ''}</div>
+    ${a ? `<p class="small muted" style="line-height:1.6">這個課表已經配對到「${esc(a.name)}」。刪除課表不會刪掉手錶的紀錄，那筆紀錄會變成課表外的訓練。</p>` : ''}
+    <div class="pm-btns"><button class="btn danger" id="pmDel">刪除這個課表</button><button class="btn" id="pmEdit">編輯</button><button class="btn ghost" id="pmOpen">${a ? '打開這筆訓練' : '打開課表'}</button><button class="btn ghost" data-close>取消</button></div>`);
+  $('#pmOpen').onclick = () => a ? openAct(a.id, p.id) : openPlanDetail(p);
+  $('#pmEdit').onclick = () => openPlanForm(p);
+  $('#pmDel').onclick = async () => {
+    const b = $('#pmDel');
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '確定刪除？再按一次'; return; }
+    b.disabled = true;
+    try { await removePlan(p); closeSheet(); } catch (e) { toast(e.message); b.disabled = false; }
+  };
+}
+(() => {
+  let tm = null, sx = 0, sy = 0, swallow = false;
+  const hit = e => { const el = e.target.closest?.('[data-plan]'); return el && el.dataset.plan && !el.closest('#sheet .pm-btns') ? el : null; };
+  const cancel = () => { clearTimeout(tm); tm = null; };
+  const fire = el => { const p = allPlan().find(x => String(x.id) === el.dataset.plan); if (!p) return; swallow = true; try { navigator.vibrate?.(12); } catch {} planMenu(p); };
+  document.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    const el = hit(e); if (!el) return;
+    sx = e.clientX; sy = e.clientY; cancel();
+    tm = setTimeout(() => { tm = null; fire(el); }, 550);
+  }, { passive: true });
+  document.addEventListener('pointermove', e => { if (tm && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); }, { passive: true });
+  document.addEventListener('pointerup', () => { cancel(); if (swallow) setTimeout(() => { swallow = false; }, 450); }, { passive: true });
+  document.addEventListener('pointercancel', () => { cancel(); if (swallow) setTimeout(() => { swallow = false; }, 450); }, { passive: true });
+  document.addEventListener('scroll', cancel, { passive: true, capture: true });
+  // 長按放開後瀏覽器補發的那一下點擊不要再打開課表
+  document.addEventListener('click', e => { if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; } }, true);
+  // Android 長按、電腦按右鍵：用同一個選單，不跳出系統選單
+  document.addEventListener('contextmenu', e => { const el = hit(e); if (!el) return; e.preventDefault(); cancel(); if (!document.querySelector('#sheet.open #pmDel')) fire(el); if (e.pointerType === 'mouse' || !('ontouchstart' in window)) swallow = false; });
+})();
 $('#refreshBtn').onclick = () => (mode() === 'visitor' ? load() : syncNow());
 $('#syncInfo').addEventListener('click', () => { if (mode() === 'coach') openCoachMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });

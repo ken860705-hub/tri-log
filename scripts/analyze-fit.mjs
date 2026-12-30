@@ -3,6 +3,7 @@ import { Decoder, Stream } from '@garmin/fitsdk';
 import { unzipSync } from 'fflate';
 
 export const ANALYSIS_V = 6;
+export const SWIM2 = 1; // 游泳多存整趟數據、每一趟、心率曲線（舊的分析結果沒有 sw2 的，最近 60 天會補分析一次）
 const R = (x, d = 0) => x == null || !Number.isFinite(x) ? null : Math.round(x * 10 ** d) / 10 ** d;
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
 const ts = t => t instanceof Date ? t.getTime() / 1000 : typeof t === 'number' ? t : Date.parse(t) / 1000;
@@ -73,7 +74,7 @@ function lapsOf(m, sport) {
     t: R(l.totalTimerTime ?? l.totalElapsedTime), d: R(l.totalDistance), hr: R(l.avgHeartRate), mhr: R(l.maxHeartRate),
     p: sport === 'bike' || sport === 'run' ? R(l.avgPower) : undefined, np: sport === 'bike' ? R(l.normalizedPower) : undefined,
     cad: R(l.avgCadence ?? l.avgRunningCadence), v: R(l.enhancedAvgSpeed ?? l.avgSpeed, 3), int: l.intensity || null,
-    str: sport === 'swim' ? R(l.totalStrokes) : undefined, len: sport === 'swim' ? l.numActiveLengths ?? null : undefined,
+    str: sport === 'swim' ? R(l.totalStrokes ?? l.totalCycles) : undefined, len: sport === 'swim' ? l.numActiveLengths ?? null : undefined,
   }));
 }
 function thresholds(m) {
@@ -152,7 +153,21 @@ function analyzeRun(m, rows, act) {
 function analyzeSwim(m, rows, act) {
   const pool = (m.sessionMesgs || [])[0]?.poolLength || act?.poolLength || null;
   const L = (m.lengthMesgs || []).filter(l => (l.lengthType || 'active') === 'active' && (l.totalTimerTime ?? l.totalElapsedTime) > 0);
-  const out = { laps: lapsOf(m, 'swim').filter(l => l.d > 0) };
+  const out = { laps: lapsOf(m, 'swim').filter(l => l.d > 0), sw2: 1 };
+  // 整趟的數據（和 Garmin Connect「數據」頁一樣的欄位）：手錶檔案有寫才放，沒有的留空
+  const sess = (m.sessionMesgs || [])[0] || {}, t0 = sess.startTime ? ts(sess.startTime) : null;
+  const nAct = sess.numActiveLengths ?? L.length, str = sess.totalStrokes ?? sess.totalCycles ?? (L.length ? L.reduce((x, l) => x + (l.totalStrokes || 0), 0) || null : null);
+  const ss = { str: R(str), cad: R(sess.avgSwimmingCadence ?? sess.avgCadence), spl: R(sess.avgStrokesPerLength ?? (str && nAct ? str / nAct : null), 1), swolf: R(sess.avgSwolf),
+    vmax: R(sess.enhancedMaxSpeed ?? sess.maxSpeed, 3), timer: R(sess.totalTimerTime), mov: R(sess.totalMovingTime), el: R(sess.totalElapsedTime),
+    te: R(sess.totalTrainingEffect, 1), ate: R(sess.totalAnaerobicTrainingEffect, 1), load: R(sess.trainingLoadPeak), cal: R(sess.totalCalories) };
+  out.ss = Object.fromEntries(Object.entries(ss).filter(([, v]) => v != null && v > 0));
+  // 每一趟：[從開始算第幾秒, 這趟秒數, 划數]，畫配速、划數、SWOLF 長條圖用
+  if (t0 != null && L.length) out.ln = L.filter(l => l.startTime).slice(0, 400).map(l => [R(ts(l.startTime) - t0), R(l.totalTimerTime ?? l.totalElapsedTime, 1), l.totalStrokes ?? 0]);
+  // 心率：照經過時間（含休息）每 15 秒平均一次，跟每一趟的長條圖用同一條時間軸
+  if (t0 != null) {
+    const B = []; for (const r of m.recordMesgs || []) { if (!r.timestamp || !(r.heartRate > 30)) continue; const b = Math.floor((ts(r.timestamp) - t0) / 15); if (b < 0 || b > 4000) continue; (B[b] ||= [0, 0]); B[b][0] += r.heartRate; B[b][1]++; }
+    if (B.length) out.hse = Array.from(B, x => x ? Math.round(x[0] / x[1]) : 0);
+  }
   if (pool && L.length >= 4) {
     const one = l => { const t = l.totalTimerTime ?? l.totalElapsedTime, s = l.totalStrokes || null; return { t, s, swolf: s ? t + s : null, rate: l.avgSwimmingCadence ?? (s ? s / t * 60 : null), stroke: l.swimStroke || null }; };
     const xs = L.map(one), agg = a => ({ pace: R(mean(a.map(x => x.t)) / pool * 100), swolf: R(mean(a.map(x => x.swolf).filter(Boolean)), 1), rate: R(mean(a.map(x => x.rate).filter(Boolean)), 1), dps: R(pool / mean(a.map(x => x.s).filter(Boolean)), 2) });

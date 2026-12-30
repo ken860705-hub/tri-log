@@ -447,23 +447,25 @@ const FIT_RETRY = 6 * 3600e3; // 失敗過的，6 小時後再試一次
 async function fitOne(a, V, an) {
   const got = await fitFetch(a.id.slice(1));
   if (got.busy) return 'busy';
-  if (!got.buf) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: got.why, at: Date.now() }; return got.why; }
+  // 已經有分析結果、只是要補新欄位時，下載或解析失敗不要把原本的結果蓋掉，只記下這次失敗（6 小時內不再重試）
+  const keep = an[a.id]?.v === V ? an[a.id] : null, fail = why => { an[a.id] = keep ? { ...keep, re: { why, at: Date.now() } } : { v: 0, err: (an[a.id]?.err || 0) + 1, why, at: Date.now() }; return why; };
+  if (!got.buf) return fail(got.why);
   try {
     const res = analyzeMod.analyze(got.buf, a); an[a.id] = res;
     if (!deleting) setDoc(ref('users', user.uid, 'an', a.id), { j: JSON.stringify(res), at: serverTimestamp() }).catch(() => {});
     return 'ok';
-  } catch (e) { an[a.id] = { v: 0, err: (an[a.id]?.err || 0) + 1, why: '檔案讀不懂：' + (e.message || e), at: Date.now() }; return an[a.id].why; }
+  } catch (e) { return fail('檔案讀不懂：' + (e.message || e)); }
 }
 async function runFitQueue() { if (deleting) return;
   const key = typeof gKey === 'function' && gKey(), link = !!gOAuth?.refresh;
   if (fitBusy || !user || window.ACCT_STUDENT || !window.S || S.meta?.ownerLinked || !(key || link) || !proxyUrl()) return;
   fitBusy = true;
   try {
-    analyzeMod ||= await import('./scripts/analyze-fit.mjs');
+    analyzeMod ||= await import('./scripts/analyze-fit.mjs?v=7');
     const V = analyzeMod.ANALYSIS_V, an = window.ACCT_AN || (window.ACCT_AN = {}), now = Date.now();
     const have = link && !key ? new Set(JSON.parse(getLS(LS_GFILES) || '[]')) : null;
     const recent = typeof addDays === 'function' ? addDays(todayStr(), -14) : '';
-    const stale = (x, a) => !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY)) || (x.v === V && a.sport === 'bike' && x.hasPower && x.hs && !x.hv && a.date >= recent) || (x.v === V && ['bike', 'run'].includes(a.sport) && !x.et && (x.ps || x.vs) && a.date >= addDays(todayStr(), -45)); // 最近 45 天的騎跑：補上經過時間（含暫停），間歇每組的開始時間才對得上手錶 // 最近兩週的騎車：心率改成跟功率同一條時間軸，重新分析一次
+    const stale = (x, a) => (x?.v === V && x.re && now - x.re.at < FIT_RETRY) ? false : !x || (x.v !== V && !(x.err >= 2 && x.at && now - x.at < FIT_RETRY)) || (x.v === V && a.sport === 'bike' && x.hasPower && x.hs && !x.hv && a.date >= recent) || (x.v === V && ['bike', 'run'].includes(a.sport) && !x.et && (x.ps || x.vs) && a.date >= addDays(todayStr(), -45)) || (x.v === V && a.sport === 'swim' && !x.sw2 && analyzeMod.SWIM2 && a.date >= addDays(todayStr(), -60)); // 最近 60 天的游泳：補上划水數、最佳配速、訓練效果、每一趟和心率曲線 // 最近 45 天的騎跑：補上經過時間（含暫停），間歇每組的開始時間才對得上手錶 // 最近兩週的騎車：心率改成跟功率同一條時間軸，重新分析一次
     const todo = (S.acts || []).filter(a => ['bike', 'run', 'swim'].includes(a.sport) && /^g\d+$/.test(a.id) && (!have || have.has(a.id)) && stale(an[a.id], a)).slice(0, 25);
     let n = 0;
     for (const a of todo) {
@@ -483,7 +485,7 @@ window.ACCT_FIT_ONE = async id => {
   const a = (S.acts || []).find(x => x.id === id); if (!a || !/^g\d+$/.test(id)) return '這筆不是 Garmin 的紀錄';
   if (!user) return '還沒登入';
   if (!(typeof gKey === 'function' && gKey()) && !gOAuth?.refresh) return '還沒連結 Garmin';
-  try { analyzeMod ||= await import('./scripts/analyze-fit.mjs'); } catch (e) { return '分析工具載入失敗：' + (e.message || e); }
+  try { analyzeMod ||= await import('./scripts/analyze-fit.mjs?v=7'); } catch (e) { return '分析工具載入失敗：' + (e.message || e); }
   const an = window.ACCT_AN || (window.ACCT_AN = {}); delete an[id];
   const r = await fitOne(a, analyzeMod.ANALYSIS_V, an);
   await saveAnCache(); S.an = { ...S.an, [id]: an[id] }; window.renderAll?.();
