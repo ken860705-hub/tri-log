@@ -112,6 +112,9 @@ function openRaceForm(i) {
   $('#raceSave').onclick = () => {
     const f = $('#raceForm'); if (!f.reportValidity()) return;
     const d = Object.fromEntries(new FormData(f)), item = { name: d.name.trim(), type: d.type, date: d.date, goal: d.goal.trim(), main: !!d.main };
+    // 會員方案：同時管理的賽事上限（只擋新增；已經有的賽事一場都不會被移除）。開關關閉時 limit() 是 null，不限
+    const cap = i == null ? window.TL_MEMBER?.limit('races') : null, upcoming = list.filter(x => x.date >= todayStr()).length;
+    if (cap != null && item.date >= todayStr() && upcoming >= cap) return toast(`免費方案同時管理 ${cap} 場目標賽事；已完成的賽事不算在內`);
     let next = i != null ? list.map((x, k) => k === i ? item : x) : [...list, item];
     if (item.main) next = next.map(x => x === item ? x : { ...x, main: false });
     saveRaces(next);
@@ -741,6 +744,9 @@ function woSegsTxt(t, c = cfg()) {
   });
   return s;
 }
+// 會員方案：逐組比對表。PRO、既有用戶、付費教練的學生直接看；免費每月 3 筆（同一筆重複看不扣）。開關關閉時一律顯示，和原本一樣
+function setsAllowed(a) { const M = window.TL_MEMBER; if (!M || M.can('set_compliance')) return true; return M.useOnce('interval_analysis', a?.id); }
+const setsLock = () => window.TL_MEMBER.lockHtml('set_compliance', { note: `免費方案每月可以看 ${window.TL_MEMBER.limit('interval_month') ?? 3} 筆的逐組比對，這個月已經用完；整體的課表比對照常顯示。` });
 /* 練完：用手錶的分圈（Garmin 泳池的每一段）照順序對課表每一段（暖身、每一組、緩和），距離差 12% 以內才算對上 */
 function swimSets(t, a) {
   const laps = (S.an?.[a.id]?.laps || []).filter(l => l.d > 0 && l.t > 0), hit = new Map(), out = [];
@@ -786,7 +792,7 @@ function swimTxtCard(p, t, a) {
       const V = { ok: ['達標', ''], slow: ['偏慢', 'miss'], fast: ['偏快', 'miss'], short: ['距離不足', 'miss'], done: ['完成', ''] };
       cells.push(['辨識組數', `${R.out.length}/${t.sets} 組`]);
       if (pr.length) cells.push(['達標組數', `${R.out.filter(x => x.v === 'ok').length}/${t.sets}`]);
-      table = `<div class="wo-sets-wrap"><table class="tight wo-sets"><tr><th>組</th><th>距離</th><th>時間</th><th>配速/100m</th><th>目標</th><th>判定</th></tr>${R.out.map((x, k) => `<tr class="${V[x.v][1]}"><td>${k + 1}${x.st.tag ? `<br><small class="muted">${esc(x.st.tag)}</small>` : ''}</td><td>${x.l.d} m</td><td>${mmss(x.l.t)}</td><td><b>${mmss(x.pace)}</b></td><td>${x.st.pace ? (x.st.pace[0] === x.st.pace[1] ? mmss(x.st.pace[0]) : `${mmss(x.st.pace[0])}–${mmss(x.st.pace[1])}`) : '—'}</td><td><b>${V[x.v][0]}</b>${x.l.hr ? `<br><small class="muted">♥ ${x.l.hr}</small>` : ''}</td></tr>`).join('')}</table></div>
+      table = !setsAllowed(a) ? setsLock() : `<div class="wo-sets-wrap"><table class="tight wo-sets"><tr><th>組</th><th>距離</th><th>時間</th><th>配速/100m</th><th>目標</th><th>判定</th></tr>${R.out.map((x, k) => `<tr class="${V[x.v][1]}"><td>${k + 1}${x.st.tag ? `<br><small class="muted">${esc(x.st.tag)}</small>` : ''}</td><td>${x.l.d} m</td><td>${mmss(x.l.t)}</td><td><b>${mmss(x.pace)}</b></td><td>${x.st.pace ? (x.st.pace[0] === x.st.pace[1] ? mmss(x.st.pace[0]) : `${mmss(x.st.pace[0])}–${mmss(x.st.pace[1])}`) : '—'}</td><td><b>${V[x.v][0]}</b>${x.l.hr ? `<br><small class="muted">♥ ${x.l.hr}</small>` : ''}</td></tr>`).join('')}</table></div>
         <p class="small muted">每一段照順序對手錶的分圈（距離和課表差 12% 以內），圖上的白線是實際配速。配速比目標慢 2 秒以上算偏慢、快 4 秒以上算偏快，兩種都不算達標（課表要的強度沒照著游）。</p>`;
     } else {
       const st = S.an?.[a.id], btn = fitBtn(a, 4);
@@ -1077,6 +1083,7 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
         ${R.extra.length ? `<p class="small muted">另外有 ${R.extra.length} 段高強度沒有算進課表組數：${R.extra.map(x => `${clk(x.i * 15)} 起 ${mClock(x.t / 60)}（${x.w ? x.w + ' W' : fmtV(x.avg)}）`).join('、')}</p>` : ''}
         <p class="small muted">偏差＝平均和目標範圍的差距（在範圍內算 0）；時間到每組的 80% 才算完成；完成而且平均落在目標下限 −3% 到上限 +5% 之間才算達標。開始、結束是運動時間（不含暫停）${pause ? '，「手錶」是含暫停的經過時間' : ''}。</p>`;
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率 NP', `${a.np}W`]);
+    if (setTable && !setsAllowed(a)) setTable = setsLock(); // 會員方案：開關關閉時不會進來
   }
   const hrs = a ? woHrSeries(a) : null, segs = a ? woAlign(p.sport, w, act, a) : null, T = woT(p.sport, w, act, a, segs);
   const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${a.avgHr ? `<span>平均 ${a.avgHr}</span>` : ''}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
@@ -1239,6 +1246,7 @@ function openPlanForm(p, init = {}) {
   });
   if (!m0 && p?.wo) fromWo(); else refresh();
   $('#savePlan').onclick = async () => {
+    if (!p) window.TL_MEMBER?.use('plan_manual');
     const fd = new FormData($('#planForm')), f = Object.fromEntries(fd);
     f.sport = $('#f-sport').value;
     if (!f.title) { const t = $('#f-title'); t.focus(); return toast('請填標題'); }
@@ -1341,6 +1349,7 @@ function openAct(id, planId) {
   const planNote = p ? `<h2 style="font-size:14px;margin:16px 0 6px">教練課表：${esc(p.title)}</h2>${woCard(p, a)}${p.note ? `<div class="note">${esc(p.note)}</div>` : ''}` : '';
   // 訓練詳情分成幾段，上方一排可以直接跳過去：摘要、課表比對、圖表、分圈、進階、感覺、附件（內容全部保留）
   const adv = proActDetail(a), hasLaps = /id="ad-laps"/.test(adv);
+  if (planNote) window.TL_MEMBER?.use('plan_compare'); // 功能使用統計（預設關閉）
   const nav = [['ad-sum', '摘要'], planNote && ['ad-plan', '課表比對'], swData && ['ad-data', '數據'], chartsBox && ['ad-chart', '圖表'], hasLaps && ['ad-laps', '分圈'], (adv || zones) && ['ad-adv', '進階'], ['ad-feel', '感覺 RPE'], ['ad-att', '照片附件']].filter(Boolean);
   openSheet(`<div class="grab"></div><h3>${esc(a.name)}</h3>
     <div class="small muted">${a.date.replace(/-/g, '/')}（${wday(a.date)}）${a.start.slice(11, 16)} · ${SPORTS[a.sport]?.name || a.type}${a.device ? ' · ' + esc(a.device) : ''}</div>
@@ -1456,10 +1465,12 @@ function sleepSummary() {
 function renderStats() {
   if (PRO.view !== 'overview') return renderPro();
   S.charts.forEach(c => c.destroy()); S.charts = [];
-  const c = cfg(), t = todayStr(), R = S.range;
+  const c = cfg(), t = todayStr(), tLim = window.TL_MEMBER?.limit('trend_days'), R = tLim ? Math.max(1, Math.ceil(tLim / 7)) : S.range;
   const ws0 = addDays(weekStart(t), -(R - 1) * 7), weeks = [...Array(R)].map((_, i) => addDays(ws0, i * 7));
   const inRange = S.acts.filter(a => a.date >= ws0);
-  const btns = [8, 12, 24].map(n => `<button data-range="${n}" class="${R === n ? 'on' : ''}">近 ${n} 週</button>`).join('');
+  // 會員方案：免費方案的訓練趨勢範圍（開關關閉時 limit() 是 null，和原本一樣是近 8／12／24 週）
+  const tDays = window.TL_MEMBER?.limit('trend_days'), tW = tDays ? Math.max(1, Math.ceil(tDays / 7)) : null;
+  const btns = tW ? `<button data-range="${tW}" class="on">近 ${tW} 週</button>${[8, 12, 24].map(n => `<button disabled title="PRO">近 ${n} 週 <small class="mb-pro">PRO</small></button>`).join('')}` : [8, 12, 24].map(n => `<button data-range="${n}" class="${R === n ? 'on' : ''}">近 ${n} 週</button>`).join('');
   const tot = s => inRange.filter(a => a.sport === s), SP = sportsShown(inRange); // 有勾的運動，加上這段期間有紀錄的
   const sumH = s => hrs(tot(s).reduce((x, a) => x + a.moving, 0));
   const sumKm = s => km(tot(s).reduce((x, a) => x + okDist(a), 0)); // 距離異常的那幾筆不算進總量（core.js dq）
@@ -1469,8 +1480,8 @@ function renderStats() {
       <table><tr><th>項目</th><th>次數</th><th>距離</th><th>時數</th></tr>
       ${SP.map(s => `<tr><td><span style="color:${SPORTS[s].color}">●</span> ${SPORTS[s].name}</td><td>${tot(s).length}</td><td>${s === 'strength' ? '–' : s === 'swim' ? (tot(s).reduce((x, a) => x + okDist(a), 0) / 1000).toFixed(1) + ' km' : sumKm(s) + ' km'}</td><td>${sumH(s)} 時</td></tr>`).join('')}</table></div>
     <div class="card"><h2>每週訓練時數</h2>${legend(SP.map(s => [SPORTS[s].name, SPORTS[s].hex]))}<div class="chart"><canvas id="cWeek"></canvas></div></div>
-    <div class="card"><h2>體能與疲勞 <small>訓練壓力指數</small></h2>${legend([['體能 CTL', '#338ced', 1], ['疲勞 ATL', '#e76624', 1]])}<div class="chart"><canvas id="cFit"></canvas></div>
-      <h2 style="margin-top:14px">狀態 TSB <small>正值＝新鮮，負值＝疲勞</small></h2><div class="chart short"><canvas id="cTsb"></canvas></div></div>
+    ${window.TL_MEMBER && !TL_MEMBER.can('pmc_history') ? TL_MEMBER.lockHtml('pmc_history', { note: '首頁的體能、疲勞、狀態當日數值照常顯示。' }) : `<div class="card"><h2>體能與疲勞 <small>訓練壓力指數</small></h2>${legend([['體能 CTL', '#338ced', 1], ['疲勞 ATL', '#e76624', 1]])}<div class="chart"><canvas id="cFit"></canvas></div>
+      <h2 style="margin-top:14px">狀態 TSB <small>正值＝新鮮，負值＝疲勞</small></h2><div class="chart short"><canvas id="cTsb"></canvas></div></div>`}
     ${(() => { const cards = [SP.includes('run') && `<div class="card"><h2>跑步配速 <small>每次平均，越低越快</small></h2>${legend([['每次跑步', '#00a888', 'pt'], ['近 4 次平均', '#00a888', 1], [`閾值 ${c.runThresholdPace}/km`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cRun"></canvas></div></div>`, SP.includes('bike') && `<div class="card"><h2>自行車功率 <small>標準化功率</small></h2>${legend([['每次騎乘', '#e76624', 'pt'], ['近 4 次平均', '#e76624', 1], [`FTP ${c.ftp} W`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cBike"></canvas></div></div>`, SP.includes('swim') && `<div class="card"><h2>游泳配速 <small>每 100m，越低越快</small></h2>${legend([['每次游泳', '#338ced', 'pt'], ['近 4 次平均', '#338ced', 1], [`CSS ${c.cssPer100m}`, '#9c9c9c', 1]])}<div class="chart"><canvas id="cSwim"></canvas></div></div>`, `<div class="card"><h2>心率區間分布 <small>近 4 週 · 儲備心率</small></h2><div class="chart"><canvas id="cZone"></canvas></div></div>`].filter(Boolean), out = [];
       for (let i = 0; i < cards.length; i += 2) out.push(`<div class="two">${cards[i]}${cards[i + 1] || ''}</div>`);
       return out.join(''); })()}
@@ -1505,7 +1516,7 @@ function renderStats() {
     scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() } } },
     ...extra,
   });
-  S.charts.push(new Chart($('#cFit'), {
+  if ($('#cFit')) S.charts.push(new Chart($('#cFit'), {
     type: 'line',
     data: { labels: fit.map(f => md(f.d)), datasets: [
       { label: '體能 CTL', data: fit.map(f => +f.ctl.toFixed(1)), borderColor: '#338ced' },
@@ -1513,7 +1524,7 @@ function renderStats() {
     ] },
     options: lineOpt(),
   }));
-  S.charts.push(new Chart($('#cTsb'), {
+  if ($('#cTsb')) S.charts.push(new Chart($('#cTsb'), {
     type: 'bar',
     data: { labels: fit.map(f => md(f.d)), datasets: [{ label: '狀態 TSB', data: fit.map(f => +(f.ctl - f.atl).toFixed(1)), backgroundColor: fit.map(f => f.ctl - f.atl >= 0 ? '#338ced' : '#eb6263'), borderRadius: 2, categoryPercentage: 1, barPercentage: 0.8 }] },
     options: { interaction: { mode: 'index', intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { grid: { color: GRID() } } } },

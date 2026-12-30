@@ -78,6 +78,9 @@ async function upsertPlans(items) {
   renderAll();
 }
 function openPasteForm() {
+  // 會員方案：只有開啟額度限制後才可能擋（現在正式環境不會）；教練幫學生貼不算學生的額度
+  const M = window.TL_MEMBER, lf = mode() === 'coach' || window.ACCT_STUDENT ? null : M?.left('line_import_month');
+  if (lf === 0) return openSheet(`<h3>貼上 LINE 課表</h3>${M.lockHtml('line_import', { note: `免費方案每月可以匯入 ${M.limit('line_import_month')} 次，這個月已經用完；手動新增課表不受影響。` })}<div class="row-btns"><button class="btn ghost" data-close>關閉</button></div>`);
   openSheet(`<h3>貼上 LINE 課表</h3>
     <p class="small muted" style="line-height:1.6">在 LINE 行事曆打開教練的活動 →「分享」或長按複製，整段貼到下面。可以一次貼很多筆，網站會自動找出日期、時間和項目。</p>
     <textarea id="pasteIn" class="paste" placeholder="例如：\n長閾值間歇\n12/31（四）09:00~10:00\n4×12分 Z4，組間休 4 分\n\n輕鬆跑或輕鬆游\n1/1（五）09:00"></textarea>
@@ -98,7 +101,7 @@ function openPasteForm() {
         p.title = v('title').value.trim() || p.title; p.date = v('date').value || p.date; p.time = v('time').value || null; p.sport = v('sport').value; p.alt = p.alt.filter(x => x !== p.sport); return p; }).filter(Boolean);
       if (!out.length) return toast('沒有勾選任何課表');
       const b = $('#pasteSave'); b.disabled = true; b.textContent = '儲存中…';
-      try { await upsertPlans(out); closeSheet(); } catch (e) { b.disabled = false; b.textContent = '建立勾選的課表'; toast(e.message); }
+      try { await upsertPlans(out); if (lf != null || M?.state().flags.usage_tracking_enabled) M?.use('line_import'); closeSheet(); } catch (e) { b.disabled = false; b.textContent = '建立勾選的課表'; toast(e.message); }
     };
   };
 }

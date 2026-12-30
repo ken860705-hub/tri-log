@@ -16,7 +16,10 @@ const pts = (data, color) => ({ data, showLine: false, borderColor: color, backg
 const roll = (data, color, n = 4) => ({ data: data.map((_, i) => mean2(data.slice(Math.max(0, i - n + 1), i + 1))), borderColor: color, borderWidth: 2, pointRadius: 0, pointHoverRadius: 0, tension: 0.3 });
 const pnote = s => `<p class="small muted" style="margin:8px 0 0;line-height:1.6">${s}</p>`;
 const emptyC = s => `<div class="empty">${s}</div>`;
-const card = (title, body, sub = '') => `<div class="card"><h2>${title}${sub ? ` <small>${sub}</small>` : ''}</h2>${body}</div>`;
+// 會員方案：這些分析卡片屬於 PRO。開關關閉時 can() 一律 true，畫面和原本一樣
+const CARD_FEAT = { '功率曲線': 'power_curve', '心率解耦': 'hr_drift', '同心率下的配速': 'run_efficiency', '跑步動態': 'run_efficiency', '游泳效率': 'swim_efficiency', '前後段效率': 'swim_efficiency', '訓練趨勢比較': 'period_compare', '訓練負荷與恢復的關聯': 'recovery_load' };
+const card = (title, body, sub = '') => { const f = CARD_FEAT[title]; if (f && window.TL_MEMBER && !TL_MEMBER.can(f)) return TL_MEMBER.lockHtml(f); return `<div class="card"><h2>${title}${sub ? ` <small>${sub}</small>` : ''}</h2>${body}</div>`; };
+const VIEW_FEAT = { brick: 'brick', ability: 'threshold_tracking' };
 const chartBox = (id, cls = '') => `<div class="chart ${cls}"><canvas id="${id}"></canvas></div>`;
 function srTable(lp) {
   const ok = lp.filter(p => p.y >= 60 && p.y <= 240 && p.x > 0), g = {};
@@ -433,13 +436,15 @@ function renderPro() {
   S.charts.forEach(c => c.destroy()); S.charts = [];
   if (!proViews().some(([k]) => k === PRO.view)) { PRO.view = 'overview'; return renderStats(); }
   $('#tab-stats').innerHTML = `${sampleBanner()}${proNav()}<div id="proBody"></div>`;
+  const vf = VIEW_FEAT[PRO.view];
+  if (vf && window.TL_MEMBER && !TL_MEMBER.can(vf)) { $('#proBody').innerHTML = TL_MEMBER.lockHtml(vf); return; }
   ({ bike: renderBike, run: renderRun, swim: renderSwim, brick: renderBrick, ability: renderAbility, recovery: renderRecovery, report: renderReport })[PRO.view]();
   const fitN = Object.values(S.an || {}).filter(x => x.v).length;
   if (!fitN && ['bike', 'run', 'swim', 'brick'].includes(PRO.view)) $('#proBody').insertAdjacentHTML('afterbegin', `<div class="banner">${S.meta.browser ? '目前是「Garmin 直接同步」模式，只有 Garmin 摘要數據。分段、間歇、解耦等需要逐秒數據的分析，要用網站主人的 GitHub 自動同步才會有。' : '正在等 Garmin 的 FIT 檔分析，下次自動同步後就會出現分段、間歇、解耦等分析。'}</div>`);
 }
 document.addEventListener('click', e => {
   const v = e.target.closest('[data-pro-view]');
-  if (v) { PRO.view = v.dataset.proView; window.scrollTo(0, 0); return renderStats(); }
+  if (v) { PRO.view = v.dataset.proView; if (['bike', 'run', 'swim', 'recovery', 'report'].includes(PRO.view)) window.TL_MEMBER?.use('view_' + PRO.view); window.scrollTo(0, 0); return renderStats(); }
   const s = e.target.closest('[data-pro-span],[data-pro-bike],[data-pro-swim],[data-pro-rep],[data-pro-off]');
   if (!s) return;
   const d = s.dataset;

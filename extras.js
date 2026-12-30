@@ -154,6 +154,12 @@ function openAppSettings() {
     <div class="set-group"><div class="set-h">外觀</div><div class="seg3" id="thSeg">${[['light', '☀️ 淺色'], ['dark', '🌙 深色'], ['system', '📱 跟系統']].map(([k, n]) => `<button data-th="${k}" class="${th === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     <div class="set-group"><div class="set-h">語言</div><div class="seg3 seg2" id="lnSeg" translate="no">${[['zh-Hant', '中文'], ['en', 'English']].map(([k, n]) => `<button data-ln="${k}" class="${(window.LANG || 'zh-Hant') === k ? 'on' : ''}">${n}</button>`).join('')}</div></div>
     ${window.ACCT_STUDENT || mode() === 'coach' ? '' : `<div class="set-group"><div class="set-h">運動項目</div>${sportsPicker()}<p class="small muted" style="margin:6px 0 0;line-height:1.6">能力基準、區間、分析和賽事選單只列你有勾的。手錶紀錄全部照常保存，也照常算進訓練量。</p></div>`}
+    ${(() => { const M = window.TL_MEMBER; if (!M || window.ACCT_STUDENT) return ''; const st = M.state(), out = [];
+      // 會員方案：只有測試環境、管理員，或之後正式啟用時才出現；現在一般使用者看不到
+      if (M.visible() || st.preview) out.push(`<div class="set-group"><div class="set-h">會員方案</div><div class="src-row"><span class="src-ic" style="background:#bfff00;color:#000">★</span><div class="src-t"><b>${M.plan('athlete').name}${window.ACCT_COACH ? ' · ' + M.plan('coach').name : ''}</b><small>${M.legacy() ? '既有用戶：原本的功能全部保留' : '查看方案、額度與訂閱'}</small></div><button class="btn ghost" data-member-open="athlete">查看</button></div></div>`);
+      if (st.isAdmin || st.sandbox) out.push(`<div class="set-group"><div class="set-h">管理員</div><div class="src-row"><span class="src-ic" style="background:#111;border:1px solid #444">⚙</span><div class="src-t"><b>會員管理後台</b><small>營運總覽、會員、方案、優惠碼、功能開關</small></div><a class="btn ghost" href="${st.sandbox ? 'sandbox/admin.html' : 'admin/'}">打開</a></div>
+        <div class="src-row"><div class="src-t"><b>用某個方案預覽限制</b><small>只影響這個分頁，不會改任何人的方案</small></div><select id="mbPrev" class="mb-sel"><option value="">不預覽</option>${['athlete_free', 'athlete_pro'].map(k => `<option value="${k}" ${st.preview?.athlete === k ? 'selected' : ''}>${st.plans[k]?.name || k}</option>`).join('')}${['coach_free', 'coach_pro'].map(k => `<option value="c:${k}" ${st.preview?.coach === k ? 'selected' : ''}>${st.plans[k]?.name || k}</option>`).join('')}</select></div></div>`);
+      return out.join(''); })()}
     <div class="set-group"><div class="set-h">資料同步</div>
       <div class="src-row"><span class="src-ic" style="background:#0a7ac4">G</span><div class="src-t"><b>Garmin</b><small>活動 · 睡眠 · HRV · Body Battery</small></div>${(window.ACCT_BETA ? gLinked() : gKey()) || mode() === 'owner' ? '<span class="src-on">● 已連結</span>' : '<button class="btn ghost" id="srcGarmin">連結</button>'}</div>
       <div class="src-row"><span class="src-ic" style="background:#111;border:1px solid #444">C</span><div class="src-t"><b>COROS</b><small>上傳手錶檔案（一鍵連結申請中）</small></div><button class="btn ghost" data-src-up>上傳</button></div>
@@ -171,6 +177,7 @@ function openAppSettings() {
   $('#calDl').onclick = exportCalendar;
   $('#setBase').onclick = () => openSettings();
   bindSportsPicker();
+  const mp = document.getElementById('mbPrev'); if (mp) mp.onchange = () => { const v = mp.value, cur = window.TL_MEMBER.state().preview || {}; const nx = !v ? null : v.startsWith('c:') ? { ...cur, coach: v.slice(2) } : { ...cur, athlete: v }; window.TL_MEMBER.setPreview(nx); renderAll(); toast(v ? '預覽中：只影響這個分頁' : '已取消預覽'); };
 }
 function addGear() {
   const rb = $('#refreshBtn'); if (!rb || $('#gearBtn')) return;

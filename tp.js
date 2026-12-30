@@ -25,7 +25,7 @@ const CP_TXT = { g: '照課表完成', y: '差一點', r: '沒完成', n: '', re
 function tile(r, wide) {
   const p = r.p, a = r.a, s = SPORTS[p.sport] || SPORTS.other, c = comp(r);
   if (p.sport === 'rest') return `<div class="cal-t cp-rest${wide ? ' item' : ''}" data-plan="${esc(p.id)}" data-act=""><span class="ct-s">休</span><span class="ct-n">${esc(p.title || '休息')}</span></div>`;
-  const bad = !a && +p.mins > 720, m = a ? a.moving / 60 : okMin(p), t = Math.round(a ? tss(a) : planTss(p));
+  const bad = !a && +p.mins > 720, m = a ? a.moving / 60 : okMin(p), t = Math.round(a ? tss(a) : window.TL_MEMBER && !TL_MEMBER.can('estimated_tss') ? 0 : planTss(p)); // 預估 TSS：會員方案開關關閉時照常顯示
   return `<div class="cal-t cp-${c}${wide ? ' item' : ''}" data-plan="${esc(p.id)}" data-act="${a ? a.id : ''}" style="--sc:${s.hex}" title="${esc(p.title)}">
     <span class="ct-s">${s.short}</span><span class="ct-n">${esc(p.title)}</span><span class="ct-m">${bad ? '<b class="bad-t" title="課表時間可能填錯">時間?</b>' : m ? hmin(m) : ''}${t ? `<i class="${a ? '' : 'est'}" title="${a ? '實際' : '預估'} TSS"><span class="tl">TSS </span>${a ? '' : '<b class="est-m">≈</b>'}${t}${a ? '' : '<small>預估</small>'}</i>` : ''}</span></div>`;
 }

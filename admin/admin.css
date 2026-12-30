@@ -1,0 +1,46 @@
+/* 會員管理後台：沿用 trilog 的黑白＋螢光綠 */
+.ad-body { max-width: 1100px; margin: 0 auto; padding: 0 14px 120px; }
+.ad-top { display: flex; align-items: center; gap: 10px; padding: 16px 0 10px; }
+.ad-top b { font-size: 15px; }
+.ad-who { margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+.ad-nav { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 12px; position: sticky; top: 0; background: var(--bg); z-index: 5; scrollbar-width: none; }
+.ad-nav button { flex: none; font: inherit; font-size: 14px; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--text-secondary); cursor: pointer; }
+.ad-nav button.on { background: #bfff00; color: #000; border-color: #bfff00; font-weight: 700; }
+.ad-main .tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ad-main .sh { margin: 18px 0 8px; }
+.ad-search input { width: 100%; font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: inherit; margin-bottom: 10px; }
+.ad-list { display: grid; gap: 6px; }
+.ad-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; text-align: left; font: inherit; color: inherit; background: var(--surface-1, rgba(255,255,255,.03)); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
+.ad-row b { display: block; } .ad-row small { color: var(--text-secondary); font-size: 12px; }
+.ad-row > small { grid-column: 1 / -1; }
+.ad-tags { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.tag { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); white-space: nowrap; }
+.tag.pro { background: #bfff00; color: #000; border-color: #bfff00; }
+.tag.lg { border-color: #bfff00; color: #bfff00; }
+html.light .tag.lg { color: #3d5200; border-color: #8fb800; }
+.ad-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; font-size: 12px; color: var(--text-secondary); margin: 4px 0 10px; }
+.ad-kv b { display: block; color: var(--text-primary); font-size: 14px; margin-top: 2px; word-break: break-all; }
+.ad-side { display: grid; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ad-side:first-of-type { border-top: 0; }
+.ad-side b { display: block; font-size: 16px; } .ad-side small { color: var(--text-secondary); font-size: 12px; }
+.ad-days { width: 76px; font: inherit; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; }
+.ad-log { padding: 8px 0; border-top: 1px solid var(--line); } .ad-log b { display: block; font-size: 14px; } .ad-log small { color: var(--text-secondary); font-size: 12px; }
+.ad-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; }
+.ad-form label { display: grid; gap: 4px; font-size: 12px; color: var(--text-secondary); }
+.ad-form input:not([type=checkbox]), .ad-form select { font: inherit; font-size: 15px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--text-primary); }
+.ad-form .full { grid-column: 1 / -1; }
+.ad-form label.chk { display: flex; align-items: flex-start; gap: 8px; color: var(--text-primary); font-size: 14px; }
+.ad-form label.chk input { margin-top: 3px; accent-color: #bfff00; }
+.ad-sub { font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-top: 6px; }
+.ad-feats { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 12px; }
+.ad-plan summary { cursor: pointer; padding: 2px 0 10px; }
+.ad-tbl { overflow-x: auto; }
+.ad-tbl td, .ad-tbl th { white-space: nowrap; vertical-align: top; }
+.ad-tbl tr.off td { opacity: .5; }
+.spark { display: inline-flex; align-items: flex-end; gap: 1px; height: 22px; width: 92px; }
+.spark i { flex: 1; background: #bfff00; min-height: 1px; border-radius: 1px; }
+.ad-emer { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.ad-gate { max-width: 440px; margin: 40px auto; }
+.btn.sm { padding: 5px 10px; font-size: 12px; }
+.ad-main .tile .v { font-size: clamp(20px, 3.2vw, 28px); }
+@media (min-width: 900px) { .ad-body { padding: 0 24px 60px; } }

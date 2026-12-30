@@ -1730,3 +1730,21 @@ Z5 速度	Z5 Speed
 上面是你在「目標」頁設定的跑步閾值配速，每次修改都會記錄。	Above is the run threshold pace you set on the Goals page; every change is recorded.
 上面是你在「目標」頁設定的 CSS。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。	Above is the CSS you set on the Goals page. The hill chart shows each swim's fastest 400 m as pace per 100 m (measured by Garmin), a useful reference for CSS; higher is faster.
 最大心率 {0}	Max HR {0}
+免費方案每月可以匯入 {0} 次，這個月已經用完；手動新增課表不受影響。	The free plan includes {0} imports a month and this month's are used. Adding sessions by hand still works.
+免費方案每月可以看 {0} 筆的逐組比對，這個月已經用完；整體的課表比對照常顯示。	The free plan includes per-set comparison for {0} sessions a month and this month's are used. The overall plan comparison still shows.
+首頁的體能、疲勞、狀態當日數值照常顯示。	Today's fitness, fatigue and form on the home page still show.
+免費方案同時管理 {0} 場目標賽事；已完成的賽事不算在內	The free plan manages {0} upcoming race at a time; finished races don't count
+會員方案	Membership
+查看方案、額度與訂閱	Plans, limits and subscription
+既有用戶：原本的功能全部保留	Existing member: everything you had stays
+查看	View
+管理員	Admin
+會員管理後台	Membership admin
+營運總覽、會員、方案、優惠碼、功能開關	Overview, members, plans, promo codes, feature flags
+打開	Open
+用某個方案預覽限制	Preview a plan’s limits
+只影響這個分頁，不會改任何人的方案	Only this tab; nobody's plan changes
+不預覽	No preview
+預覽中：只影響這個分頁	Previewing (this tab only)
+已取消預覽	Preview off
+你的教練方案最多管理 {0} 位學生，已經有 {1} 位	Your coach plan allows {0} athletes and you already have {1}

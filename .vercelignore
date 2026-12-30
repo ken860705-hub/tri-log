@@ -14,3 +14,7 @@ scripts/*
 /config.json
 # Android App 的原始碼（打包好的 APK 放在 app/）
 /android
+
+# 會員系統的文件與測試不放上網站
+/docs
+/tests

@@ -11,7 +11,7 @@
 //   links/{學生}_{教練}          教練用邀請碼加入後建立；學生或教練都可以刪掉（解除）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, deleteUser, reauthenticateWithPopup } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField, collection, getDocs, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, writeBatch } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField, collection, getDocs, query, where, onSnapshot, runTransaction, serverTimestamp, Timestamp, writeBatch, increment } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyDeNqigdkMaZOEEYdrpjVPpbNGPcIsw2Yc',
@@ -218,6 +218,7 @@ async function garminSync({ full = false, quiet = false } = {}) {
     window.setSync?.(null);
     window.applyBrowserData?.(data);
     if (!quiet) say(n ? `已同步 Garmin ✓（${n} 筆更新）` : 'Garmin 已是最新 ✓');
+    window.TL_MEMBER?.use('garmin_sync'); // 功能使用統計：只在會員系統開啟且統計開啟時才記
     gLog({ okAt: new Date().toISOString(), state: 'ok', err: '', n, newest: data.acts[0] ? { start: data.acts[0].start, name: data.acts[0].name } : null });
     return true;
   } catch (e) { window.setSync?.(null); gLog({ state: 'fail', err: e.message }); if (!quiet) say(e.message); return false; }
@@ -497,6 +498,7 @@ window.ACCT_FIT_ONE = async id => {
 const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => [...crypto.getRandomValues(new Uint8Array(8))].map(x => CODE_CH[x % 32]).join('');
 async function makeInvite() {
+  window.TL_MEMBER?.use('coach_invite');
   const code = newCode();
   await setDoc(ref('invites', code), { student: user.uid, name: user.displayName || '', exp: Timestamp.fromMillis(Date.now() + 7 * 864e5), at: serverTimestamp() });
   return code;
@@ -509,12 +511,24 @@ async function joinByCode(code) {
   const v = inv.data();
   if (v.exp.toMillis() < Date.now()) throw new Error('邀請碼已過期，請學生再產生一次');
   if (v.student === user.uid) throw new Error('這是你自己的邀請碼');
+  // 會員方案的學生上限：只在額度限制開啟時、而且是「新增」學生才檢查；已經有的學生、既有教練永遠不受影響
+  try {
+    const M = window.TL_MEMBER;
+    if (M && !M.state().loaded) await Promise.race([memberP || loadMembership(), new Promise(r => setTimeout(r, 4000))]); // 剛打開網站就按邀請連結：先等會員設定讀完（最多 4 秒，讀不到就照原本流程）
+    const already = await getDoc(ref('links', `${v.student}_${user.uid}`)).then(d => d.exists(), () => false); // 還不是教練時，規則會拒絕讀這份文件＝不存在
+    if (M?.quotaOn() && !already) {
+      const n = (await myLinks('coach').catch(() => null))?.length;
+      const r = n == null ? { ok: true } : M.canAddStudent(n);
+      if (!r.ok) throw Object.assign(new Error(`你的教練方案最多管理 ${r.cap} 位學生，已經有 ${n} 位`), { code: 'student_cap' });
+    }
+  } catch (e) { if (e.code === 'student_cap') throw e; console.warn('membership cap check', e); }
   await setDoc(ref('links', `${v.student}_${user.uid}`), { student: v.student, coach: user.uid, studentName: v.name || '', coachName: user.displayName || '教練', code, at: serverTimestamp() });
   return v.name || '學生';
 }
 const myLinks = async field => (await getDocs(query(collection(db, 'links'), where(field, '==', user.uid)))).docs.map(d => ({ id: d.id, ...d.data() }));
 
 async function viewStudent(l) {
+  window.TL_MEMBER?.use('coach_view_student');
   say('讀取學生數據中…');
   const s = l.student;
   const [u, g, pl, ans] = await Promise.all([getDoc(ref('users', s)), getDoc(ref('users', s, 'shared', 'garmin')), getDoc(ref('users', s, 'shared', 'plan')).catch(() => null), getDocs(collection(db, 'users', s, 'an')).catch(() => null)]);
@@ -929,7 +943,7 @@ function saveLinksCache() { try { rawSet.call(localStorage, LS_LINKS(), JSON.str
 function setCoaches(list) { myCoaches = list.map(l => l.coachName || '教練'); linkErr = false; saveLinksCache(); coachLine(); }
 function setStudents(list) { myStudents = list.map(l => l.studentName || '學生'); saveLinksCache(); coachMode(); coachLine(); }
 function coachMode() {
-  const on = myStudents.length > 0, was = !!window.ACCT_COACH; window.ACCT_COACH = on;
+  const on = myStudents.length > 0, was = !!window.ACCT_COACH; window.ACCT_COACH = on; window.ACCT_STUDENT_COUNT = myStudents.length;
   if (on) ensureStudentsTab(); else { $q('nav.bottom [data-tab="students"]')?.remove(); $q('nav.bottom [data-tab="self"]')?.remove(); }
   if (on !== was) { window.renderAll?.(); if (on && !['students', 'settings'].includes(curSection()) && !window.ACCT_STUDENT) goSection(curSection()); }
   syncNav();
@@ -989,6 +1003,56 @@ async function acceptInvite(raw) {
   say(linked ? `你已經是 ${name} 的教練，點他就能看數據` : `已成為 ${name} 的教練 ✓ 點他就能看數據`);
 }
 
+/* ---------- 會員方案（membership.js）：只讀新的集合，不改任何既有資料；讀不到、沒權限、逾時 → 照原本流程 ---------- */
+function memberAdapter() {
+  const uid = () => user.uid, D = async (...p) => { const s = await getDoc(ref(...p)); return s.exists() ? s.data() : null; };
+  return {
+    flags: () => D('meta', 'flags'),
+    isAdmin: async () => !!(await D('admins', uid())),
+    plans: async () => (await D('meta', 'plans'))?.plans || null,
+    entitlements: () => D('entitlements', uid()),
+    subscriptions: () => D('subscriptions', uid()),
+    // 我的教練裡有沒有付費教練（只讀教練公開的「是否 PRO」，不讀教練的任何其他資料）
+    coachPro: async () => { const ls = await getDocs(query(collection(db, 'links'), where('student', '==', uid()))); for (const l of ls.docs) { const p = await D('memberPub', l.data().coach).catch(() => null); if (p?.coachPro) return true; } return false; },
+    usage: async () => { const d = await D('usage', uid()), m = window.TL_MEMBER.ym(); return d?.m?.[m] ? { month: m, counts: d.m[m] } : null; },
+    // 只記功能代碼、日期、次數；不記任何訓練內容、健康數據、備註或金鑰
+    track: async (f, o) => {
+      const m = window.TL_MEMBER.ym();
+      if (o.count) await setDoc(ref('usage', uid()), { m: { [m]: { [f]: increment(1) } }, at: serverTimestamp() }, { merge: true });
+      if (o.event) await setDoc(ref('events', `${uid()}_${Date.now().toString(36)}`), { u: uid(), f, d: new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), t: serverTimestamp() });
+    },
+  };
+}
+let memberP = null;
+function loadMembership() { return (memberP = loadMembership0()); }
+async function loadMembership0() {
+  const M = window.TL_MEMBER; if (!M || !user) return;
+  const before = JSON.stringify([M.enforcing(), M.quotaOn(), M.visible()]);
+  try { await M.load(memberAdapter(), user, { sandbox: !!window.TL_SANDBOX }); } catch (e) { console.warn('membership load', e); return; }
+  // 會員總開關開啟後才記「最近使用時間、身份、是否連 Garmin」給後台統計（只放基本資料，不放訓練數據）；現在正式環境是關閉的，不會寫
+  if (!M.off()) {
+    try {
+      const r = ref('members', user.uid), had = (await getDoc(r)).exists();
+      await setDoc(r, { name: user.displayName || '', email: user.email || '', lastSeenAt: serverTimestamp(), roles: { athlete: true, coach: !!window.ACCT_COACH }, garminLinked: !!gOAuth?.refresh, ...(had ? {} : { firstSeenAt: serverTimestamp(), createdAt: user.metadata?.creationTime || null, source: new URLSearchParams(location.search).get('ref') || (sessionStorage.getItem('trilog.chSeen') ? 'invite' : 'direct') }) }, { merge: true });
+    } catch (e) { console.info('membership member', e?.code || e); }
+  }
+  // 狀態有變（例如管理員打開了限制）才重畫；開關都關著時不重畫，正在操作的畫面不受影響
+  if (JSON.stringify([M.enforcing(), M.quotaOn(), M.visible()]) !== before) window.renderAll?.();
+}
+window.ACCT_MEMBER_RELOAD = loadMembership;
+// 會員方案頁用：查優惠碼（只讀這一張）、測試環境存模擬訂閱。正式網站不能寫訂閱（安全規則也只准管理員／金流後端寫）
+window.ACCT_PROMO_GET = async code => { const c = String(code || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, ''); if (!c) return null; try { const d = await getDoc(ref('promos', c)); return d.exists() ? { code: c, ...d.data() } : null; } catch { return null; } };
+window.ACCT_MEMBER_SAVE_SUB = async (side, sub, note) => {
+  if (!window.TL_SANDBOX) throw new Error('只有測試環境可以存模擬訂閱');
+  window.__SB_BACKEND = true; // 測試環境：模擬金流後端寫入（正式環境的訂閱只由金流後端或管理員寫）
+  try {
+    await setDoc(ref('subscriptions', user.uid), { [side]: sub, updatedAt: serverTimestamp() }, { merge: true });
+    await setDoc(ref('subscriptions', user.uid, 'history', Date.now().toString(36)), { side, plan: sub.plan, status: sub.status, cycle: sub.cycle || null, amount: sub.amount ?? null, provider: sub.provider, test: true, note: note || '', at: serverTimestamp() });
+    if (side === 'coach') await setDoc(ref('memberPub', user.uid), { coachPro: window.TL_MEMBER.subActive(sub) && /pro|team|club|enterprise/.test(sub.plan) }, { merge: true });
+  } finally { window.__SB_BACKEND = false; }
+  await loadMembership(); window.renderAll?.();
+};
+
 /* ---------- 啟動：登入完成並取回雲端資料後，網站才開始載入 ---------- */
 let started = false;
 getRedirectResult(auth).catch(e => showLogin('登入失敗（' + (e.code || e.message) + '）'));
@@ -1007,6 +1071,7 @@ onAuthStateChanged(auth, async u => {
   if (!pulled) window.setSync?.('正在讀取雲端資料…');
   window.__acctResolve();
   hookSettings(); hookPlanDetail(); hookHomeCoach();
+  pullP.then(() => loadMembership()).catch(() => {}); // 不等它：會員資料讀不到也不影響網站
   if (!pulled) {
     await pullP;
     window.setSync?.(null);

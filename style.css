@@ -1000,3 +1000,39 @@ table.laps tr.tot td { font-weight: 700; border-top: 1px solid var(--line); }
 .sp-pick.sp-sm .sp-opt b { font-size: 13px; white-space: nowrap; }
 .sp-pick.sp-sm .sp-ck { top: 6px; right: 6px; width: 16px; height: 16px; background-size: 11px; }
 .wl-go:disabled { opacity: .45; }
+/* ---------- 會員方案（只在測試環境、管理員預覽或正式啟用後出現） ---------- */
+.mb-pro { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 2px 6px; border-radius: 6px; background: #bfff00; color: #000; vertical-align: middle; }
+.mb-lock { border-style: dashed; }
+.mb-lock-h { display: flex; align-items: center; gap: 8px; }
+.mb-badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: #bfff00; color: #000; vertical-align: middle; margin-left: 6px; }
+.mb-now { margin: 12px 0; }
+.mb-now-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.mb-now-h b { display: block; font-size: 20px; margin-top: 2px; }
+.mb-qs { margin-top: 10px; display: grid; gap: 8px; }
+.mb-q { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 13px; }
+.mb-q b { font-variant-numeric: tabular-nums; }
+.mb-bar { grid-column: 1 / -1; height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; display: block; }
+.mb-bar i { display: block; height: 100%; background: #bfff00; }
+.mb-cyc { display: flex; justify-content: center; margin: 14px 0 10px; }
+.mb-cyc .seg3 { width: 220px; }
+.mb-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.mb-plan { border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.mb-plan.paid { border-color: color-mix(in srgb, #bfff00 55%, var(--line)); }
+.mb-plan.on { outline: 2px solid #bfff00; outline-offset: -2px; }
+.mb-plan-h { display: flex; justify-content: space-between; align-items: center; }
+.mb-plan-h b { font-size: 15px; letter-spacing: .02em; }
+.mb-cur { font-size: 11px; font-weight: 700; color: #000; background: #bfff00; border-radius: 999px; padding: 2px 8px; }
+.mb-price b { font-size: 26px; font-variant-numeric: tabular-nums; }
+.mb-price small { color: var(--text-secondary); margin-left: 2px; }
+.mb-save { margin-left: 8px; font-size: 11px; font-weight: 700; color: #000; background: #bfff00; border-radius: 6px; padding: 2px 6px; vertical-align: middle; }
+.mb-feats { margin: 6px 0 4px; padding-left: 18px; font-size: 13px; line-height: 1.7; color: var(--text-secondary); flex: 1; }
+.mb-buy { width: 100%; }
+.mb-promo { display: flex; gap: 8px; margin-top: 14px; }
+.mb-promo input { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: inherit; text-transform: uppercase; }
+.mb-cmp-wrap { overflow-x: auto; }
+.mb-cmp td:not(:first-child), .mb-cmp th:not(:first-child) { text-align: center; white-space: nowrap; }
+.mb-cmp tr.fut td { opacity: .6; }
+.mb-faq details { border-bottom: 1px solid var(--line); padding: 10px 0; }
+.mb-faq summary { cursor: pointer; font-weight: 600; }
+.mb-faq p { margin: 8px 0 0; color: var(--text-secondary); line-height: 1.7; font-size: 14px; }
+.mb-sel { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; max-width: 46%; }

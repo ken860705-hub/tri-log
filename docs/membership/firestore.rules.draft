@@ -1,0 +1,129 @@
+rules_version = '2';
+// TRI LOG 帳號版的資料權限：每個人只能讀寫自己的資料；被邀請的教練只能看、只能改課表；金鑰只有本人。
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+    function isCoachOf(uid) { return signedIn() && exists(/databases/$(database)/documents/links/$(uid + '_' + request.auth.uid)); }
+    function inv(code) { return get(/databases/$(database)/documents/invites/$(code)).data; }
+
+    match /users/{uid} {
+      allow read: if isMe(uid) || isCoachOf(uid);
+      allow write: if isMe(uid);
+      match /private/{d} {
+        allow read, write: if isMe(uid);
+      }
+      match /shared/{d} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid) || (d == 'plan' && isCoachOf(uid));
+      }
+      match /an/{a} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid);
+      }
+      match /files/{f} {
+        allow read: if isMe(uid) || isCoachOf(uid);
+        allow write: if isMe(uid);
+      }
+    }
+
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow list, update: if false;
+      allow create: if signedIn() && code.size() == 8
+        && request.resource.data.student == request.auth.uid
+        && request.resource.data.exp < request.time + duration.value(8, 'd');
+      allow delete: if signedIn() && resource.data.student == request.auth.uid;
+    }
+
+    match /links/{id} {
+      function okLink() {
+        let d = request.resource.data;
+        return signedIn() && d.coach == request.auth.uid && d.student != request.auth.uid
+          && id == d.student + '_' + request.auth.uid
+          && exists(/databases/$(database)/documents/invites/$(d.code))
+          && inv(d.code).student == d.student
+          && inv(d.code).exp > request.time
+          && d.studentName == inv(d.code).name;
+      }
+      allow read: if signedIn() && (resource.data.student == request.auth.uid || resource.data.coach == request.auth.uid);
+      allow create, update: if okLink();
+      allow delete: if signedIn() && (resource.data.student == request.auth.uid || resource.data.coach == request.auth.uid);
+    }
+
+
+    // ===== 會員系統（2026.12.30 草案，尚未部署）：以下全部是新增的集合，上面既有的規則一個字都沒改 =====
+    function isAdmin() { return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
+    function isStudentOf(coach) { return signedIn() && exists(/databases/$(database)/documents/links/$(request.auth.uid + '_' + coach)); }
+    // 功能開關、方案設定：所有登入的人可讀（決定畫面），只有管理員可改
+    match /meta/{d} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    // 管理員名單：只能在 Firebase 主控台手動新增；本人可以確認自己是不是管理員
+    match /admins/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if false;
+    }
+    // 會員基本資料（給後台統計）：本人只能寫這幾個欄位；不能改自己的方案、保護狀態
+    match /members/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() || (isMe(uid) && request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys()
+        .hasOnly(['name', 'email', 'lastSeenAt', 'roles', 'garminLinked', 'firstSeenAt', 'createdAt', 'source']));
+      allow delete: if isAdmin();
+    }
+    // 訂閱與歷史：本人只能讀；只有管理員（贈送、延長）和之後的金流後端（Admin SDK，不受規則限制）可以寫
+    match /subscriptions/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+      match /history/{h} {
+        allow read: if isMe(uid) || isAdmin();
+        allow write: if isAdmin();
+      }
+    }
+    // 既有用戶保護、手動權限：只有管理員可寫（不是付款紀錄）
+    match /entitlements/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+    // 教練公開的「是不是 PRO」：只給本人、他的學生、管理員看；只有管理員和金流後端可寫
+    match /memberPub/{uid} {
+      allow get: if isMe(uid) || isStudentOf(uid) || isAdmin();
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+    // 每月使用次數：本人可加，只放功能代碼和次數
+    match /usage/{uid} {
+      allow get: if isMe(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isMe(uid) && request.resource.data.keys().hasOnly(['m', 'at']);
+      allow delete: if isAdmin();
+    }
+    // 功能使用事件：本人只能新增自己的，欄位固定（不能放訓練內容）；只有管理員能讀
+    match /events/{id} {
+      allow create: if signedIn() && request.resource.data.u == request.auth.uid && request.resource.data.keys().hasOnly(['u', 'f', 'd', 't'])
+        && request.resource.data.f is string && request.resource.data.f.size() < 40;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+    // 優惠碼：知道代碼的人可以查這一張；列出全部、新增、修改只有管理員
+    match /promos/{code} {
+      allow get: if signedIn();
+      allow list, write: if isAdmin();
+    }
+    // 管理員異動紀錄：只能新增、不能改、不能刪
+    match /audit/{id} {
+      allow create: if isAdmin() && request.resource.data.by == request.auth.uid;
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
