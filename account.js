@@ -515,7 +515,8 @@ async function joinByCode(code) {
   try {
     const M = window.TL_MEMBER;
     if (M && !M.state().loaded) await Promise.race([memberP || loadMembership(), new Promise(r => setTimeout(r, 4000))]); // 剛打開網站就按邀請連結：先等會員設定讀完（最多 4 秒，讀不到就照原本流程）
-    const already = await getDoc(ref('links', `${v.student}_${user.uid}`)).then(d => d.exists(), () => false); // 還不是教練時，規則會拒絕讀這份文件＝不存在
+    // 額度限制關閉（正式環境現在的狀態）時，完全不多讀任何文件
+    const already = M?.quotaOn() ? await getDoc(ref('links', `${v.student}_${user.uid}`)).then(d => d.exists(), () => false) : true; // 還不是教練時，規則會拒絕讀這份文件＝不存在
     if (M?.quotaOn() && !already) {
       const n = (await myLinks('coach').catch(() => null))?.length;
       const r = n == null ? { ok: true } : M.canAddStudent(n);

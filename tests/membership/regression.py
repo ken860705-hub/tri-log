@@ -171,6 +171,21 @@ async def main():
         await p2.reload(); await p2.wait_for_timeout(4500)
         ck('O', '一個分頁取消續訂，另一個分頁重新整理後看到（仍可用到期末）', await ev(p2, "(s=>s.status==='canceled' && TL_MEMBER.plan('athlete').id==='athlete_pro')(TL_MEMBER.state().subs.athlete)"))
         ck('O', '沒有錯誤', not s.errs, s.errs[:3]); await s.c.close()
+        # P
+        sec('P', '功能分級（2026.12.30 決定）：補給計畫 FREE、體能到比賽日的推估 PRO')
+        GOAL = "(()=>{goSection('goal'); const g=document.querySelector('#tab-goal'); const t=g.innerText; return {fuel:t.includes('補給計畫'), proj:!!g.querySelector('#gProj'), lock:[...g.querySelectorAll('.mb-lock')].map(x=>x.innerText.replace(/\\s+/g,' ')), prep:t.includes('備賽進程'), btn:!!g.querySelector('[data-member-open]')}})()"
+        for user, who, fuel, proj in [('u_free', '更新後註冊的免費選手', True, False), ('u_pro', 'PRO 選手', True, True), ('u_expired', 'PRO 到期的選手', True, False), ('u_legacy', '更新前註冊的既有用戶', True, True)]:
+            s = SB(b, user); p = await s.open()
+            g = await ev(p, GOAL); await p.wait_for_timeout(500); g = await ev(p, GOAL)
+            ck('P', f'{who}：補給計畫{"完整顯示" if fuel else "鎖住"}', g['fuel'] == fuel and not any('補給' in x for x in g['lock']), g)
+            ck('P', f'{who}：體能推估{"顯示" if proj else "鎖住，備賽分期照常顯示"}', (g['proj'] and not any('比賽日的推估' in x for x in g['lock'])) if proj else (not g['proj'] and any('比賽日的推估' in x for x in g['lock']) and g['prep']), g)
+            ck('P', f'{who}：沒有錯誤', not s.errs, s.errs[:3]); await s.c.close()
+        # 正式環境的開關（全部關閉）：每個人兩項都照常、沒有任何鎖和升級按鈕
+        s = SB(b, 'u_free'); p = await s.open()
+        await ev(p, "window.__SB_DB.set('meta/flags', {...window.__SB_DB.get('meta/flags'), membership_enabled:false, paywall_enabled:false, quota_enforcement_enabled:false, upgrade_prompt_enabled:false}); window.ACCT_MEMBER_RELOAD()"); await p.wait_for_timeout(1200)
+        g = await ev(p, GOAL)
+        ck('P', '開關全關（正式環境）：更新後註冊的免費選手兩項都照常顯示、沒有鎖、沒有升級按鈕', g['fuel'] and g['proj'] and not g['lock'] and not g['btn'], g)
+        ck('P', '沒有錯誤', not s.errs, s.errs[:3]); await s.c.close()
         await b.close()
     tot = sum(len(v['checks']) for v in R.values()); ok = sum(c['ok'] for v in R.values() for c in v['checks'])
     print(f'\n回歸測試：{ok}/{tot} 項通過'); J.dump(R, open('/tmp/mb/regression.json', 'w'), ensure_ascii=False, indent=1)

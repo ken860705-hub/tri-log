@@ -1,0 +1,9 @@
+{
+  "name": "trilog-firestore-backup",
+  "private": true,
+  "type": "module",
+  "description": "Firestore 備份、比對、還原（Spark 方案用，不需要 gcloud export）",
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

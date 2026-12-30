@@ -1,0 +1,4 @@
+{
+  "firestore": { "rules": "../../../docs/membership/firestore.rules.draft" },
+  "emulators": { "firestore": { "port": 8080 }, "ui": { "enabled": false }, "singleProjectMode": true }
+}

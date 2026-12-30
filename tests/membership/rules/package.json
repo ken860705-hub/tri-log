@@ -1,0 +1,14 @@
+{
+  "name": "trilog-rules-test",
+  "private": true,
+  "type": "module",
+  "description": "安全規則測試：在 Firestore 模擬器（真正的規則引擎）上跑；不連正式資料庫",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-trilog-rules \"node rules.test.mjs\""
+  },
+  "dependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.12.2",
+    "firebase-tools": "^14.0.0"
+  }
+}

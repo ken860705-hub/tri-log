@@ -57,6 +57,7 @@
     F('pmc_today', 'athlete', 'CTL、ATL、TSB 當日數值', "Today's CTL, ATL, TSB", 'live', '首頁 體能狀態'),
     F('races', 'athlete', '目標賽事管理', 'Race goals', 'live', '目標頁 賽事目標'),
     F('data_export', 'athlete', '個人原始資料匯出', 'Export my raw data', 'future', '現在只有 .ics 課表、.zwo 單堂課表下載'),
+    F('fueling_plan', 'athlete', '補給策略規劃', 'Fueling plan', 'live', '目標頁 補給計畫（三鐵、自行車賽）；2026.12.30 決定放 FREE'),
     // 選手：PRO
     F('history_trends', 'athlete', '完整歷史分析趨勢', 'Full history trends', 'live', '分析 總覽 近 8／12／24 週'),
     F('set_compliance', 'athlete', '逐組課表達成率', 'Per-set compliance', 'live', '課表比對 每一組'),
@@ -78,8 +79,7 @@
     F('report_annual', 'athlete', '年度報告', 'Annual report', 'future'),
     F('pdf_export', 'athlete', 'PDF 報告匯出', 'PDF report export', 'future'),
     F('attachments_plus', 'athlete', '進階附件雲端容量', 'More attachment cloud storage', 'future', '現在每個附件 700 KB 以內備份到帳號'),
-    F('fueling_plan', 'athlete', '補給策略規劃', 'Fueling plan', 'live', '目標頁 補給計畫（三鐵、自行車賽）'),
-    F('load_forecast', 'athlete', '未來訓練負荷預測', 'Training load forecast', 'live', '目標頁 體能到比賽日的推估'),
+    F('load_forecast', 'athlete', '體能到比賽日的推估', 'Fitness forecast to race day', 'live', '目標頁 備賽進程裡的「體能到比賽日的推估」；2026.12.30 決定放 PRO，更新前註冊的既有用戶永久保留'),
     F('race_simulation', 'athlete', '賽事成績模擬', 'Race result simulation', 'future'),
     F('ai_analysis', 'athlete', 'AI 訓練分析', 'AI training analysis', 'future'),
     // 教練：免費就有
@@ -121,8 +121,9 @@
     students: { feature: 'coach_students', zh: '管理學生上限', en: 'Athlete limit', unit: '人' },
   };
 
-  const FREE_A = ['google_login', 'garmin_sync', 'fit_import', 'history_full', 'multi_sport', 'charts_basic', 'laps_basic', 'metrics_basic', 'load_basic', 'swim_basic', 'zones', 'rpe_notes', 'weekly_report', 'calendar', 'plan_manual', 'plan_copy', 'coach_plans', 'plan_completion', 'plan_time_compare', 'line_import', 'custom_templates', 'interval_analysis', 'trend_view', 'recovery_trend', 'pmc_today', 'races', 'data_export'];
-  const PRO_A = [...FREE_A, 'history_trends', 'set_compliance', 'power_curve', 'hr_drift', 'run_efficiency', 'swim_efficiency', 'brick', 'period_compare', 'threshold_tracking', 'pmc_history', 'recovery_baseline', 'recovery_load', 'estimated_tss', 'week_copy', 'periodization', 'multi_race', 'report_monthly', 'report_annual', 'pdf_export', 'attachments_plus'];
+  // 2026.12.30 決定：補給計畫放 FREE（所有選手完整使用）；體能到比賽日的推估放 PRO。兩項都是既有功能，更新前註冊的既有用戶永久保留（isLegacy）
+  const FREE_A = ['google_login', 'garmin_sync', 'fit_import', 'history_full', 'multi_sport', 'charts_basic', 'laps_basic', 'metrics_basic', 'load_basic', 'swim_basic', 'zones', 'rpe_notes', 'weekly_report', 'calendar', 'plan_manual', 'plan_copy', 'coach_plans', 'plan_completion', 'plan_time_compare', 'line_import', 'custom_templates', 'interval_analysis', 'trend_view', 'recovery_trend', 'pmc_today', 'races', 'data_export', 'fueling_plan'];
+  const PRO_A = [...FREE_A, 'history_trends', 'set_compliance', 'power_curve', 'hr_drift', 'run_efficiency', 'swim_efficiency', 'brick', 'period_compare', 'threshold_tracking', 'pmc_history', 'recovery_baseline', 'recovery_load', 'estimated_tss', 'week_copy', 'periodization', 'multi_race', 'report_monthly', 'report_annual', 'pdf_export', 'attachments_plus', 'load_forecast'];
   const FREE_C = ['coach_students', 'coach_invite', 'coach_view_records', 'coach_view_recovery', 'coach_plan_student', 'coach_feedback', 'coach_completion', 'coach_templates'];
   const PRO_C = [...FREE_C, 'coach_week_copy', 'coach_batch', 'coach_groups', 'coach_overview', 'coach_student_analysis', 'coach_weekly_reports', 'coach_alerts', 'coach_ftp_power', 'coach_css_pace', 'coach_threshold_pace', 'coach_periodization', 'coach_pdf', 'coach_logo'];
 

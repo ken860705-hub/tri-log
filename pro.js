@@ -523,7 +523,10 @@ function prepCard() {
   const bar = PHASES.map((p, i) => { const w = Math.max(0, i === 0 ? diffDays(t, ends[0]) : diffDays(i === 1 ? (t > ends[0] ? t : ends[0]) : (t > ends[i - 1] ? t : ends[i - 1]), ends[i])); return `<i style="flex:${w};background:${p[2]}" title="${p[1]}"></i>`; }).join('');
   const rows = PHASES.map((p, i) => `<tr class="${i === ph ? 'me' : ''}"><td><span style="color:${p[2]}">●</span> ${p[1]}</td><td>${i < ph ? '已完成' : `${i === 0 || i === ph ? '現在' : md(starts[i])}–${md(ends[i])}`}</td><td class="small" style="text-align:left">${p[3]}</td></tr>`).join('');
   let proj = '';
-  if (last) {
+  // 會員方案：體能推估屬於 PRO（開關關閉、既有用戶、出錯時照常顯示）；只換掉顯示，計算完全沒改
+  const projLocked = last && window.TL_MEMBER && !TL_MEMBER.can('load_forecast');
+  if (projLocked) proj = `<div style="margin-top:14px">${TL_MEMBER.lockHtml('load_forecast', { note: '備賽分期照常顯示。' })}</div>`;
+  else if (last) {
     const L = (() => { const m = {}; for (const a of S.acts) if (a.date > addDays(t, -28)) m[a.date] = (m[a.date] || 0) + tss(a); return Object.values(m).reduce((a, b) => a + b, 0) / 28; })();
     const keep = []; let c = last.ctl; for (let d = 1; d <= left; d++) { c += (L - c) / 42; keep.push(c); }
     const need = r => Math.round(7 * (last.ctl + 6 * r));
