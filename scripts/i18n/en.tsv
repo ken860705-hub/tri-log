@@ -1700,3 +1700,4 @@ Z5 速度	Z5 Speed
 打開課表	Open workout
 確定刪除？再按一次	Delete? Tap again to confirm
 這個課表已經配對到「{0}」。刪除課表不會刪掉手錶的紀錄，那筆紀錄會變成課表外的訓練。	This workout is matched to "{0}". Deleting it won't delete your watch activity; that activity becomes an unplanned session.
+點一下日期看當天內容；長按課表可以刪除或編輯。每格寫的是時間，下面的數字是 TSS（前面有 ≈ 的是還沒練的預估）。	Tap a date to see that day; long-press a workout to delete or edit it. Each tile shows time, with TSS below (≈ means an estimate for a session not done yet).

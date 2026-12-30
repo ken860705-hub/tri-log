@@ -365,7 +365,7 @@ function planRow({ p, a, st }) {
 }
 function actRow(a, chip = '') {
   return `<div class="item" data-act="${a.id}">${dot(a.sport)}
-    <div class="main"><div class="t">${esc(a.name)}${dqFlagged(a) ? ' <span class="chip dq" title="有欄位資料異常，沒有算進統計">資料異常</span>' : ''}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}</div></div>${feelChip(a)}${chip}</div>`;
+    <div class="main"><div class="t">${esc(a.name)}${dqFlagged(a) ? ' <span class="chip dq" title="有欄位資料異常，沒有算進統計">資料異常</span>' : ''}</div><div class="m">${md(a.date)}（${wday(a.date)}）· ${esc(summary(a))}${(() => { const t = dq(a).skip ? 0 : Math.round(tss(a)); return t ? ` · <span class="tss">TSS ${t}</span>` : ''; })()}</div></div>${feelChip(a)}${chip}</div>`;
 }
 function sampleBanner() {
   if (window.ACCT_BETA || window.ACCT_STUDENT) return ''; // 帳號版不會顯示別人的資料；教練看學生時也不顯示
@@ -1257,7 +1257,7 @@ function renderLogList() {
   const list = logList(), byM = {};
   for (const a of list) (byM[a.date.slice(0, 7)] ||= []).push(a);
   let html = '';
-  for (const [m, l] of Object.entries(byM).slice(0, 36)) html += `<div class="month">${m.slice(0, 4)} 年 ${+m.slice(5)} 月 <small>${l.length} 筆 · ${hrs(l.reduce((s, a) => s + a.moving, 0))} 小時</small></div>${l.slice(0, 200).map(a => actRow(a)).join('')}`;
+  for (const [m, l] of Object.entries(byM).slice(0, 36)) html += `<div class="month">${m.slice(0, 4)} 年 ${+m.slice(5)} 月 <small>${l.length} 筆 · ${hrs(l.reduce((s, a) => s + a.moving, 0))} 小時 · TSS ${Math.round(l.reduce((s, a) => s + (dq(a).skip ? 0 : tss(a)), 0))}</small></div>${l.slice(0, 200).map(a => actRow(a)).join('')}`;
   const tot = list.reduce((s, a) => s + a.moving, 0), n = Object.values(S.logQ).filter(Boolean).length;
   const box = $('#logList'); if (!box) return;
   box.innerHTML = `<h2>訓練紀錄 <small>${list.length} 筆 · ${hrs(tot)} 小時${n ? ' · 已套用篩選' : ''}</small></h2>${html || `<div class="empty">${n || S.logFilter !== 'all' ? '沒有符合篩選的紀錄。' : '沒有紀錄。'}</div>`}`;
