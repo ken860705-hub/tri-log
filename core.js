@@ -1,5 +1,5 @@
 /* 網站版本：每次上線改這裡；部署時間和 Commit 由 Vercel 部署時寫進 version.json */
-const APP_VERSION = '2026.12.30-r5'; window.APP_VERSION = APP_VERSION;
+const APP_VERSION = '2026.12.31-r1'; window.APP_VERSION = APP_VERSION;
 
 /* ===== 核心計算：全站共用的訓練區間、資料品質、強度（IF／TSS）、課表完成率 =====
    每一頁都從這裡拿數字，避免各頁各算各的、互相對不上。 */
@@ -109,10 +109,26 @@ function sweetSpot(c = cfg()) { return [Math.round(c.ftp * .88), Math.round(c.ft
 function fixTime(a) { return a && !(+a.moving > 0) && +a.elapsed > 0 && +a.elapsed <= 24 * 3600 ? { ...a, moving: +a.elapsed, movingFromElapsed: true } : a; }
 const DQ_MAX_SPEED = { swim: 2.0, run: 7, bike: 25 }; // 公尺／秒，超過就不可能（游泳 0:50/100m、跑步 2:23/km、騎車 90 km/h）
 const DQ_MIN_SPEED = { run: 0.8, bike: 1.2 };        // 有距離但慢到不合理（跑步 20:50/km、騎車 4.3 km/h），多半是 GPS 沒抓到
+/* 心率只有一部分時間有訊號（例如心率帶中途才連上）：Garmin 的平均心率會把沒訊號的時間當 0 算進去，變得很低。
+   回傳 { avg: 有訊號那段的平均, max, m: 有訊號的分鐘, M: 全程分鐘, part: 只有一部分有訊號 }；沒有逐點心率就回傳 null。只在網站裡換算，不改原始資料 */
+const _hrc = new Map();
+function hrCover(a) {
+  const hs = a && S.an?.[a.id]?.hs; if (!hs?.length) return null;
+  const key = a.id + '|' + hs.length + '|' + (a.avgHr || 0); if (_hrc.has(key)) return _hrc.get(key);
+  let n = 0, sum = 0, mx = 0; for (const h of hs) if (h > 30) { n++; sum += h; if (h > mx) mx = h; }
+  const r = n ? { avg: Math.round(sum / n), max: mx, m: Math.round(n / 4), M: Math.round(hs.length / 4), part: hs.length >= 40 && n / hs.length < .8 } : null;
+  if (_hrc.size > 3000) _hrc.clear(); _hrc.set(key, r); return r;
+}
+/* 畫面上顯示的平均心率：只有一部分有訊號、而且 Garmin 的平均明顯偏低時，改顯示有訊號那段的平均 */
+function avgHrShow(a) {
+  const c = hrCover(a);
+  if (c?.part && a.avgHr && a.avgHr < c.avg * .85) return { v: c.avg, part: true, m: c.m, M: c.M, raw: a.avgHr };
+  return a?.avgHr ? { v: a.avgHr, part: false } : null;
+}
 const _dq = new Map();
 function dq(a) {
   if (!a) return { bad: {}, why: [], skip: true };
-  const key = [a.id, a.moving, a.distance, a.avgW, a.np, a.avgHr, a.maxHr, a.lengths, a.swolf, S.an?.[a.id]?.err ? 1 : 0].join('|');
+  const key = [a.id, a.moving, a.distance, a.avgW, a.np, a.avgHr, a.maxHr, a.lengths, a.swolf, S.an?.[a.id]?.err ? 1 : 0, S.an?.[a.id]?.hs?.length || 0].join('|');
   const hit = _dq.get(key); if (hit) return hit;
   const bad = {}, why = [], add = (f, t) => { if (!bad[f]) bad[f] = t; if (!why.includes(t)) why.push(t); };
   const sp = a.sport, mv = +a.moving || 0, d = +a.distance || 0, v = mv > 0 ? d / mv : 0;
@@ -135,6 +151,7 @@ function dq(a) {
   else if (a.avgW && a.np && a.np < a.avgW * 0.95) add('power', '標準化功率比平均功率低，功率資料可能有誤');
   if (a.avgHr && (a.avgHr < 35 || a.avgHr > 225)) add('hr', `平均心率 ${a.avgHr} 超出合理範圍`);
   else if (a.maxHr && a.avgHr && a.maxHr < a.avgHr) add('hr', '最高心率比平均心率低，心率資料可能有誤');
+  else { const h = avgHrShow(a); if (h?.part) add('hr', `心率只有 ${h.m} 分鐘有訊號（全程 ${h.M} 分鐘），Garmin 記錄的平均心率 ${h.raw} 把沒訊號的時間也算進去，比實際低；這筆的平均心率不算進統計`); }
   if (S.an?.[a.id]?.err) add('fit', 'FIT 檔解析失敗，沒有逐秒數據');
   if (bad.distance) bad.pace = bad.distance;
   if (bad.lengths && !bad.distance) { bad.distance = bad.lengths; bad.pace = bad.lengths; } // 趟數錯，距離通常是趟數×泳池長度算出來的，也不能信

@@ -100,9 +100,9 @@ function sessionKey(a) { // 同課表比較時看的數字：主課（工作段�
   const L = workLaps(AN(a), a.sport), w = L.length ? L : null;
   const tt = w ? w.reduce((s, l) => s + l.t, 0) : a.moving;
   const avg = f => w ? w.reduce((s, l) => s + (f(l) || 0) * l.t, 0) / tt : null;
-  if (a.sport === 'bike') return { main: w ? Math.round(avg(l => l.p)) : (a.np || a.avgW), hr: w ? Math.round(avg(l => l.hr)) : a.avgHr, cad: w ? Math.round(avg(l => l.cad)) : a.cad, n: w?.length };
+  if (a.sport === 'bike') return { main: w ? Math.round(avg(l => l.p)) : (a.np || a.avgW), hr: w ? Math.round(avg(l => l.hr)) : okField(a, 'hr') ? a.avgHr : null, cad: w ? Math.round(avg(l => l.cad)) : a.cad, n: w?.length };
   const v = w ? w.reduce((s, l) => s + (l.d || 0), 0) / tt : a.distance / a.moving;
-  return { main: v ? (a.sport === 'swim' ? 100 / v : 1000 / v) : null, hr: w ? Math.round(avg(l => l.hr)) : a.avgHr, cad: w ? Math.round(avg(l => l.cad) * (a.sport === 'run' ? 2 : 1)) : a.cad, n: w?.length };
+  return { main: v ? (a.sport === 'swim' ? 100 / v : 1000 / v) : null, hr: w ? Math.round(avg(l => l.hr)) : okField(a, 'hr') ? a.avgHr : null, cad: w ? Math.round(avg(l => l.cad) * (a.sport === 'run' ? 2 : 1)) : a.cad, n: w?.length };
 }
 
 /* ---------- 騎跑轉換 ---------- */
@@ -120,7 +120,7 @@ function bricks() {
 function pcOf(a) { const x = AN(a)?.pc || {}, y = a.pcs || {}, o = {}; for (const d of PCD) { const v = Math.max(x[d] || 0, y[d] || 0); if (v) o[d] = v; } return o; }
 function bestCurve(list) { list = list.filter(a => okField(a, 'power')); return PCD.map(d => { let b = null; for (const a of list) { const v = pcOf(a)[d]; if (v && (!b || v > b.w)) b = { w: v, a }; } return b; }); }
 const kjOf = a => AN(a)?.kj ?? (a.avgW && a.moving ? Math.round(a.avgW * a.moving / 1000) : null);
-const efOf = a => AN(a)?.ef ?? (a.np && a.avgHr ? +(a.np / a.avgHr).toFixed(3) : null);
+const efOf = a => !okField(a, 'hr') ? null : AN(a)?.ef ?? (a.np && a.avgHr ? +(a.np / a.avgHr).toFixed(3) : null); // 心率資料有問題（例如只有一部分時間有訊號）就不算
 function hrBinTrend(list, val) { // 找資料最多的兩個心率區間
   const cnt = {}; for (const a of list) for (const b of Object.keys(AN(a)?.hrBins || {})) cnt[b] = (cnt[b] || 0) + 1;
   return Object.entries(cnt).filter(([, n]) => n >= 4).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([b]) => +b).sort((a, b) => a - b);

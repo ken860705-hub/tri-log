@@ -1730,3 +1730,9 @@ Z5 速度	Z5 Speed
 上面是你在「目標」頁設定的跑步閾值配速，每次修改都會記錄。	Above is the run threshold pace you set on the Goals page; every change is recorded.
 上面是你在「目標」頁設定的 CSS。山坡圖是每次游泳中最快 400m 換算的每 100m 配速（Garmin 實測），可以當作 CSS 的參考，越往上越快。	Above is the CSS you set on the Goals page. The hill chart shows each swim's fastest 400 m as pace per 100 m (measured by Garmin), a useful reference for CSS; higher is faster.
 最大心率 {0}	Max HR {0}
+：{0}照課表每組的長度，在整條功率曲線上找出平均最高、互不重疊的區段，再照時間順序排好；組間休息比預定長或短、組內功率上下起伏都不影響，頭尾明顯掉功率的地方會切掉。每一組的範圍標在上面的功率圖上。	: {0} Using each planned set length, it finds the highest-average, non-overlapping stretches on the whole power curve and puts them in time order. Rests longer or shorter than planned, or power swinging up and down within a set, don't matter; clear power drops at the start or end of a set are trimmed off. Each set's range is marked on the power chart above.
+平均（{0} 分鐘有訊號）	Avg ({0} min with signal)
+（{0} 分鐘有訊號）	({0} min with signal)
+只有 {0} 分鐘收到心率訊號（全程 {1} 分鐘），可能是心率帶或手錶中途才連上。Garmin 記錄的平均 {2} bpm 把沒訊號的時間也算進去，這裡改用有訊號的部分。	Heart rate was only received for {0} min (of {1} min), probably because the strap or watch connected partway through. Garmin's recorded average of {2} bpm counts the time with no signal, so this uses only the part with signal.
+有訊號的 {0} 分鐘	{0} min with signal
+心率只有 {0} 分鐘有訊號（全程 {1} 分鐘），Garmin 記錄的平均心率 {2} 把沒訊號的時間也算進去，比實際低；這筆的平均心率不算進統計	Heart rate only had signal for {0} min (of {1} min). Garmin's recorded average of {2} counts the time with no signal and reads too low, so this activity's average heart rate isn't used in stats

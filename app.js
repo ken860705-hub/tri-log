@@ -132,7 +132,7 @@ function summary(a) {
   if (a.sport === 'run' && p) bits.push(`${mmss(p)}/km`);
   if (a.sport === 'swim' && p) bits.push(`${mmss(p)}/100m`);
   if (a.sport === 'bike' && okField(a, 'power')) { if (a.avgW) bits.push(`AVG ${a.avgW} W`); if (a.np) bits.push(`NP ${a.np} W`); }
-  if (a.avgHr) bits.push(`♥ ${a.avgHr}`);
+  const hr = avgHrShow(a); if (hr) bits.push(`♥ ${hr.v}`);
   return bits.join(' · ');
 }
 
@@ -923,11 +923,63 @@ function woSets(sport, w, a, act) {
   C.forEach(x => { for (let k = x.i; k < x.i + x.n; k++) busy[k] = 1; });
   // 組數還不夠：放寬門檻找沒達標、但確實有做的組（例如掉功率的最後一組），已經找到的不重複用
   if (C.length < sets) C = [...C, ...runs(Math.max((high + low) / 2 * .9, lo * .7), busy).map(([i, n]) => mk(i, n, { low: 1 }))].sort((x, y) => x.i - y.i);
-  if (!C.length) { out.why = '功率曲線上找不到和課表長度相近的高強度段。'; return out; }
+  // 3. 照課表每組長度開窗（2026.12.31 加）：功率在組內上下起伏、或實際休息比預定短的時候，門檻法會把一組切成好幾段而漏掉。
+  //    改成在整條曲線上找出 N 段「每組長度」、互不重疊、照時間順序、平均最高的區段，再把頭尾修齊。
+  //    兩種結果比較：完整（時間 ≥ 80%）的組比較多的勝；一樣多時看組數，再一樣看整體分數（強度＋開始時間不早於預定熱身的一半）。
+  //    預定熱身 ≥ 5 分鐘時，比預定熱身一半還早開始的段落不當成組（多半是熱身裡的開腿），兩種方法都一樣。
+  const wu0 = +w.wu >= 5 ? Math.round(+w.wu * 2) : 0; // 格數：預定熱身的一半
+  const W = woWin(v, len, sets, rest, lo, wu0).map(([i, n]) => mk(i, n, { win: 1 }));
+  const Cw = wu0 ? C.filter(x => x.i >= wu0) : C, old = Cw.length ? pick(Cw, sets) : [];
+  const full = P => P.filter(x => x.n >= len * .8).length;
+  const score = P => P.reduce((t, x) => t + Math.min(1.2, x.avg / lo), 0);
+  const useW = W.length && (full(W) > full(old) || (full(W) === full(old) && (W.length > old.length || (W.length === old.length && score(W) > score(old) + 1e-6))));
+  if (!old.length && !W.length) { out.why = '功率曲線上找不到和課表長度相近的高強度段。'; return out; }
   out.src = 'curve';
-  out.sets = pick(C, sets);
-  out.extra = C.filter(x => !out.sets.includes(x));
+  if (useW) { out.how = 'win'; out.sets = W; out.extra = C.filter(x => !W.some(y => x.i < y.i + y.n && y.i < x.i + x.n)); }
+  else { out.sets = old; out.extra = C.filter(x => !out.sets.includes(x)); }
   return out;
+}
+/* 在每 15 秒一點的強度曲線上，找出 k 段長度 len、互不重疊、照時間順序、平均最高的區段（動態規劃）。
+   - 組間休息只在強度幾乎一樣時拿來比（實際休息比預定長或短都可以），不會為了湊預定休息把區段拉離實際的平台
+   - 開始時間早於 wu0 格的區段不選（呼叫端傳入預定熱身的一半，避免把熱身裡的開腿當成第一組）
+   - 頭尾修齊：開頭或結尾明顯低於這一段的平台（< 85%）就切掉，所以沒做完的組會顯示實際時間；接著的平台夠高（≥ 92%）就延長，最多 1.5 倍
+   - 組數從 1 往上加，平均強度掉超過 5% 就停；平均低於其他組 80%、或低於目標 70% 的區段也不算（例如只做 3 組時，不會硬湊出第 4 組）
+   回傳 [[開始格, 格數], …] */
+const _woWin = new Map(); // 同一筆紀錄＋同一份課表在月曆、首頁、詳細頁會算很多次，記住結果
+function woWin(v, len, k, rest, lo, wu0) {
+  let sum = 0; for (const x of v) sum += x || 0;
+  const key = [len, k, rest, lo, wu0, v.length, Math.round(sum * 1000)].join('|');
+  if (!_woWin.has(key)) { if (_woWin.size > 300) _woWin.clear(); _woWin.set(key, woWin0(v, len, k, rest, lo, wu0)); }
+  return _woWin.get(key).map(r => [...r]);
+}
+function woWin0(v, len, k, rest, lo, wu0) {
+  const N = v.length; if (!len || N < len) return [];
+  k = Math.min(k, Math.floor(N / len)); if (k < 1) return [];
+  const M = N - len + 1; if (k * M * M > 6e7) return [];
+  const pre = [0]; for (const x of v) pre.push(pre.at(-1) + (x || 0));
+  const A = i => (pre[i + len] - pre[i]) / len, sc = i => Math.min(1.2, A(i) / lo);
+  const gp = g => rest > 0 ? .002 * Math.min(2, Math.abs(g - rest) / rest) : 0;
+  let D = Array.from({ length: M }, (_, i) => i >= wu0 ? sc(i) : null); const B = [], L = [D];
+  for (let q = 1; q < k; q++) {
+    const E = new Array(M).fill(null), F = new Int32Array(M).fill(-1);
+    for (let i = Math.max(len, wu0); i < M; i++) { let best = -1e9, from = -1; for (let j = 0; j + len <= i; j++) { if (D[j] == null) continue; const t = D[j] - gp(i - j - len); if (t > best) { best = t; from = j; } } if (from >= 0) { E[i] = best + sc(i); F[i] = from; } }
+    B.push(F); D = E; L.push(E);
+  }
+  // 每一種組數（1…k）各自最好的排法；組數往上加時，平均強度掉超過 5% 就停（多出來的一段多半是硬塞進熱身、休息或緩和）
+  const best = q => { let end = -1, bv = -1e9; L[q].forEach((x, i) => { if (x != null && x > bv) { bv = x; end = i; } }); if (end < 0) return null; const st = [end]; for (let r = q - 1; r >= 0; r--) st.unshift(B[r][st[0]]); return st; };
+  const mean = st => st.reduce((t, i) => t + A(i), 0) / st.length;
+  let st = best(0); if (!st) return [];
+  for (let q = 1; q < k; q++) { const nx = best(q); if (!nx || mean(nx) < mean(st) * .95) break; st = nx; }
+  const avg = (i, n) => (pre[i + n] - pre[i]) / n;
+  let R = st.map(i => [i, len]);
+  R = R.map(([i, n], j) => { const core = avg(i, n);
+    while (n > 2 && (v[i] || 0) < core * .85) { i++; n--; } while (n > 2 && (v[i + n - 1] || 0) < core * .85) n--;
+    const prevEnd = j ? R[j - 1][0] + R[j - 1][1] : 0, nextSt = j < R.length - 1 ? R[j + 1][0] : N;
+    while (n < len * 1.5 && i > Math.max(prevEnd, wu0) && (v[i - 1] || 0) >= core * .92) { i--; n++; }
+    while (n < len * 1.5 && i + n < nextSt && (v[i + n] || 0) >= core * .92) n++;
+    return [i, n]; });
+  const av = R.map(([i, n]) => avg(i, n)), med = [...av].sort((x, y) => x - y)[Math.floor(av.length / 2)];
+  return R.filter((_, j) => av[j] >= Math.max(lo * .7, med * .8));
 }
 /* 每一組的判定：時間夠不夠（≥ 80% 才算完成）、平均有沒有落在目標（下限 −3%、上限 +5% 容許） */
 function woJudge(x, w, work) {
@@ -985,7 +1037,8 @@ function actCharts(a, marks = null) {
   if (a.sport === 'run' && an.vs?.some(x => x > 0)) out.push(head('配速', [['平均', paceOf(a) ? mmss(paceOf(a)) + ' /km' : null]]) + actHill(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T, lo0: null, fmt: k => k > 0 ? mmss(3600 / k) : '', marks }));
   else if (an.vs?.some(x => x > 0)) out.push(head('速度', [['平均', a.distance && a.moving ? (a.distance / a.moving * 3.6).toFixed(1) + ' km/h' : null]]) + actHill(an.vs.map(x => x / 100 * 3.6), { col: '#338ced', T }));
   if (an.ps?.some(x => x > 0) && an.hasPower !== false) out.push(head('功率', [['平均', a.avgW ? a.avgW + ' W' : null], ['標準化', a.np ? a.np + ' W' : null]]) + actHill(an.ps, { col: '#b04fe0', T, marks: a.sport === 'bike' ? marks : null }) + (marks?.length && a.sport === 'bike' ? '<div class="wo-leg"><span><i style="background:#c5f800"></i>辨識到的組（達標）</span><span><i style="background:#f2a600"></i>辨識到的組（未達標）</span></div>' : ''));
-  if (an.hs?.some(x => x > 30)) out.push(head('心率', [['平均', a.avgHr ? a.avgHr + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + actHill(an.hs, { col: HR_HEX, T, lo0: null, gap: true }));
+  const hr = avgHrShow(a);
+  if (an.hs?.some(x => x > 30)) out.push(head('心率', [[hr?.part ? `平均（${hr.m} 分鐘有訊號）` : '平均', hr ? hr.v + ' bpm' : null], ['最大值', a.maxHr ? a.maxHr + ' bpm' : null]]) + actHill(an.hs, { col: HR_HEX, T, lo0: null, gap: true }) + (hr?.part ? `<p class="small muted" style="margin:4px 0 0">只有 ${hr.m} 分鐘收到心率訊號（全程 ${hr.M} 分鐘），可能是心率帶或手錶中途才連上。Garmin 記錄的平均 ${hr.raw} bpm 把沒訊號的時間也算進去，這裡改用有訊號的部分。</p>` : ''));
   if (an.cs?.some(x => x > 0)) out.push(head('踏頻', [['平均', a.cad ? a.cad + ' rpm' : null]]) + actHill(an.cs, { col: '#e76624', T, lo0: null }));
   return out.map(x => `<div class="ch">${x}</div>`).join('');
 }
@@ -1079,11 +1132,11 @@ function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實�
     } else if (p.sport === 'bike' && a.np) cells.push(['標準化功率 NP', `${a.np}W`]);
   }
   const hrs = a ? woHrSeries(a) : null, segs = a ? woAlign(p.sport, w, act, a) : null, T = woT(p.sport, w, act, a, segs);
-  const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${a.avgHr ? `<span>平均 ${a.avgHr}</span>` : ''}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
+  const hrLeg = hrs ? `<div class="wo-leg"><span><i style="background:${HR_HEX}"></i>心率</span>${(h => !h ? '' : `<span>平均 ${h.v}</span>` + (h.part ? `<span>（${h.m} 分鐘有訊號）</span>` : ''))(avgHrShow(a))}${a.maxHr ? `<span>最高 ${a.maxHr}</span>` : ''}</div>` : '';
   return `<div class="wo-card">${woSvg(p.sport, w, { act, h: 140, T, noAxis: !!hrs, segs })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>${hrLeg}
     ${cells.length ? `<div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>` : ''}
     ${setTable}
-    ${R.src ? `<p class="small muted">${R.src === 'laps' ? '每一組依手錶的分圈（Garmin Lap）辨識：照順序取時間接近課表每組長度的分圈，休息、熱身、緩和的分圈不算。' : `<b>自動辨識</b>：${esc(R.why || '這次沒有可用的分圈。')}先找出整條功率曲線上所有高強度平台，再照時間順序和課表的組數、每組長度、組間休息比對，所以熱身比預定長或短都不影響。每一組的範圍標在上面的功率圖上。`}${segs?.aligned ? '方塊已對齊實際每一組開始的時間。' : ''}</p>` : ''}
+    ${R.src ? `<p class="small muted">${R.src === 'laps' ? '每一組依手錶的分圈（Garmin Lap）辨識：照順序取時間接近課表每組長度的分圈，休息、熱身、緩和的分圈不算。' : (R.how === 'win' ? `<b>自動辨識</b>：${esc(R.why || '這次沒有可用的分圈。')}照課表每組的長度，在整條功率曲線上找出平均最高、互不重疊的區段，再照時間順序排好；組間休息比預定長或短、組內功率上下起伏都不影響，頭尾明顯掉功率的地方會切掉。每一組的範圍標在上面的功率圖上。` : `<b>自動辨識</b>：${esc(R.why || '這次沒有可用的分圈。')}先找出整條功率曲線上所有高強度平台，再照時間順序和課表的組數、每組長度、組間休息比對，所以熱身比預定長或短都不影響。每一組的範圍標在上面的功率圖上。`)}${segs?.aligned ? '<span>方塊已對齊實際每一組開始的時間。</span>' : ''}</p>` : ''}
     ${a && act?.hr ? '<p class="small muted">這次沒有功率數據（外騎沒裝功率計），白線改用心率，顏色跟心率區間對應。</p>' : ''}${a && act && !act.hr && nSets > 1 && !w.z && !R.src ? '<p class="small muted">找不到和課表對得上的組數（分圈或功率／配速資料不夠），所以不判斷達標組數。</p>' : ''}</div>`;
 }
 /* ---------- 室外騎：路線名稱＋參考路線（從騎過的 GPS 紀錄選） ---------- */
@@ -1313,7 +1366,7 @@ function openAct(id, planId) {
   if (a.sport === 'run' && pace) cell('平均配速', `${mmss(pace)}/km`);
   if (a.sport === 'swim' && pace) cell('平均配速', `${mmss(pace)}/100m`);
   if (a.sport === 'bike' && a.distance && a.moving && !q.bad.distance) cell('均速', `${(a.distance / a.moving * 3.6).toFixed(1)} km/h`);
-  if (a.avgHr) cell('平均心率', a.avgHr + flag('hr')); cell('最高心率', a.maxHr);
+  const hrS = avgHrShow(a); if (hrS) cell(hrS.part ? `平均心率<small>有訊號的 ${hrS.m} 分鐘</small>` : '平均心率', hrS.v + flag('hr')); cell('最高心率', a.maxHr);
   if (['bike', 'run'].includes(a.sport)) {
     if (a.avgW) cell(`${PW}平均功率 AVG`, `${a.avgW} W` + flag('power'));
     if (a.np) cell(`${PW}標準化功率 NP`, `${a.np} W` + flag('power'));
@@ -1570,7 +1623,7 @@ function renderStats() {
   for (const a of S.acts.filter(a => a.date >= since)) {
     const zo = zonesOf(a);
     if (zo) zo.z.forEach((s, i) => { z[Math.min(i, 4)] += s; });
-    else if (a.avgHr) { const p = a.avgHr / mx; z[p < 0.6 ? 0 : p < 0.7 ? 1 : p < 0.8 ? 2 : p < 0.9 ? 3 : 4] += a.moving; }
+    else if (a.avgHr && okField(a, 'hr')) { const p = a.avgHr / mx; z[p < 0.6 ? 0 : p < 0.7 ? 1 : p < 0.8 ? 2 : p < 0.9 ? 3 : 4] += a.moving; }
   }
   const zt = z.reduce((x, y) => x + y, 0) || 1;
   S.charts.push(new Chart($('#cZone'), {
