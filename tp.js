@@ -9,6 +9,7 @@ const hmin = m => { m = Math.round(m || 0); return m >= 60 ? `${Math.floor(m / 6
 function planTss(p) {
   if (!p || p.sport === 'rest') return 0;
   if (p.wo) { try { let t = 0; for (const x of woSegs(p.sport, p.wo)) { const f = (x.a + x.b) / 200; t += x.d / 60 * f * f * 100; } if (t > 0) return t; } catch {} }
+  else if (typeof woFromTextBR === 'function') { try { const b = woFromTextBR(p); if (b) { let t = 0; for (const x of b.segs) { const f = (x.a + x.b) / 200; t += x.d / 60 * f * f * 100; } if (t > 0) return t; } } catch {} } // 文字課表讀得出強度就照強度算
   const IF = { bike: .72, run: .78, swim: .75, strength: .55 }[p.sport] ?? .65;
   return okMin(p) / 60 * IF * IF * 100;
 }

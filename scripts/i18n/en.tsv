@@ -1736,3 +1736,9 @@ Z5 速度	Z5 Speed
 只有 {0} 分鐘收到心率訊號（全程 {1} 分鐘），可能是心率帶或手錶中途才連上。Garmin 記錄的平均 {2} bpm 把沒訊號的時間也算進去，這裡改用有訊號的部分。	Heart rate was only received for {0} min (of {1} min), probably because the strap or watch connected partway through. Garmin's recorded average of {2} bpm counts the time with no signal, so this uses only the part with signal.
 有訊號的 {0} 分鐘	{0} min with signal
 心率只有 {0} 分鐘有訊號（全程 {1} 分鐘），Garmin 記錄的平均心率 {2} 把沒訊號的時間也算進去，比實際低；這筆的平均心率不算進統計	Heart rate only had signal for {0} min (of {1} min). Garmin's recorded average of {2} counts the time with no signal and reads too low, so this activity's average heart rate isn't used in stats
+最高強度	Peak intensity
+圖是從課表內容讀出來的：高度和顏色是 %FTP（FTP {0}W），寬度是時間；寫瓦數的段落用 FTP 換成 %。	The chart is read from the plan text: height and colour are %FTP (FTP {0}W), width is time; steps written in watts are converted to % using your FTP.
+圖是從課表內容讀出來的：高度和顏色是配速對照你的閾值配速 {0}，寬度是時間。	The chart is read from the plan text: height and colour are pace compared with your threshold pace {0}, width is time.
+白線是實際的心率。	The white line is your actual heart rate.
+白線是實際的功率。	The white line is your actual power.
+白線是實際的配速。	The white line is your actual pace.

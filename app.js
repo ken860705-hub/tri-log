@@ -729,6 +729,74 @@ function woFromText(p) {
   if (!work.length) return null;
   return { txt: 1, steps, rest, sets: work.length, setM: setM || work[0].m, totalM: steps.reduce((x, y) => x + y.m, 0) };
 }
+/* ---------- 文字寫的自行車／跑步課表（CT 訓練室、教練的 LINE 行程）：從每一行讀出時間和強度，畫成方塊圖 ----------
+   例：「漸進暖身 7 分：45% → 85% FTP」「第 1 組 4 分：8 趟 × 20 秒 120%，每趟之間休 10 秒 50%」「輕鬆踩 3 分：50%」；
+   跑步：「跑 90 分鐘」＋「配速 5:30–5:40/km」。箭頭（→）是漸進，橫線（–）是範圍取中間。只讀不存，原本的課表內容不變 */
+function woFromTextBR(p) {
+  if (!p || p.wo || !['bike', 'run'].includes(p.sport)) return null;
+  const c = cfg(), bike = p.sport === 'bike';
+  const nz = t => String(t || '').replace(/[０-９]/g, x => String.fromCharCode(x.charCodeAt(0) - 0xFEE0)).replace(/：/g, ':').replace(/／/g, '/').replace(/[～〜]/g, '~').replace(/[–—－]/g, '-').replace(/％/g, '%');
+  const prep = t => String(t || '').split(/\n+/).map(l => nz(l).replace(/^\s*\d+\s*[.、)）]\s*/, '').trim()).filter(Boolean);
+  const paceP = (m, s2) => c.runT / (+m * 60 + +s2) * 100; // 跑步：配速換成閾值速度的 %
+  const ARROW = /→|->|⇒|到/;
+  // 一段文字裡的強度 → [起, 訖]；沒有就回傳 null
+  const inten = t => {
+    let m = t.match(/(\d{2,3})\s*%?\s*(→|->|⇒|到|~|-)\s*(\d{2,3})\s*%/); if (m) return ARROW.test(m[2]) ? [+m[1], +m[3]] : [(+m[1] + +m[3]) / 2, (+m[1] + +m[3]) / 2];
+    if (bike && c.ftp) { m = t.match(/(\d{2,4})\s*W?\s*(→|->|⇒|到|~|-)\s*(\d{2,4})\s*W\b/i); if (m) { const x = +m[1] / c.ftp * 100, y = +m[3] / c.ftp * 100; return ARROW.test(m[2]) ? [x, y] : [(x + y) / 2, (x + y) / 2]; } }
+    m = t.match(/(\d{2,3})\s*%/); if (m) return [+m[1], +m[1]];
+    m = t.match(/(?<![A-Za-z])Z([1-5])(?![0-9])/i); if (m) return [WO_ZP[m[1] - 1], WO_ZP[m[1] - 1]];
+    if (bike && c.ftp) { m = t.match(/(\d{2,4})\s*W\b/i); if (m) return [+m[1] / c.ftp * 100, +m[1] / c.ftp * 100]; }
+    if (!bike && c.runT) { m = t.match(/(\d{1,2}):([0-5]\d)(?:\s*(?:~|-)\s*(\d{1,2}):([0-5]\d))?\s*(?:\/\s*)?(?:km|公里)/i); if (m) { const x = paceP(m[1], m[2]), y = m[3] ? paceP(m[3], m[4]) : x; return [(x + y) / 2, (x + y) / 2]; } }
+    return null;
+  };
+  const unit = (n, u) => /秒|s(ec)?$/i.test(u) ? +n / 60 : /小時|hr|h$/i.test(u) ? +n * 60 : +n;
+  const durOf = t => { const m = t.match(/(\d+(?:\.\d+)?)\s*(小時|hr|h(?![a-z])|分鐘|分(?![鐘速])|min|秒|sec|s(?![a-z]))/i); return m ? unit(m[1], m[2]) : null; };
+  const parse = lines => {
+    const steps = [], glob = [];
+    for (const l of lines) {
+      if (/換算|=|共\s*\d|總|全程|合計|配速員|pacer/i.test(l)) continue; // 換算說明、總時間、配速員不是一段課表
+      const kind = /暖身|熱身|warm/i.test(l) ? 'wu' : /緩和|收操|cool/i.test(l) ? 'cd' : /輕鬆|恢復|休息|easy|recovery/i.test(l) ? 'easy' : 'work';
+      const rh = l.match(/(\d+)\s*(?:趟|次|下|組)?\s*[×xX*]\s*(\d+(?:\.\d+)?)\s*(秒|sec|s(?![a-z])|分鐘|分(?![鐘速])|min)/i);
+      if (rh) { // 重複：「8 趟 × 20 秒 120%，每趟之間休 10 秒 50%」「4×12分 Z4，組間休 4 分」「2 × 15 分 162–173W，組間休 5 分 95W」
+        const n = Math.min(40, +rh[1]), on = unit(rh[2], rh[3]), after = l.slice(rh.index + rh[0].length), ri = after.search(/休/);
+        const I1 = inten(ri >= 0 ? after.slice(0, ri) : after), rt = ri >= 0 ? after.slice(ri) : '', off = rt ? durOf(rt) || 0 : 0, I2 = rt ? inten(rt.replace(/^休(息)?\s*\d+(\.\d+)?\s*(秒|sec|s|分鐘|分|min)/i, '')) : null;
+        const tot = durOf(l.slice(0, rh.index));
+        const nOff = off && tot ? (Math.abs(n * (on + off) - tot) <= Math.abs(n * on + (n - 1) * off - tot) ? n : n - 1) : off ? n - 1 : 0;
+        for (let i = 0; i < n; i++) { steps.push({ d: on, a: I1?.[0], b: I1?.[1], on: 1, k: 'work', noI: !I1 }); if (i < nOff) steps.push({ d: off, a: I2 ? I2[0] : 50, b: I2 ? I2[1] : 50, rest: 1, k: 'rest' }); }
+        continue;
+      }
+      const d = durOf(l), I = inten(l);
+      if (d && d <= 360) steps.push({ d, a: I?.[0], b: I?.[1], k: kind, on: kind === 'work' ? 1 : 0, noI: !I });
+      else if (I && !d) glob.push(I);
+    }
+    return { steps, glob };
+  };
+  let { steps, glob } = parse(prep(p.note));
+  if (!steps.length) ({ steps, glob } = parse(prep(p.title))); // 內容沒有段落才看標題（例如「Easy Run 1.5 小時」）
+  if (!steps.length) return null;
+  const g = glob.length === 1 ? glob[0] : null; // 另外一行只寫強度（例如「配速約 5:30–5:40/km」）→ 套到沒寫強度的段落
+  for (const x of steps) if (x.noI) { if (g) [x.a, x.b] = g; else if (x.k === 'wu') [x.a, x.b] = [45, 72]; else if (x.k === 'cd') [x.a, x.b] = [65, 42]; else if (x.k === 'easy') [x.a, x.b] = [55, 55]; }
+  if (!steps.some(x => x.a != null && !x.noI) && !g) return null; // 完全沒有強度 → 不畫，免得畫出假的圖
+  // 跑步：閾值速度的 % 換成和功率圖同一套高度／顏色（跑步配速區間的邊界對到功率區間的邊界）
+  const R2P = [[0, 0], [100 / 1.29, 55], [100 / 1.14, 75], [100 / 1.06, 90], [100 / .99, 105], [112, 120], [130, 150]];
+  const r2p = v => { for (let i = 1; i < R2P.length; i++) if (v <= R2P[i][0]) { const [x0, y0] = R2P[i - 1], [x1, y1] = R2P[i]; return y0 + (y1 - y0) * (v - x0) / (x1 - x0); } return 150; };
+  const segs = steps.filter(x => x.a != null).map(x => ({ d: x.d, a: bike ? x.a : r2p(x.a), b: bike ? x.b : r2p(x.b), ra: x.a, on: x.on, rest: x.rest,
+    lab: x.rest || x.d < 1.5 ? '' : bike ? (x.a === x.b ? `${Math.round(x.a * c.ftp / 100)}W` : `${Math.round(x.a * c.ftp / 100)}→${Math.round(x.b * c.ftp / 100)}W`) : x.a === x.b ? mmss(c.runT * 100 / x.a) : '' }));
+  const T = segs.reduce((x, y) => x + y.d, 0); if (T < 3) return null;
+  return { txt: 2, segs, T, max: Math.max(...steps.filter(x => x.a != null).map(x => Math.max(x.a, x.b))) };
+}
+function brTxtCard(p, t, a) {
+  const c = a ? cfgAt(a.date) : cfg(), bike = p.sport === 'bike', act = a ? woActual(p.sport, a) : null;
+  const tssE = t.segs.reduce((x, g) => { const f = (g.a + g.b) / 200; return x + g.d / 60 * f * f * 100; }, 0);
+  const cells = [['預估時間', `約 ${Math.round(t.T)} 分`], ['預估 TSS', `≈ ${Math.round(tssE)}`]];
+  if (bike) cells.push(['最高強度', `${Math.round(t.max)}%（${Math.round(t.max * c.ftp / 100)} W）`]);
+  else { const w = t.segs.filter(x => x.on && x.a === x.b); if (w.length) cells.push(['主課配速', `${mmss(c.runT * 100 / Math.max(...w.map(x => x.ra)))}/km`]); }
+  if (a && bike && a.np) cells.push(['標準化功率 NP', `${a.np}W`]);
+  const hrs = a ? woHrSeries(a) : null, T = Math.max(t.T, act?.v ? act.v.length / 4 : 0, hrs ? hrs.length / 4 : 0);
+  return `<div class="wo-card">${woSvg(p.sport, {}, { segs: t.segs, act, h: 140, T, noAxis: !!hrs, lab: 1 })}${hrs ? woHrSvg(a, T) : ''}${WO_LEG}${act ? `<span>— ${act.k}</span>` : ''}</div>
+    <div class="wo-kv">${cells.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>
+    <p class="small muted">${bike ? `圖是從課表內容讀出來的：高度和顏色是 %FTP（FTP ${c.ftp}W），寬度是時間；寫瓦數的段落用 FTP 換成 %。` : `圖是從課表內容讀出來的：高度和顏色是配速對照你的閾值配速 ${c.runThresholdPace || mmss(c.runT)}，寬度是時間。`}${a && act ? `<span>${act.hr ? '白線是實際的心率。' : bike ? '白線是實際的功率。' : '白線是實際的配速。'}</span>` : ''}</p>`;
+}
 const SWIM_PCT = [[25, 40], [13, 55], [7, 75], [3, 90], [-2, 105], [-8, 120], [-20, 135]]; // CSS ＋幾秒 → 和功率圖同一套高度／顏色（Z1–Z5 邊界一樣）
 function swimPct(pace, css) { const off = pace - css; if (off >= SWIM_PCT[0][0]) return SWIM_PCT[0][1]; for (let i = 1; i < SWIM_PCT.length; i++) { const [x0, y0] = SWIM_PCT[i - 1], [x1, y1] = SWIM_PCT[i]; if (off >= x1) return y0 + (y1 - y0) * (x0 - off) / (x0 - x1); } return 135; }
 function swimStepPace(x, css) { return x.pace ? (x.pace[0] + x.pace[1]) / 2 : x.k === 'work' && !x.easy ? css : css + 18; }
@@ -1112,7 +1180,7 @@ function woFitNote(a) { // 還沒有實際曲線：說明原因，帳號版可�
   return `<p class="small muted" style="line-height:1.6">${st?.err ? `手錶檔案分析失敗：${esc(st.why || '原因不明')}` : '實際功率和心率曲線，要等手錶檔案分析完才會出現。'}</p>${fitBtn(a)}`;
 }
 function woCard(p, a) { // 課表詳細頁用：大圖＋（練完的話）實際線與達標組數
-  if (!p?.wo) { const t = woFromText(p); return t ? swimTxtCard(p, t, a) : ''; }
+  if (!p?.wo) { const t = woFromText(p); if (t) return swimTxtCard(p, t, a); const b = woFromTextBR(p); return b ? brTxtCard(p, b, a) : ''; }
   const act = woActual(p.sport, a), c = cfg(), w = p.wo, cells = [];
   const { note } = woCalc(p.sport, w), tgt = (note.split('\n').find(l => l.includes('@')) || '').split('@')[1]?.split('（')[0]?.trim();
   if (tgt) cells.push(['主課目標', tgt]);
